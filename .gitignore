@@ -1,12 +1,35 @@
-.env
+# Python bytecode
 __pycache__/
-*.pyc
-*.pyo
-.pytest_cache/
+*.py[cod]
+*$py.class
+
+# Virtual environments
 .venv/
 venv/
-output/*.pdf
-output/*.xlsx
-output/*.png
+env/
+ENV/
+
+# Environment / secrets
+.env
+.env.*
+
+# Packaging / build
+build/
+dist/
 *.egg-info/
+*.egg
+
+# Test & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
 .DS_Store
+
+# Generated deliverables (keep the folder itself)
+output/**
+!output/.gitkeep

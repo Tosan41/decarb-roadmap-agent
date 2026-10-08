@@ -1,3 +1,0 @@
-client,buildings,ecms_selected,baseline_co2_t,reduction_pct,target_met,remaining_gap_t,net_cost_usd,annual_savings_usd,portfolio_npv_usd,status,output_dir
-Acme Corp,5,340,8475.3,100.0,True,0.0,52509272,11596024,51887831,OK,output/batch_test/acme_corp
-Beta Holdings,2,147,609.0,100.0,True,0.0,14190844,1757030,1119859,OK,output/batch_test/beta_holdings
