@@ -1,0 +1,2767 @@
+{
+  "version": "1.0",
+  "locale": "EU-DE",
+  "currency": "EUR",
+  "last_updated": "2026-10-08",
+  "source": "Veridis Decarb Agent — German Locale Specification v1.0 (Oct 2026), §3",
+  "total_measures": 36,
+  "domains": [
+    "Heizung (Heating)",
+    "Gebäudehülle (Envelope)",
+    "Beleuchtung (Lighting)",
+    "Lüftung (Ventilation)",
+    "Trinkwarmwasser (DHW)",
+    "Gebäudeautomation (Building Automation)",
+    "Kühlung (Cooling)",
+    "Erneuerbare Energien (Renewables)",
+    "Stromverbraucher (Plug Loads)",
+    "Fernwärme (District Heating)"
+  ],
+  "measures": [
+    {
+      "ecm_id": "ECM-DE-H01",
+      "name": "Heating pump replacement",
+      "name_de": "Heizungspumpen-Austausch",
+      "description": "Replace unregulated constant-speed circulation pumps with high-efficiency variable-speed pumps (ErP class A).",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Heizungspumpen-Austausch",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "other",
+          "pct": [
+            50,
+            65.0,
+            80
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "pump",
+        "cost_per_unit": 1400,
+        "m2_per_unit": 1000
+      },
+      "cost_low_eur": 800,
+      "cost_high_eur": 2000,
+      "cost_tier": "Low",
+      "payback_spec": "2–4 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§64 (Umwälzpumpen)",
+      "isfp_bonus": true,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 10,
+      "notes": "Mandatory under GEG when replacing boiler. Often the single best quick-win in German buildings.",
+      "assumptions": [
+        "Spec: 70–90% of pump electricity ≈ 2–4% of total energy; modelled as 50–80% of the 'other' electricity end use, which lands in that range.",
+        "One pump per 1,000 m² (min. 1).",
+        "iSFP bonus treated as applicable (BEG Heizungsoptimierung)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H02",
+      "name": "Hydraulic balancing",
+      "name_de": "Hydraulischer Abgleich",
+      "description": "Optimize flow rates through all radiators/circuits, incl. thermostatic radiator valves and flow rate adjustment (VdZ 'Verfahren B').",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Hydraulischer Abgleich",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            10.0,
+            15
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 5.5
+      },
+      "cost_low_eur": 3,
+      "cost_high_eur": 8,
+      "cost_tier": "Low",
+      "payback_spec": "3–6 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": 20,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§60c (hydraulischer Abgleich)",
+      "isfp_bonus": true,
+      "applicability": [
+        "hydronic",
+        "not_hydraulic_balancing_done"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 12,
+      "notes": "MANDATORY prerequisite for KfW/BAFA heat pump funding. Standard: VdZ 'Verfahren B'. Prerequisite for H06.",
+      "assumptions": [
+        "iSFP bonus treated as applicable (BEG Heizungsoptimierung)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H03",
+      "name": "Pipe insulation",
+      "name_de": "Heizungsrohrdämmung",
+      "description": "Insulate uninsulated heating pipes in unheated spaces. Thickness per GEG Anlage 8.",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Heizungsrohrdämmung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            7.5,
+            10
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m_pipe",
+        "cost_per_unit": 22.5,
+        "m_per_m2": 0.12
+      },
+      "cost_low_eur": 15,
+      "cost_high_eur": 30,
+      "cost_tier": "Low",
+      "payback_spec": "1–3 years",
+      "useful_life_years": 30,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§69, Anlage 8",
+      "isfp_bonus": true,
+      "applicability": [
+        "hydronic"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 14,
+      "notes": "",
+      "assumptions": [
+        "0.12 m of uninsulated pipe per m² floor area.",
+        "iSFP bonus treated as applicable (BEG Heizungsoptimierung)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H04",
+      "name": "Boiler optimization",
+      "name_de": "Heizkesseloptimierung",
+      "description": "Combustion tuning, flue gas analysis, flow temperature reduction (Vorlauftemperaturabsenkung), night setback, summer shutdown.",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Heizkesseloptimierung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            10.0,
+            15
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 1250,
+        "m2_per_unit": 5000
+      },
+      "cost_low_eur": 500,
+      "cost_high_eur": 2000,
+      "cost_tier": "Low",
+      "payback_spec": "0.5–2 years",
+      "useful_life_years": 10,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§60b (Heizungsprüfung und -optimierung)",
+      "isfp_bonus": false,
+      "applicability": [
+        "boiler"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 11,
+      "notes": "Reducing Vorlauftemperatur from 70°C to 55°C saves 10–15% AND prepares the system for future heat pump operation.",
+      "assumptions": [
+        "Useful life 10 years (re-tuning interval).",
+        "Cost scales per 5,000 m² for larger buildings."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H05",
+      "name": "Condensing boiler upgrade (H₂-ready)",
+      "name_de": "Brennwerttechnik",
+      "description": "Replace old boiler with an H₂-ready condensing boiler (Brennwertkessel).",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Brennwerttechnik",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 2,
+      "phase_note": "Bridge only — NOT a long-term solution.",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0
+        },
+        {
+          "type": "reduce",
+          "end_use": "dhw",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "kw_heat",
+        "cost_per_unit": 150,
+        "min_cost": 8000
+      },
+      "cost_low_eur": 8000,
+      "cost_high_eur": 25000,
+      "cost_tier": "Medium",
+      "payback_spec": "5–8 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71, §71(9), §72",
+      "isfp_bonus": false,
+      "applicability": [
+        "non_condensing_boiler",
+        "heat_generator"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 40,
+      "notes": "Fossil systems no longer receive BEG since 2024. GEG §72 means transitional only. New gas boilers must be H₂-ready. Recommended only in a hydrogen network area or when no heat pump / district heating conversion is selected.",
+      "assumptions": [
+        "€150/kW heating capacity, min. €8,000 (spec range €8,000–25,000 for typical sizes)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H06",
+      "name": "Heat pump conversion",
+      "name_de": "Wärmepumpe",
+      "description": "Replace gas/oil boiler with an air-source (Luft-Wasser) or ground-source (Sole-Wasser) heat pump covering space heating and DHW.",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Wärmepumpe",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "1→2",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "convert",
+          "end_use": "heating",
+          "to": "electricity",
+          "coverage": 1.0
+        },
+        {
+          "type": "convert",
+          "end_use": "dhw",
+          "to": "electricity",
+          "coverage": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "kw_heat",
+        "cost_per_unit": 300,
+        "min_cost": 15000
+      },
+      "cost_low_eur": 15000,
+      "cost_high_eur": 50000,
+      "cost_tier": "High",
+      "payback_spec": "8–15 yr before subsidy, 5–10 yr after",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.015,
+      "beg_funding_rate": 30,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [
+        "efficiency",
+        "speed",
+        "income"
+      ],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71, §71c",
+      "isfp_bonus": false,
+      "applicability": [
+        "fossil_boiler",
+        "heat_generator"
+      ],
+      "prerequisites": [
+        "ECM-DE-H02"
+      ],
+      "ordered_after": [
+        "ECM-DE-E01",
+        "ECM-DE-E02",
+        "ECM-DE-E03",
+        "ECM-DE-E04"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 60,
+      "notes": "THE central Scope 1 measure. GEG §71 requires ≥65% renewable. Needs ≤55°C Vorlauftemperatur — if not achievable, do envelope measures first (otherwise the agent recommends H07 hybrid). Sized on the heat load remaining after envelope measures.",
+      "assumptions": [
+        "Energy modelled physically: SCOP 3.0 at ≤55°C flow (2.5 above), boiler efficiency 0.90. This gives ~70% final-energy savings vs the spec's 40–60% figure, which implies a SCOP of only ~1.6–2.2.",
+        "Commercial cost €300/kW (spec €200–400/kW), min. €15,000.",
+        "BEG: 30% base + 5% efficiency bonus; +20% speed and +30% income bonus only for owner-occupied residential; capped at 70%."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H07",
+      "name": "Hybrid heat pump",
+      "name_de": "Wärmepumpen-Hybridheizung",
+      "description": "Bivalent system: heat pump for base/mild load, gas boiler for peak cold.",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Wärmepumpen-Hybridheizung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "1→2",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "convert",
+          "end_use": "heating",
+          "to": "electricity",
+          "coverage": 0.7
+        }
+      ],
+      "sizing": {
+        "unit": "kw_heat",
+        "cost_per_unit": 200,
+        "min_cost": 12000
+      },
+      "cost_low_eur": 12000,
+      "cost_high_eur": 25000,
+      "cost_tier": "Medium",
+      "payback_spec": "6–10 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.015,
+      "beg_funding_rate": 30,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [
+        "efficiency",
+        "speed",
+        "income"
+      ],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 0.7,
+      "geg_reference": "§71, §71h",
+      "isfp_bonus": false,
+      "applicability": [
+        "fossil_boiler",
+        "heat_generator"
+      ],
+      "prerequisites": [
+        "ECM-DE-H02"
+      ],
+      "ordered_after": [
+        "ECM-DE-E01",
+        "ECM-DE-E02",
+        "ECM-DE-E03",
+        "ECM-DE-E04"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 58,
+      "notes": "Meets GEG §71 if the heat pump covers ≥65% of annual demand. Good for buildings that can't achieve low flow temperatures.",
+      "assumptions": [
+        "Heat pump covers 70% of space heating; DHW stays on the boiler.",
+        "'Lower rate than full heat pump' modelled as the heat pump rate on the heat pump share of cost (70%).",
+        "H02 prerequisite applied as for H06 (BEG heat pump funding condition)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H08",
+      "name": "District heating connection",
+      "name_de": "Fernwärme-Anschluss",
+      "description": "Connect to the local district heating network (replaces boiler for heating + DHW).",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Fernwärme-Anschluss",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "1→2",
+      "phase": 2,
+      "phase_note": "Phase 2 or 3.",
+      "effects": [
+        {
+          "type": "convert",
+          "end_use": "heating",
+          "to": "district_heating",
+          "coverage": 1.0
+        },
+        {
+          "type": "convert",
+          "end_use": "dhw",
+          "to": "district_heating",
+          "coverage": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "kw_heat",
+        "cost_per_unit": 150,
+        "min_cost": 5000
+      },
+      "cost_low_eur": 5000,
+      "cost_high_eur": 30000,
+      "cost_tier": "Medium",
+      "payback_spec": "",
+      "useful_life_years": 30,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 30,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [
+        "speed",
+        "income"
+      ],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71, §71b",
+      "isfp_bonus": false,
+      "applicability": [
+        "fossil_boiler",
+        "heat_generator"
+      ],
+      "prerequisites": [],
+      "ordered_after": [
+        "ECM-DE-H02",
+        "ECM-DE-E01",
+        "ECM-DE-E02",
+        "ECM-DE-E03",
+        "ECM-DE-E04"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 59,
+      "notes": "MUST check Wärmeplan — in a Fernwärme-Vorranggebiet this may be mandated. DH emission factor varies hugely (0.05–0.25 kg CO₂/kWh): always use the local factor. Purchased heat is Scope 2 under the GHG Protocol, so this moves emissions from Scope 1 to Scope 2.",
+      "assumptions": [
+        "Spec labels this Scope 1; it eliminates on-site combustion (Scope 1) but district heat is Scope 2, so it is tagged 1→2.",
+        "Connection cost €150/kW, min. €5,000."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-H09",
+      "name": "Individual room control",
+      "name_de": "Einzelraumregelung",
+      "description": "Thermostatic radiator valves on all radiators and/or smart room thermostats.",
+      "domain": "Heizung (Heating)",
+      "sub_domain": "Einzelraumregelung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "radiator",
+        "cost_per_unit": 55,
+        "m2_per_unit": 17
+      },
+      "cost_low_eur": 30,
+      "cost_high_eur": 80,
+      "cost_tier": "Low",
+      "payback_spec": "2–5 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§63 (raumweise Regelung)",
+      "isfp_bonus": false,
+      "applicability": [
+        "hydronic"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 13,
+      "notes": "EU EED requires individual room control in new/renovated buildings.",
+      "assumptions": [
+        "One radiator per 17 m², TRV at €55 each."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E01",
+      "name": "Facade insulation (WDVS)",
+      "name_de": "Fassadendämmung / WDVS",
+      "description": "External wall insulation composite system, 12–20 cm. Target U ≤ 0.24 W/(m²·K).",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Fassadendämmung / WDVS",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            15,
+            22.5,
+            30
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_facade",
+        "cost_per_unit": 150
+      },
+      "cost_low_eur": 100,
+      "cost_high_eur": 200,
+      "cost_tier": "High",
+      "payback_spec": "10–20 yr (pure savings); shorter with Sowieso-Kosten",
+      "useful_life_years": 40,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§48, Anlage 7 (U ≤ 0.24)",
+      "isfp_bonus": true,
+      "applicability": [
+        "not_facade_insulated"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 30,
+      "notes": "GEG §48: when renovating >10% of a wall, the Anlage 7 minimum U-value applies. iSFP bonus +5% if part of a Sanierungsfahrplan.",
+      "assumptions": [
+        "Opaque facade area from floor area, storeys (3.5 m) and a 25% window-to-wall ratio on a square footprint."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E02",
+      "name": "Window replacement",
+      "name_de": "Fenstertausch",
+      "description": "Replace old windows with triple glazing. Target Uw ≤ 0.95 W/(m²·K).",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Fenstertausch",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_window",
+        "cost_per_unit": 600
+      },
+      "cost_low_eur": 400,
+      "cost_high_eur": 800,
+      "cost_tier": "High",
+      "payback_spec": "10–15 years",
+      "useful_life_years": 30,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§48, Anlage 7 (Uw ≤ 1.3)",
+      "isfp_bonus": true,
+      "applicability": [
+        "not_triple_glazed"
+      ],
+      "prerequisites": [],
+      "ordered_after": [
+        "ECM-DE-E01"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 31,
+      "notes": "Triple glazing is standard in new German construction. Coordinate with facade insulation for thermal bridge avoidance. Replacement windows must achieve Uw ≤ 1.3 (GEG §48).",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E03",
+      "name": "Roof insulation",
+      "name_de": "Dachdämmung",
+      "description": "Insulate roof or top floor ceiling. Target U ≤ 0.20 W/(m²·K).",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Dachdämmung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            10,
+            12.5,
+            15
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_roof",
+        "cost_per_unit": 100
+      },
+      "cost_low_eur": 50,
+      "cost_high_eur": 150,
+      "cost_tier": "Medium",
+      "payback_spec": "7–12 years",
+      "useful_life_years": 40,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§47 (oberste Geschossdecke), §48",
+      "isfp_bonus": true,
+      "applicability": [
+        "not_roof_insulated"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 29,
+      "notes": "Do before PV installation to avoid removing panels later.",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E04",
+      "name": "Basement ceiling insulation",
+      "name_de": "Kellerdeckendämmung",
+      "description": "Insulate the underside of the ground floor slab above an unheated basement.",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Kellerdeckendämmung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 1,
+      "phase_note": "Quick win — cheap, non-disruptive.",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            7.5,
+            10
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_basement",
+        "cost_per_unit": 37.5
+      },
+      "cost_low_eur": 25,
+      "cost_high_eur": 50,
+      "cost_tier": "Low",
+      "payback_spec": "3–7 years",
+      "useful_life_years": 40,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§48, Anlage 7",
+      "isfp_bonus": true,
+      "applicability": [
+        "has_unheated_basement"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 20,
+      "notes": "Often overlooked but very cost-effective. Work happens in the basement, no occupant disruption.",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E05",
+      "name": "Solar shading",
+      "name_de": "Sonnenschutz",
+      "description": "External adjustable blinds, louvers or awnings on south/west facades.",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Sonnenschutz",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "cooling",
+          "pct": [
+            20,
+            35.0,
+            50
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_window_sw",
+        "cost_per_unit": 140
+      },
+      "cost_low_eur": 80,
+      "cost_high_eur": 200,
+      "cost_tier": "Medium",
+      "payback_spec": "",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§14 (sommerlicher Wärmeschutz)",
+      "isfp_bonus": true,
+      "applicability": [
+        "has_mechanical_cooling"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 33,
+      "notes": "External shading is 3–5× more effective than internal blinds. May eliminate the need for mechanical cooling entirely.",
+      "assumptions": [
+        "Spec gives no % — modelled as 20–50% of cooling energy.",
+        "Applied only to buildings with mechanical cooling (no energy saving otherwise).",
+        "South/west windows = 50% of window area."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-E06",
+      "name": "Air tightness improvement",
+      "name_de": "Luftdichtheitssanierung",
+      "description": "Seal air leaks; verify with Blower Door test (DIN EN ISO 9972).",
+      "domain": "Gebäudehülle (Envelope)",
+      "sub_domain": "Luftdichtheitssanierung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 2,
+      "phase_note": "Phase 1 (targeted) or 2 (comprehensive); scheduled with V01.",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            10.0,
+            15
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 10
+      },
+      "cost_low_eur": 5,
+      "cost_high_eur": 15,
+      "cost_tier": "Low",
+      "payback_spec": "3–7 years",
+      "useful_life_years": 30,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§13 (Dichtheit)",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [
+        "ECM-DE-V01"
+      ],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 34,
+      "notes": "MUST pair with mechanical ventilation (V01) — a tight envelope without ventilation causes moisture and IAQ problems. Target n50 ≤ 1.5/h (mechanical ventilation) or ≤ 3.0 (natural).",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-L01",
+      "name": "Interior LED retrofit",
+      "name_de": "LED-Umrüstung Innen",
+      "description": "Replace fluorescent (T8/T5), CFL and halogen with LED.",
+      "domain": "Beleuchtung (Lighting)",
+      "sub_domain": "LED-Umrüstung Innen",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "lighting",
+          "pct": [
+            40,
+            50.0,
+            60
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 10
+      },
+      "cost_low_eur": 5,
+      "cost_high_eur": 15,
+      "cost_tier": "Low",
+      "payback_spec": "2–5 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "— (DIN V 18599-4; DIN EN 12464-1)",
+      "isfp_bonus": false,
+      "applicability": [
+        "not_led"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 15,
+      "notes": "EU ban on fluorescent tubes since Aug 2023 (RoHS). Replacement lamps becoming scarce — LED retrofit urgent.",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-L02",
+      "name": "Exterior LED retrofit",
+      "name_de": "LED-Umrüstung Außen",
+      "description": "Replace outdoor lighting with LED.",
+      "domain": "Beleuchtung (Lighting)",
+      "sub_domain": "LED-Umrüstung Außen",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "lighting",
+          "pct": [
+            50,
+            60.0,
+            70
+          ],
+          "share": 0.1
+        }
+      ],
+      "sizing": {
+        "unit": "fixture_ext",
+        "cost_per_unit": 350,
+        "m2_per_unit": 250,
+        "min_units": 2
+      },
+      "cost_low_eur": 200,
+      "cost_high_eur": 500,
+      "cost_tier": "Low",
+      "payback_spec": "2–4 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 16,
+      "notes": "",
+      "assumptions": [
+        "Exterior lighting = 10% of lighting energy; one fixture per 250 m² floor area (min. 2)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-L03",
+      "name": "Occupancy and daylight sensors",
+      "name_de": "Präsenzmelder und Tageslichtsteuerung",
+      "description": "Occupancy sensors plus daylight-responsive dimming.",
+      "domain": "Beleuchtung (Lighting)",
+      "sub_domain": "Präsenzmelder und Tageslichtsteuerung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "lighting",
+          "pct": [
+            20,
+            30.0,
+            40
+          ],
+          "share": 0.6
+        }
+      ],
+      "sizing": {
+        "unit": "sensor",
+        "cost_per_unit": 100,
+        "m2_per_unit": 25
+      },
+      "cost_low_eur": 50,
+      "cost_high_eur": 150,
+      "cost_tier": "Low",
+      "payback_spec": "2–4 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "— (DIN EN 12464-1)",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [
+        "ECM-DE-L01"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 17,
+      "notes": "Must maintain DIN EN 12464-1 minimum levels.",
+      "assumptions": [
+        "Affected zones = 60% of lighting load; one sensor per 25 m²."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-V01",
+      "name": "Ventilation with heat recovery",
+      "name_de": "Lüftungsanlage mit WRG",
+      "description": "Centralized or decentralized ventilation with ≥75% heat recovery.",
+      "domain": "Lüftung (Ventilation)",
+      "sub_domain": "Lüftungsanlage mit WRG",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            15,
+            22.5,
+            30
+          ],
+          "share": 1.0
+        },
+        {
+          "type": "add_elec_kwh_m2",
+          "value": 2.5
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 45
+      },
+      "cost_low_eur": 30,
+      "cost_high_eur": 60,
+      "cost_tier": "High",
+      "payback_spec": "5–10 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.02,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§68 (Wärmerückgewinnung)",
+      "isfp_bonus": true,
+      "applicability": [
+        "not_heat_recovery"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 35,
+      "notes": "CRITICAL companion to air tightness (E06). Sealing without ventilation causes moisture/IAQ problems. ≥75% heat recovery rate required.",
+      "assumptions": [
+        "Fan electricity of +2.5 kWh/(m²·a) is added (not in spec).",
+        "Central system cost used (€30–60/m²)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-V02",
+      "name": "Night ventilation / free cooling",
+      "name_de": "Nachtkühlung / Free Cooling",
+      "description": "Cool building mass overnight with outdoor air via automated windows/dampers.",
+      "domain": "Lüftung (Ventilation)",
+      "sub_domain": "Nachtkühlung / Free Cooling",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "Phase 1 or 2.",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "cooling",
+          "pct": [
+            30,
+            50.0,
+            70
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 12500,
+        "m2_per_unit": 2000
+      },
+      "cost_low_eur": 5000,
+      "cost_high_eur": 20000,
+      "cost_tier": "Medium",
+      "payback_spec": "3–7 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [
+        "has_mechanical_cooling"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 18,
+      "notes": "Very effective in German climate. Requires exposed thermal mass (concrete ceilings). Fundamentally German approach — no real US equivalent.",
+      "assumptions": [
+        "Spec: 'can eliminate mechanical cooling need' — modelled as 30–70% of cooling energy; applied only where mechanical cooling exists."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-V03",
+      "name": "CO₂-controlled ventilation",
+      "name_de": "CO₂-gesteuerte Lüftung",
+      "description": "CO₂ sensors controlling ventilation rate by actual occupancy.",
+      "domain": "Lüftung (Ventilation)",
+      "sub_domain": "CO₂-gesteuerte Lüftung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "ventilation",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0
+        },
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            2,
+            3.0,
+            4
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "sensor",
+        "cost_per_unit": 350,
+        "m2_per_unit": 100
+      },
+      "cost_low_eur": 200,
+      "cost_high_eur": 500,
+      "cost_tier": "Low",
+      "payback_spec": "2–4 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [
+        "has_mechanical_ventilation"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 19,
+      "notes": "",
+      "assumptions": [
+        "Ventilation-air heating reduced by 2–4% of space heating.",
+        "One sensor per 100 m²; only for existing mechanical ventilation."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-W01",
+      "name": "DHW heat pump",
+      "name_de": "Brauchwasser-Wärmepumpe",
+      "description": "Small air-source heat pump for domestic hot water only.",
+      "domain": "Trinkwarmwasser (DHW)",
+      "sub_domain": "Brauchwasser-Wärmepumpe",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "1→2",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "convert",
+          "end_use": "dhw",
+          "to": "electricity",
+          "coverage": 1.0,
+          "scop": 2.7
+        }
+      ],
+      "sizing": {
+        "unit": "dhw_unit",
+        "cost_per_unit": 3750,
+        "kwh_heat_per_unit": 4000
+      },
+      "cost_low_eur": 2500,
+      "cost_high_eur": 5000,
+      "cost_tier": "Low",
+      "payback_spec": "5–8 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 30,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71c",
+      "isfp_bonus": false,
+      "applicability": [
+        "fossil_heat"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [
+        "ECM-DE-H06",
+        "ECM-DE-H08"
+      ],
+      "sequence_priority": 45,
+      "notes": "Easy Scope 1 reduction. Independent of main heating conversion.",
+      "assumptions": [
+        "'BEG: yes, as heating system component' modelled at the 30% heat pump base rate.",
+        "One unit per 4,000 kWh/yr of DHW heat; SCOP 2.7.",
+        "Skipped when H06/H08 already converts DHW."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-W02",
+      "name": "Solar thermal for DHW",
+      "name_de": "Solarthermie",
+      "description": "Solar collectors for DHW pre-heating, 40–60% annual coverage.",
+      "domain": "Trinkwarmwasser (DHW)",
+      "sub_domain": "Solarthermie",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "dhw",
+          "pct": [
+            40,
+            50.0,
+            60
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_collector_dhw",
+        "cost_per_unit": 650
+      },
+      "cost_low_eur": 500,
+      "cost_high_eur": 800,
+      "cost_tier": "Medium",
+      "payback_spec": "8–15 years",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 25,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71e",
+      "isfp_bonus": false,
+      "applicability": [
+        "non_electric_heat",
+        "no_solar_thermal"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 44,
+      "notes": "More common in Germany than the US. Often combined with heat pump.",
+      "assumptions": [
+        "Collector yield 450 kWh/(m²·a) for DHW."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-W03",
+      "name": "DHW circulation optimization",
+      "name_de": "Zirkulationspumpenoptimierung",
+      "description": "Timer or temperature control on the DHW circulation pump.",
+      "domain": "Trinkwarmwasser (DHW)",
+      "sub_domain": "Zirkulationspumpenoptimierung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "dhw",
+          "pct": [
+            10,
+            17.0,
+            24
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 350,
+        "m2_per_unit": 5000
+      },
+      "cost_low_eur": 200,
+      "cost_high_eur": 500,
+      "cost_tier": "Low",
+      "payback_spec": "0.5–1 year",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§64 (Zirkulationspumpen)",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 16,
+      "notes": "",
+      "assumptions": [
+        "Spec: 50–80% of circulation energy; circulation losses ≈ 20–30% of DHW energy → 10–24% of DHW."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-A01",
+      "name": "Building automation Class B (EN 15232)",
+      "name_de": "Gebäudeautomation Klasse B",
+      "description": "Upgrade from Class D/C to Class B: automated heating control, scheduling, monitoring, fault detection.",
+      "domain": "Gebäudeautomation (Building Automation)",
+      "sub_domain": "Gebäudeautomation Klasse B",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 2,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "all",
+          "pct": [
+            10,
+            15.0,
+            20
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 30
+      },
+      "cost_low_eur": 20,
+      "cost_high_eur": 40,
+      "cost_tier": "Medium",
+      "payback_spec": "5–8 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 15,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71a (Gebäudeautomation)",
+      "isfp_bonus": true,
+      "applicability": [
+        "automation_below_b"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 36,
+      "notes": "EN 15232 classes: D (none) → C (basic) → B (advanced) → A (high). D to B can save 20–30% on heating.",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-A02",
+      "name": "Building automation Class A (EN 15232)",
+      "name_de": "Gebäudeautomation Klasse A",
+      "description": "Full smart building: predictive control, AI optimization, demand response.",
+      "domain": "Gebäudeautomation (Building Automation)",
+      "sub_domain": "Gebäudeautomation Klasse A",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "all",
+          "pct": [
+            20,
+            27.5,
+            35
+          ],
+          "share": 1.0,
+          "incremental_over": "ECM-DE-A01",
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 60
+      },
+      "cost_low_eur": 40,
+      "cost_high_eur": 80,
+      "cost_tier": "High",
+      "payback_spec": "7–12 years",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71a (Gebäudeautomation)",
+      "isfp_bonus": false,
+      "applicability": [
+        "automation_below_a"
+      ],
+      "prerequisites": [
+        "ECM-DE-A01"
+      ],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 62,
+      "notes": "",
+      "assumptions": [
+        "Spec's 20–35% is read as Class A vs the original Class D/C; after A01 only the increment is credited: 1 − (1 − A02)/(1 − A01)."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-A03",
+      "name": "Energy monitoring",
+      "name_de": "Energiemonitoring",
+      "description": "Sub-meters plus dashboard for continuous monitoring.",
+      "domain": "Gebäudeautomation (Building Automation)",
+      "sub_domain": "Energiemonitoring",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Both",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "all",
+          "pct": [
+            5,
+            7.5,
+            10
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 10000,
+        "m2_per_unit": 5000
+      },
+      "cost_low_eur": 5000,
+      "cost_high_eur": 15000,
+      "cost_tier": "Low",
+      "payback_spec": "2–4 years",
+      "useful_life_years": 10,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71a (Gebäudeautomation)",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 9,
+      "notes": "Prerequisite for ISO 50001. Makes Energieauditpflicht easier.",
+      "assumptions": [],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-K01",
+      "name": "Passive cooling",
+      "name_de": "Passive Kühlung",
+      "description": "Combination of shading (E05), night ventilation (V02) and thermal mass.",
+      "domain": "Kühlung (Cooling)",
+      "sub_domain": "Passive Kühlung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "Phase 1–2.",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "cooling",
+          "pct": [
+            50,
+            75.0,
+            100
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 20000,
+        "m2_per_unit": 3000
+      },
+      "cost_low_eur": 10000,
+      "cost_high_eur": 30000,
+      "cost_tier": "Medium",
+      "payback_spec": "5–10 years",
+      "useful_life_years": 25,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§14 (sommerlicher Wärmeschutz)",
+      "isfp_bonus": false,
+      "applicability": [
+        "has_mechanical_cooling"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [
+        "ECM-DE-E05",
+        "ECM-DE-V02"
+      ],
+      "excluded_by": [],
+      "sequence_priority": 21,
+      "notes": "The German approach — avoid mechanical cooling first. Most buildings managed without AC until recently. Delivered as a package that replaces E05 + V02.",
+      "assumptions": [
+        "'Eliminates cooling energy if successful' modelled as 50–100% (mid 75%) of cooling energy."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-K02",
+      "name": "Efficient cooling",
+      "name_de": "Effiziente Kältemaschine",
+      "description": "If mechanical cooling is still needed: high-efficiency split, VRF or reversible heat pump.",
+      "domain": "Kühlung (Cooling)",
+      "sub_domain": "Effiziente Kältemaschine",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "cooling",
+          "pct": [
+            25,
+            35.0,
+            45
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "kw_cool",
+        "cost_per_unit": 300
+      },
+      "cost_low_eur": 200,
+      "cost_high_eur": 400,
+      "cost_tier": "Medium",
+      "payback_spec": "",
+      "useful_life_years": 15,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§74 (Inspektion von Klimaanlagen)",
+      "isfp_bonus": false,
+      "applicability": [
+        "has_mechanical_cooling",
+        "old_cooling"
+      ],
+      "prerequisites": [],
+      "ordered_after": [
+        "ECM-DE-K01"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [
+        "ECM-DE-H06"
+      ],
+      "sequence_priority": 63,
+      "notes": "If the heat pump (H06) is reversible, cooling is essentially free — K02 is dropped when H06 is in the roadmap.",
+      "assumptions": [
+        "Spec gives no savings — modelled as 25–45% of cooling energy.",
+        "Only for cooling systems ≥15 years old."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-R01",
+      "name": "Rooftop PV",
+      "name_de": "Photovoltaik-Dachanlage",
+      "description": "Rooftop PV. Self-consumption plus EEG feed-in tariff.",
+      "domain": "Erneuerbare Energien (Renewables)",
+      "sub_domain": "Photovoltaik-Dachanlage",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 2,
+      "phase_note": "Phase 2–3.",
+      "effects": [
+        {
+          "type": "pv",
+          "mount": "roof"
+        }
+      ],
+      "sizing": {
+        "unit": "kwp",
+        "cost_per_unit": 1000
+      },
+      "cost_low_eur": 800,
+      "cost_high_eur": 1200,
+      "cost_tier": "Medium",
+      "payback_spec": "7–12 years",
+      "useful_life_years": 25,
+      "annual_maintenance_pct": 0.01,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§23 (Anrechnung von PV-Strom); EEG",
+      "isfp_bonus": false,
+      "applicability": [
+        "renewables",
+        "no_pv"
+      ],
+      "prerequisites": [],
+      "ordered_after": [
+        "ECM-DE-E03"
+      ],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 50,
+      "notes": "Some states mandate PV on new builds/major renovations (BW, Berlin, Hamburg). Install AFTER roof insulation (E03).",
+      "assumptions": [
+        "Sized on roof: 0.09 kWp per m² footprint; yield 950 kWh/kWp; 30% self-consumption, rest exported at ~€0.07/kWh EEG. Lands at 15–30% of building electricity for a typical office, matching the spec.",
+        "Only self-consumed PV reduces location-based Scope 2."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-R02",
+      "name": "Facade PV (BIPV)",
+      "name_de": "Photovoltaik-Fassade",
+      "description": "Building-integrated PV on the facade.",
+      "domain": "Erneuerbare Energien (Renewables)",
+      "sub_domain": "Photovoltaik-Fassade",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "pv",
+          "mount": "facade"
+        }
+      ],
+      "sizing": {
+        "unit": "kwp",
+        "cost_per_unit": 2250
+      },
+      "cost_low_eur": 1500,
+      "cost_high_eur": 3000,
+      "cost_tier": "High",
+      "payback_spec": "12–20 years",
+      "useful_life_years": 30,
+      "annual_maintenance_pct": 0.01,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§23; EEG",
+      "isfp_bonus": false,
+      "applicability": [
+        "renewables",
+        "tall_building"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 64,
+      "notes": "For buildings with large facade, limited roof.",
+      "assumptions": [
+        "Applied to buildings with ≥5 storeys; 40% of the south facade at 0.15 kWp/m², yield 650 kWh/kWp."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-R03",
+      "name": "Battery storage",
+      "name_de": "Batteriespeicher",
+      "description": "Raise PV self-consumption from ~30% to 60–70%.",
+      "domain": "Erneuerbare Energien (Renewables)",
+      "sub_domain": "Batteriespeicher",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "battery"
+        }
+      ],
+      "sizing": {
+        "unit": "kwh_storage",
+        "cost_per_unit": 650
+      },
+      "cost_low_eur": 500,
+      "cost_high_eur": 800,
+      "cost_tier": "Medium",
+      "payback_spec": "8–15 years",
+      "useful_life_years": 12,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [
+        "renewables"
+      ],
+      "prerequisites": [
+        "ECM-DE-R01"
+      ],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 65,
+      "notes": "Important for GHG Protocol Scope 2 hourly matching.",
+      "assumptions": [
+        "1 kWh storage per kWp PV; self-consumption 30% → 65%.",
+        "PV covers at most 70% of annual building electricity with storage (40% without) — winter yield limits self-sufficiency."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-R04",
+      "name": "Solar thermal heating support",
+      "name_de": "Solarthermie Heizungsunterstützung",
+      "description": "Large-area solar thermal for space heating support.",
+      "domain": "Erneuerbare Energien (Renewables)",
+      "sub_domain": "Solarthermie Heizungsunterstützung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 1",
+      "phase": 3,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            10,
+            17.5,
+            25
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_collector_heating",
+        "cost_per_unit": 550
+      },
+      "cost_low_eur": 400,
+      "cost_high_eur": 700,
+      "cost_tier": "Medium",
+      "payback_spec": "",
+      "useful_life_years": 20,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 25,
+      "beg_category": "BEG EM",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "§71e",
+      "isfp_bonus": false,
+      "applicability": [
+        "renewables",
+        "non_electric_heat"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 55,
+      "notes": "",
+      "assumptions": [
+        "Collector yield 350 kWh/(m²·a) for heating support."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-S01",
+      "name": "Efficient office equipment",
+      "name_de": "Energieeffiziente Bürogeräte",
+      "description": "EU Energy Label A+ equipment and power management settings.",
+      "domain": "Stromverbraucher (Plug Loads)",
+      "sub_domain": "Energieeffiziente Bürogeräte",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "plug_loads",
+          "pct": [
+            15,
+            22.5,
+            30
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "m2_floor",
+        "cost_per_unit": 5
+      },
+      "cost_low_eur": 3,
+      "cost_high_eur": 8,
+      "cost_tier": "Low",
+      "payback_spec": "2–5 years",
+      "useful_life_years": 5,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 22,
+      "notes": "Blauer Engel certification indicates high efficiency.",
+      "assumptions": [
+        "Spec gives no cost — modelled as €5/m² incremental cost at normal replacement."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-S02",
+      "name": "Switchable power strips",
+      "name_de": "Abschaltbare Steckdosenleisten",
+      "description": "Eliminate standby consumption.",
+      "domain": "Stromverbraucher (Plug Loads)",
+      "sub_domain": "Abschaltbare Steckdosenleisten",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "plug_loads",
+          "pct": [
+            5,
+            7.5,
+            10
+          ],
+          "share": 1.0
+        }
+      ],
+      "sizing": {
+        "unit": "strip",
+        "cost_per_unit": 20,
+        "m2_per_unit": 10
+      },
+      "cost_low_eur": 10,
+      "cost_high_eur": 30,
+      "cost_tier": "Low",
+      "payback_spec": "0.5–1 year",
+      "useful_life_years": 5,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 23,
+      "notes": "",
+      "assumptions": [
+        "Spec gives no % — standby modelled as 5–10% of plug loads; one strip per 10 m²."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    },
+    {
+      "ecm_id": "ECM-DE-F01",
+      "name": "DH substation optimization",
+      "name_de": "Fernwärme-Übergabestation Optimierung",
+      "description": "Clean heat exchangers, adjust heating curves, reduce return temperatures.",
+      "domain": "Fernwärme (District Heating)",
+      "sub_domain": "Fernwärme-Übergabestation Optimierung",
+      "applicable_building_types": [
+        "Office",
+        "Retail",
+        "Healthcare",
+        "Education",
+        "Industrial",
+        "Data center",
+        "Warehouse",
+        "Transit",
+        "Hospitality",
+        "Multifamily",
+        "Government",
+        "Laboratory",
+        "Grocery",
+        "Restaurant",
+        "Worship",
+        "Mixed use"
+      ],
+      "scope_impact": "Scope 2",
+      "phase": 1,
+      "phase_note": "",
+      "effects": [
+        {
+          "type": "reduce",
+          "end_use": "heating",
+          "pct": [
+            5,
+            7.5,
+            10
+          ],
+          "share": 1.0,
+          "overlap_group": "heating_controls"
+        }
+      ],
+      "sizing": {
+        "unit": "lump",
+        "cost_per_unit": 3500,
+        "m2_per_unit": 5000
+      },
+      "cost_low_eur": 2000,
+      "cost_high_eur": 5000,
+      "cost_tier": "Low",
+      "payback_spec": "1–3 years",
+      "useful_life_years": 10,
+      "annual_maintenance_pct": 0.005,
+      "beg_funding_rate": 0.0,
+      "beg_category": "none",
+      "beg_bonuses": [],
+      "beg_rate_with_heat_pump": null,
+      "beg_funded_share": 1.0,
+      "geg_reference": "—",
+      "isfp_bonus": false,
+      "applicability": [
+        "on_district_heating"
+      ],
+      "prerequisites": [],
+      "ordered_after": [],
+      "companions": [],
+      "includes": [],
+      "excluded_by": [],
+      "sequence_priority": 11,
+      "notes": "Many networks penalize high return temperatures. Applicable only to buildings already on district heating.",
+      "assumptions": [
+        "Spec: 5–10% of heating costs; modelled as 5–10% of DH energy."
+      ],
+      "data_source": "Veridis German Locale Spec v1.0 §3",
+      "confidence_level": "medium",
+      "last_updated": "2026-10-08"
+    }
+  ]
+}

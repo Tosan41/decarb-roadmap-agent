@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+output/*.pdf
+output/*.xlsx
+output/*.png
+*.egg-info/
+.DS_Store

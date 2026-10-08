@@ -1,0 +1,6 @@
+name,type,climate_zone,state,zip,area_sf,floors,year_built,elec_kwh,gas_therms,elec_rate,gas_rate,demand_kw,demand_charge,hvac_type,hvac_age,lighting,has_bms
+HQ Office,office,4A,Pennsylvania,19103,150000,12,1985,2400000,45000,0.12,1.15,650,18,chiller,22,mixed,true
+Data Center,data_center,4A,New Jersey,08540,35000,1,2010,8500000,5000,0.10,1.10,2200,15,chiller,14,LED,true
+Warehouse NE,warehouse,5A,Massachusetts,01801,200000,1,1975,800000,120000,0.22,1.40,180,12,RTU,18,HID,false
+Branch Office 1,office,2A,Georgia,30303,25000,3,2005,450000,8000,0.11,1.05,120,10,RTU,19,fluorescent,false
+Manufacturing,industrial,4A,Pennsylvania,19124,300000,1,1960,5500000,350000,0.09,0.95,1500,14,boiler,30,HID,false

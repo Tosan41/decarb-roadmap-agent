@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Veridis — Decarbonization Roadmap Design Target v2</title>
+<style>
+:root{
+--bg-primary:#fff;--bg-secondary:#f7f7f8;--bg-tertiary:#ececf1;
+--bg-info:#eff6ff;--bg-warning:#fefce8;--bg-success:#f0fdf4;--bg-danger:#fef2f2;
+--text-primary:#1a1a2e;--text-secondary:#6b7280;--text-tertiary:#9ca3af;
+--text-info:#1d4ed8;--text-warning:#a16207;--text-success:#15803d;--text-danger:#dc2626;
+--border:#e5e7eb;--border-light:#f3f4f6;--radius:10px;--radius-sm:6px;
+--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+@media(prefers-color-scheme:dark){:root{
+--bg-primary:#1e1e2e;--bg-secondary:#2a2a3e;--bg-tertiary:#353548;
+--bg-info:#1e2a4a;--bg-warning:#3a3520;--bg-success:#1a3a2a;--bg-danger:#3a1e1e;
+--text-primary:#e4e4e7;--text-secondary:#a1a1aa;--text-tertiary:#71717a;
+--text-info:#93c5fd;--text-warning:#fcd34d;--text-success:#6ee7b7;--text-danger:#fca5a5;
+--border:rgba(255,255,255,0.1);--border-light:rgba(255,255,255,0.05);
+}}
+*{box-sizing:border-box;margin:0;font-family:var(--font)}
+body{background:var(--bg-tertiary);padding:20px;color:var(--text-primary)}
+.wrap{max-width:720px;margin:0 auto;background:var(--bg-primary);border-radius:var(--radius);padding:24px;border:0.5px solid var(--border)}
+.design-note{background:var(--bg-warning);color:var(--text-warning);padding:12px 16px;border-radius:var(--radius-sm);margin-bottom:20px;font-size:13px;line-height:1.6}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:0.5px solid var(--border);margin-bottom:20px}
+.tb-brand{font-size:15px;font-weight:500}.tb-help{font-size:12px;color:var(--text-info);cursor:pointer;padding:4px 12px;border:0.5px solid var(--text-info);border-radius:var(--radius-sm);opacity:0.7}
+.step-bar{display:flex;gap:0;margin-bottom:24px}
+.step{flex:1;text-align:center;padding:8px 4px;font-size:12px;color:var(--text-tertiary);border-bottom:2px solid var(--border);cursor:pointer;transition:all .2s}
+.step.on{color:var(--text-info);border-bottom-color:var(--text-info);font-weight:500}
+.step.done{color:var(--text-success);border-bottom-color:var(--text-success)}
+.phase{display:none}.phase.on{display:block}
+.card{border:0.5px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin:0 0 16px}
+.card-t{font-size:15px;font-weight:500;margin-bottom:4px}
+.card-sub{font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:14px}
+.tip{background:var(--bg-info);border-radius:var(--radius-sm);padding:10px 14px;margin:0 0 14px;font-size:12px;color:var(--text-info);line-height:1.6}
+.tip b{color:var(--text-info)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 12px}
+.fg{display:flex;flex-direction:column;gap:3px}
+.fg label{font-size:12px;color:var(--text-secondary);font-weight:500}
+.fg-help{font-size:11px;color:var(--text-tertiary);line-height:1.4;margin-top:2px}
+.fg input,.fg select{font-size:13px;padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-primary);color:var(--text-primary)}
+.fg .auto-detect{font-size:11px;color:var(--text-success);margin-top:2px}
+.input-mode{display:flex;gap:8px;margin:0 0 16px}
+.mode-opt{flex:1;padding:10px;border:0.5px solid var(--border);border-radius:var(--radius-sm);text-align:center;cursor:pointer;font-size:12px;transition:all .15s}
+.mode-opt:hover{background:var(--bg-secondary)}
+.mode-opt.sel{border-color:var(--text-info);background:var(--bg-info);color:var(--text-info)}
+.mode-t{font-weight:500;margin-bottom:2px}.mode-d{font-size:11px;color:var(--text-tertiary)}.mode-opt.sel .mode-d{color:var(--text-info);opacity:0.8}
+.btn-primary{padding:12px 32px;font-size:14px;font-weight:500;background:var(--bg-info);color:var(--text-info);border:none;border-radius:var(--radius-sm);cursor:pointer}
+.btn-secondary{padding:8px 16px;font-size:13px;border:0.5px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:var(--text-primary);cursor:pointer}
+.btn-row{display:flex;justify-content:space-between;margin-top:20px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
+.m-card{background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px}
+.m-val{font-size:20px;font-weight:500}.m-lab{font-size:11px;color:var(--text-secondary);margin-top:2px}.m-help{font-size:11px;color:var(--text-tertiary);margin-top:4px;line-height:1.4}
+.bench{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin:16px 0;padding:14px 16px;background:var(--bg-secondary);border-radius:var(--radius-sm)}
+.bench-side{text-align:center}.bench-val{font-size:18px;font-weight:500}.bench-lab{font-size:11px;color:var(--text-secondary)}
+.bench-vs{font-size:12px;color:var(--text-tertiary);padding:4px 10px;border-radius:var(--radius-sm);background:var(--bg-primary)}
+.phase-card{border:0.5px solid var(--border);border-radius:var(--radius);margin:0 0 12px;overflow:hidden}
+.ph-head{padding:12px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}.ph-head:hover{background:var(--bg-secondary)}
+.ph-left{display:flex;align-items:center;gap:8px}.ph-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.ph-name{font-size:14px;font-weight:500}.ph-right{display:flex;gap:12px;font-size:12px;color:var(--text-secondary)}
+.ph-detail{display:none;padding:0 16px 16px;border-top:0.5px solid var(--border)}.ph-detail.open{display:block}
+.ecm-r{display:grid;grid-template-columns:minmax(0,1.3fr) 55px 55px 65px 55px 65px;gap:4px;padding:5px 0;font-size:12px;border-bottom:0.5px solid var(--border-light);align-items:center}
+.ecm-r:last-child{border:none}.ecm-hdr{font-size:11px;color:var(--text-tertiary);font-weight:500}
+.ecm-name{font-weight:500}.ecm-neg{color:var(--text-success);font-weight:500}.ecm-pos{color:var(--text-warning);font-weight:500}
+.scope-tag{font-size:10px;padding:1px 5px;border-radius:3px;white-space:nowrap}
+.s1{background:var(--bg-warning);color:var(--text-warning)}.s2{background:var(--bg-info);color:var(--text-info)}.s12{background:var(--bg-secondary);color:var(--text-secondary)}.s1to2{background:var(--bg-danger);color:var(--text-danger)}
+.interp{background:var(--bg-secondary);border-radius:var(--radius-sm);padding:12px 14px;font-size:12px;color:var(--text-secondary);line-height:1.7;margin-top:10px}.interp b{color:var(--text-primary)}
+.gap-box{border-radius:var(--radius-sm);padding:14px;margin:14px 0;font-size:12px;line-height:1.6}
+.gap-close{background:var(--bg-warning);color:var(--text-warning)}.gap-met{background:var(--bg-success);color:var(--text-success)}
+.gap-tree{font-size:12px;line-height:1.8;margin-top:8px;font-family:monospace;white-space:pre-wrap}
+.guide-panel{background:var(--bg-secondary);border-radius:var(--radius);padding:16px 20px;margin:0 0 16px}
+.guide-t{font-size:14px;font-weight:500;margin-bottom:8px}.guide-body{font-size:13px;color:var(--text-secondary);line-height:1.7}.guide-body b{color:var(--text-primary)}
+.scale-row{display:flex;gap:0;margin:8px 0;border-radius:var(--radius-sm);overflow:hidden}
+.scale-seg{flex:1;padding:5px 0;text-align:center;font-size:11px;font-weight:500}
+.dl-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:0 0 16px}
+.dl-card{border:0.5px solid var(--border);border-radius:var(--radius-sm);padding:12px;cursor:pointer;text-align:center;font-size:12px;transition:all .15s}
+.dl-card:hover{background:var(--bg-secondary)}.dl-name{font-weight:500;margin-bottom:2px}.dl-type{font-size:11px;color:var(--text-tertiary)}
+.dl-badge{display:inline-block;padding:2px 8px;border-radius:var(--radius-sm);font-size:11px;margin-top:6px;background:var(--bg-info);color:var(--text-info)}
+.chart-section{margin:20px 0}.chart-title{font-size:14px;font-weight:500;margin-bottom:4px}.chart-sub{font-size:12px;color:var(--text-secondary);margin-bottom:8px}
+canvas{width:100%;border-radius:var(--radius-sm)}
+.chart-legend{display:flex;gap:14px;justify-content:center;font-size:11px;color:var(--text-secondary);margin:8px 0}
+.cl-item{display:flex;align-items:center;gap:4px}.cl-dot{width:10px;height:10px;border-radius:2px}
+.tooltip{position:fixed;background:var(--bg-primary);border:0.5px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .12s;z-index:100;min-width:200px;box-shadow:0 2px 12px rgba(0,0,0,0.1)}
+.tt-name{font-weight:500;margin-bottom:6px;font-size:13px}.tt-row{display:flex;justify-content:space-between;padding:2px 0;color:var(--text-secondary)}.tt-val{font-weight:500;color:var(--text-primary)}
+.tt-scope{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;margin-top:4px}
+.end-use-bar{display:flex;gap:2px;height:28px;border-radius:var(--radius-sm);overflow:hidden;margin-bottom:6px}
+.eu-seg{display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;font-weight:500}
+.eu-footnote{font-size:11px;color:var(--text-tertiary);margin-bottom:16px}
+.budget-line-note{font-size:12px;color:var(--text-info);background:var(--bg-info);padding:8px 12px;border-radius:var(--radius-sm);margin:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="design-note">
+<strong>DESIGN TARGET v2 — Veridis Decarbonization Roadmap Agent</strong><br>
+All 10 design improvements incorporated: zip-to-climate-zone auto-detection, portfolio multi-zone support, budget tier as overlay, Scope 1/2 tagging on ECMs, stacked Scope 1+2 glide path, tiered gap closure by scope, dynamic end-use bar (categories &lt;5% merged into Other), hover tooltips on MAC curve, key-moment labels on glide path, and print-ready workbook formatting notes.
+</div>
+
+<div class="topbar">
+<div class="tb-brand">Veridis — Decarbonization roadmap</div>
+<div class="tb-help" onclick="toggleHelp()">How this works</div>
+</div>
+
+<div id="global-help" style="display:none">
+<div class="guide-panel">
+<div class="guide-t">How the decarbonization roadmap agent works</div>
+<div class="guide-body">
+This tool analyzes your building or portfolio's energy profile, identifies applicable energy conservation measures (ECMs) from a database of 250+, calculates cost and savings for each, and produces a phased implementation roadmap.<br><br>
+<b>Step 1</b> — Enter building details and energy data. Zip code auto-detects your climate zone. Upload a CSV for multiple buildings (each gets its own zone).<br>
+<b>Step 2</b> — Set your reduction target and budget. The agent shows the full roadmap regardless of budget — your budget appears as a funding line showing what's affordable now vs what requires additional investment.<br>
+<b>Step 3</b> — Review your energy baseline and peer benchmarking. See Scope 1 vs Scope 2 breakdown.<br>
+<b>Step 4</b> — Review the phased roadmap with MAC curve and emissions glide path. Click phases to see every measure with scope impact, costs, and interpretation.<br>
+<b>Step 5</b> — Download deliverables. The Excel workbook is formatted for professional printing and PDF export.
+</div>
+</div>
+</div>
+
+<div class="step-bar">
+<div class="step on" onclick="goStep(0)">1. Building data</div>
+<div class="step" onclick="goStep(1)">2. Target & budget</div>
+<div class="step" onclick="goStep(2)">3. Baseline</div>
+<div class="step" onclick="goStep(3)">4. Roadmap</div>
+<div class="step" onclick="goStep(4)">5. Deliverables</div>
+</div>
+
+<!-- ═══ STEP 1: BUILDING DATA ═══ -->
+<div class="phase on" id="p0">
+<div class="card">
+<div class="card-t">Building information</div>
+<div class="card-sub">Enter your building details. Zip code auto-detects climate zone. For multiple buildings, upload a portfolio CSV — each building gets its own climate zone and analysis.</div>
+<div style="font-size:12px;font-weight:500;color:var(--text-secondary);margin-bottom:8px">How would you like to enter data?</div>
+<div class="input-mode">
+<div class="mode-opt sel" onclick="setInputMode(0)"><div class="mode-t">Manual entry</div><div class="mode-d">Single building form</div></div>
+<div class="mode-opt" onclick="setInputMode(1)"><div class="mode-t">Upload utility bills</div><div class="mode-d">CSV or Excel file</div></div>
+<div class="mode-opt" onclick="setInputMode(2)"><div class="mode-t">Portfolio CSV</div><div class="mode-d">Multiple buildings, any zones</div></div>
+</div>
+
+<!-- Portfolio upload area — shown only when Portfolio CSV selected -->
+<div id="portfolio-upload" style="display:none;margin-bottom:16px">
+<div style="border:1.5px dashed var(--border);border-radius:var(--radius);padding:24px;text-align:center;margin-bottom:12px">
+<div style="font-size:14px;font-weight:500;margin-bottom:4px">Upload your portfolio CSV or Excel file</div>
+<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">Each row is one building. Include building type, zip code, and energy data per building.</div>
+<button class="btn-secondary" style="margin-right:8px">Choose file</button>
+<span style="font-size:12px;color:var(--text-tertiary)">or drag and drop here</span>
+</div>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+<button class="btn-secondary" style="background:var(--bg-info);color:var(--text-info);border-color:var(--text-info)">Download template (Excel)</button>
+<span style="font-size:12px;color:var(--text-secondary)">Pre-formatted with column headers, dropdown validation, and example rows</span>
+</div>
+<div class="tip"><b>Template includes:</b> Required columns (name, type, zip, area, electricity, gas, rates) and optional columns (HVAC type/age, lighting, BAS, year built) that improve accuracy. Building type is a dropdown per row — your Philadelphia office and Houston warehouse each get the right type. Zip code auto-detects climate zone for each building.</div>
+</div>
+
+<!-- Single building form — hidden when Portfolio CSV selected -->
+<div id="single-building-form">
+
+<div class="form-row">
+<div class="fg"><label>Building name *</label><input value="Acme Corp HQ"><div class="fg-help">A name to identify this building in reports</div></div>
+<div class="fg"><label>Building type *</label><select><option selected>Office</option><option>Retail</option><option>Healthcare</option><option>Education</option><option>Industrial</option><option>Data center</option><option>Warehouse</option><option>Hospitality</option><option>Multifamily</option></select><div class="fg-help">Determines which ECMs apply and benchmark comparisons</div></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Zip code *</label><input value="19103" id="zip-input" oninput="autoDetectZone()"><div class="auto-detect" id="zone-detect">✓ Auto-detected: 4A — Mixed, humid (Philadelphia)</div><div class="fg-help">Climate zone is auto-detected from zip. Override below if needed.</div></div>
+<div class="fg"><label>Climate zone</label><select id="zone-select"><option>1A — Very hot, humid (Miami)</option><option>2A — Hot, humid (Houston)</option><option>3A — Warm, humid (Dallas)</option><option selected>4A — Mixed, humid (Philadelphia, NYC)</option><option>5A — Cool, humid (Chicago)</option><option>6A — Cold, humid (Minneapolis)</option><option>7 — Very cold (Duluth)</option></select><div class="fg-help">Auto-filled from zip. Change only if the auto-detection is wrong.</div></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Gross area (sq ft) *</label><input type="number" value="150000"><div class="fg-help">Total conditioned floor area including common spaces</div></div>
+<div class="fg"><label>Year built</label><input type="number" value="1985"><div class="fg-help">Helps estimate insulation levels and equipment age</div></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Annual electricity (kWh) *</label><input type="number" value="2400000"><div class="fg-help">From your utility bill — total annual consumption</div></div>
+<div class="fg"><label>Annual natural gas (therms) *</label><input type="number" value="45000"><div class="fg-help">From your gas bill — enter 0 if all-electric</div></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Electricity rate ($/kWh)</label><input type="number" value="0.12" step="0.01"><div class="fg-help">Blended rate. Default used if blank.</div></div>
+<div class="fg"><label>Gas rate ($/therm)</label><input type="number" value="1.15" step="0.01"><div class="fg-help">Blended rate from gas bill</div></div>
+</div>
+
+<div style="font-size:12px;font-weight:500;color:var(--text-secondary);margin:16px 0 8px">Equipment details (optional — improves accuracy)</div>
+<div class="tip"><b>Why this matters:</b> If your HVAC is a 22-year-old chiller, we'll recommend replacement. If it's a 5-year-old VRF, we'll focus on controls and envelope instead. More detail = better recommendations.</div>
+<div class="form-row">
+<div class="fg"><label>HVAC type</label><select><option>Don't know</option><option selected>Chiller + boiler</option><option>Rooftop units (RTU)</option><option>Heat pump</option><option>VRF system</option></select></div>
+<div class="fg"><label>HVAC age (years)</label><input type="number" value="22"></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Lighting type</label><select><option>Don't know</option><option>Mostly fluorescent</option><option selected>Mixed (some LED, some fluorescent)</option><option>Mostly LED</option></select></div>
+<div class="fg"><label>Building automation?</label><select><option>Don't know</option><option>No BAS</option><option selected>Basic BAS (scheduling only)</option><option>Advanced BAS (with FDD)</option></select></div>
+</div>
+
+<div class="tip"><b>Portfolio upload:</b> When using "Portfolio CSV" mode, include a zip column for each building. The agent auto-detects climate zones individually — your Philadelphia office (CZ 4A) and Houston branch (CZ 2A) each get the right ECMs and savings estimates for their location.</div>
+</div><!-- end single-building-form -->
+</div>
+<div class="btn-row"><div></div><button class="btn-primary" onclick="goStep(1)">Next: set target & budget</button></div>
+</div>
+
+<!-- ═══ STEP 2: TARGET & BUDGET ═══ -->
+<div class="phase" id="p1">
+<div class="card">
+<div class="card-t">Reduction target & budget</div>
+<div class="card-sub">Set your emissions reduction goal and investment appetite. The agent shows the <b>full roadmap regardless of budget</b> — your budget appears as a funding line showing what's affordable now vs what requires additional investment.</div>
+<div class="form-row">
+<div class="fg"><label>Reduction target (%)</label><input type="number" value="50" min="10" max="100"><div class="fg-help">SBTi near-term targets typically require 42-50% by 2030.</div></div>
+<div class="fg"><label>Target year</label><input type="number" value="2035" min="2026" max="2050"></div>
+</div>
+<div class="form-row">
+<div class="fg"><label>Budget available</label><select><option>Low — under $200K</option><option selected>Moderate — $200K to $1M</option><option>Aggressive — $1M to $3M</option><option>No budget constraint</option></select><div class="fg-help">This doesn't filter out measures — it shows a funding line on the roadmap so you can see what's affordable vs what needs additional investment.</div></div>
+<div class="fg"><label>Include renewables?</label><select><option selected>Yes — solar, storage, and RE procurement</option><option>No — efficiency measures only</option></select></div>
+</div>
+<div class="tip"><b>Budget as overlay, not filter:</b> All three phases are always shown. Your budget appears as a marker: "With $800K, you can fund Phase 1 + most of Phase 2. Phase 3 requires $1.04M additional." This way you see the full picture and can make an informed case for additional investment if needed.</div>
+</div>
+<div class="btn-row"><button class="btn-secondary" onclick="goStep(0)">Back</button><button class="btn-primary" onclick="goStep(2)">Analyze building</button></div>
+</div>
+
+<!-- ═══ STEP 3: BASELINE ═══ -->
+<div class="phase" id="p2">
+<div class="card"><div class="card-t">Energy baseline</div><div class="card-sub">How your building performs today compared to similar buildings, with Scope 1 and Scope 2 emissions breakdown.</div></div>
+
+<div class="bench">
+<div class="bench-side"><div class="bench-val">84.2</div><div class="bench-lab">Your site EUI (kBtu/sf)</div></div>
+<div class="bench-vs">7% above median</div>
+<div class="bench-side"><div class="bench-val">79.0</div><div class="bench-lab">CBECS office median</div></div>
+</div>
+<div class="interp"><b>What this means:</b> Your building uses 7% more energy per square foot than the median U.S. office. A 1985-vintage building with a 22-year-old chiller and mixed lighting is expected to be above median — there's significant savings potential.</div>
+
+<div class="metrics">
+<div class="m-card"><div class="m-val">1,842</div><div class="m-lab">tCO2e/yr total emissions</div><div class="m-help"><span style="color:var(--text-info)">Scope 2: 1,603 t (87%)</span> · <span style="color:var(--text-warning)">Scope 1: 239 t (13%)</span></div></div>
+<div class="m-card"><div class="m-val">$337K</div><div class="m-lab">Annual energy cost</div><div class="m-help">$2.25/sf — above average for offices</div></div>
+<div class="m-card"><div class="m-val">18</div><div class="m-lab">Applicable ECMs found</div><div class="m-help">Filtered from 250+ for office, CZ 4A</div></div>
+</div>
+
+<div style="font-size:13px;font-weight:500;margin:16px 0 8px">End-use breakdown</div>
+<div class="tip">Shows where energy goes. HVAC dominates at 36% — typical for CZ 4A. Lighting at 17% reflects the mixed fluorescent/LED situation. These drive which ECMs the agent prioritizes.</div>
+<div class="end-use-bar">
+<div class="eu-seg" style="width:36%;background:#378ADD">HVAC 36%</div>
+<div class="eu-seg" style="width:22%;background:#534AB7">Plug loads 22%</div>
+<div class="eu-seg" style="width:17%;background:#1D9E75">Lighting 17%</div>
+<div class="eu-seg" style="width:25%;background:#BA7517">Other 25%</div>
+</div>
+<div class="eu-footnote">Other includes: domestic hot water (4%), elevators, miscellaneous equipment</div>
+
+<div class="btn-row"><button class="btn-secondary" onclick="goStep(1)">Back</button><button class="btn-primary" onclick="goStep(3)">View roadmap</button></div>
+</div>
+
+<!-- ═══ STEP 4: ROADMAP ═══ -->
+<div class="phase" id="p3">
+
+<div class="guide-panel">
+<div class="guide-t">How to read the roadmap</div>
+<div class="guide-body">
+Measures are grouped into three phases. Click any phase to see every ECM with its scope impact (Scope 1, 2, or both). The MAC column shows cost-effectiveness — negative values mean the measure <b>saves money</b>. Hover over MAC curve and glide path bars for full details.<br><br>
+<div class="scale-row">
+<div class="scale-seg" style="background:#f0fdf4;color:#15803d">Negative MAC = saves money</div>
+<div class="scale-seg" style="background:#eff6ff;color:#1d4ed8">$0-50/tCO₂ = cost-effective</div>
+<div class="scale-seg" style="background:#fefce8;color:#a16207">$50+/tCO₂ = justified at carbon price</div>
+</div>
+<b>Scope tags:</b> <span class="scope-tag s1">Scope 1</span> gas/combustion · <span class="scope-tag s2">Scope 2</span> electricity · <span class="scope-tag s12">Both</span> envelope · <span class="scope-tag s1to2">1→2</span> electrification
+</div>
+</div>
+
+<div class="metrics">
+<div class="m-card"><div class="m-val" style="color:var(--text-success)">47.2%</div><div class="m-lab">Achievable reduction</div><div class="m-help">Against 50% target — 2.8% gap</div></div>
+<div class="m-card"><div class="m-val">$1.84M</div><div class="m-lab">Total investment (net)</div><div class="m-help">After IRA incentives and rebates</div></div>
+<div class="m-card"><div class="m-val">4.2 yr</div><div class="m-lab">Portfolio payback</div><div class="m-help">Blended across all three phases</div></div>
+</div>
+
+<div class="budget-line-note"><b>Budget overlay:</b> Your $800K moderate budget covers all of Phase 1 ($185K) and most of Phase 2 ($620K). Phase 3 ($1.04M) requires $1.04M additional investment. All phases shown below regardless of budget.</div>
+
+<!-- Gap closure by scope -->
+<div class="gap-box gap-close">
+<b>Gap analysis:</b> 47.2% achieved against 50% target — 2.8% shortfall (52 tCO₂e/yr)
+<div class="gap-tree">Residual gap: 52 tCO₂e/yr
+
+Scope 2 residual: 38 tCO₂e/yr
+  Best fit for this scale (<500 t):
+  ├─ Community solar subscription — ~$3K/yr, no upfront cost
+  ├─ Utility green tariff — check local utility availability
+  ├─ Expand rooftop solar — revisit if excluded by budget
+  └─ Unbundled RECs — ~$800/yr (lowest cost, lower quality)
+
+Scope 1 residual: 14 tCO₂e/yr (remaining gas)
+  ├─ Option A: Electrify DHW (HPWH) — $35K, eliminates 11 t
+  ├─ Option B: RNG procurement — $8K/yr, covers 14 t
+  └─ Option C: Carbon removals — $1.4K/yr at $100/t
+
+Recommended: Community solar + DHW electrification
+  closes 100% of gap at ~$38K + $3K/yr</div>
+<div style="font-size:11px;color:var(--text-tertiary);margin-top:8px">Note: For larger portfolio gaps (5,000+ tCO₂e), the agent recommends VPPAs/PPAs and links to the co-benefits scoring agent for project evaluation. Scale-appropriate options are selected automatically.</div>
+</div>
+
+<!-- Phase 1 with scope tags -->
+<div class="phase-card">
+<div class="ph-head" onclick="togglePh(0)"><div class="ph-left"><div class="ph-dot" style="background:#1D9E75"></div><div class="ph-name">Phase 1: Quick wins (2025–2026)</div></div><div class="ph-right"><span>8 ECMs</span><span>$185K</span><span>1.9 yr</span></div></div>
+<div class="ph-detail" id="ph-0">
+<div class="ecm-r"><span class="ecm-hdr">Measure</span><span class="ecm-hdr">Scope</span><span class="ecm-hdr">Savings</span><span class="ecm-hdr">Cost</span><span class="ecm-hdr">Payback</span><span class="ecm-hdr">MAC</span></div>
+<div class="ecm-r"><span class="ecm-name">Scheduling optimization</span><span class="scope-tag s2">Scope 2</span><span>12%</span><span>$5K</span><span>0.8 yr</span><span class="ecm-neg">-$62</span></div>
+<div class="ecm-r"><span class="ecm-name">Steam trap repair</span><span class="scope-tag s1">Scope 1</span><span>8%</span><span>$12K</span><span>1.0 yr</span><span class="ecm-neg">-$48</span></div>
+<div class="ecm-r"><span class="ecm-name">Occupancy sensors</span><span class="scope-tag s2">Scope 2</span><span>22%</span><span>$12K</span><span>1.2 yr</span><span class="ecm-neg">-$41</span></div>
+<div class="ecm-r"><span class="ecm-name">LED retrofit — interior</span><span class="scope-tag s2">Scope 2</span><span>35%</span><span>$62K</span><span>1.8 yr</span><span class="ecm-neg">-$18</span></div>
+<div class="ecm-r"><span class="ecm-name">LED retrofit — exterior</span><span class="scope-tag s2">Scope 2</span><span>50%</span><span>$18K</span><span>1.5 yr</span><span class="ecm-neg">-$30</span></div>
+<div class="ecm-r"><span class="ecm-name">Economizer repair</span><span class="scope-tag s2">Scope 2</span><span>10%</span><span>$8K</span><span>1.4 yr</span><span class="ecm-neg">-$25</span></div>
+<div class="ecm-r"><span class="ecm-name">Plug load management</span><span class="scope-tag s2">Scope 2</span><span>10%</span><span>$8K</span><span>1.5 yr</span><span class="ecm-neg">-$35</span></div>
+<div class="ecm-r"><span class="ecm-name">Air sealing</span><span class="scope-tag s12">Both</span><span>8%</span><span>$22K</span><span>2.5 yr</span><span class="ecm-neg">-$8</span></div>
+<div class="interp"><b>What this means:</b> Every Phase 1 measure has a negative MAC — they save more money than they cost. Most target Scope 2 (electricity), but steam trap repair addresses Scope 1 (gas) and air sealing reduces both. <b>Start here.</b> These generate savings that fund Phase 2. Note: scheduling optimization costs almost nothing ($5K) but saves $15K/year.</div>
+</div></div>
+
+<!-- Phase 2 with scope tags -->
+<div class="phase-card">
+<div class="ph-head" onclick="togglePh(1)"><div class="ph-left"><div class="ph-dot" style="background:#378ADD"></div><div class="ph-name">Phase 2: Medium-term (2027–2029)</div></div><div class="ph-right"><span>6 ECMs</span><span>$620K</span><span>4.4 yr</span></div></div>
+<div class="ph-detail" id="ph-1">
+<div class="ecm-r"><span class="ecm-hdr">Measure</span><span class="ecm-hdr">Scope</span><span class="ecm-hdr">Savings</span><span class="ecm-hdr">Cost</span><span class="ecm-hdr">Payback</span><span class="ecm-hdr">MAC</span></div>
+<div class="ecm-r"><span class="ecm-name">VFD on AHU pumps</span><span class="scope-tag s2">Scope 2</span><span>20%</span><span>$85K</span><span>3.2 yr</span><span class="ecm-pos">$12</span></div>
+<div class="ecm-r"><span class="ecm-name">Cool roof coating</span><span class="scope-tag s2">Scope 2</span><span>7%</span><span>$45K</span><span>4.8 yr</span><span class="ecm-pos">$28</span></div>
+<div class="ecm-r"><span class="ecm-name">BAS upgrade</span><span class="scope-tag s2">Scope 2</span><span>15%</span><span>$180K</span><span>5.0 yr</span><span class="ecm-pos">$35</span></div>
+<div class="ecm-r"><span class="ecm-name">Demand-controlled vent.</span><span class="scope-tag s12">Both</span><span>15%</span><span>$95K</span><span>4.1 yr</span><span class="ecm-pos">$22</span></div>
+<div class="ecm-r"><span class="ecm-name">Heat recovery ventilation</span><span class="scope-tag s12">Both</span><span>12%</span><span>$110K</span><span>5.2 yr</span><span class="ecm-pos">$42</span></div>
+<div class="ecm-r"><span class="ecm-name">Roof insulation upgrade</span><span class="scope-tag s12">Both</span><span>10%</span><span>$105K</span><span>6.0 yr</span><span class="ecm-pos">$52</span></div>
+<div class="interp"><b>What this means:</b> BAS upgrade ($180K) is the enabler — it's the "nervous system" for Phase 3 AI optimization. Roof insulation and cool roof reduce load so Phase 3 HVAC can be right-sized (<b>saves ~15% on equipment cost</b>). DCV and HRV reduce both Scope 1 and 2 by cutting total ventilation energy regardless of fuel source.</div>
+</div></div>
+
+<!-- Phase 3 with scope tags -->
+<div class="phase-card">
+<div class="ph-head" onclick="togglePh(2)"><div class="ph-left"><div class="ph-dot" style="background:#D85A30"></div><div class="ph-name">Phase 3: Deep decarbonization (2030–2035)</div></div><div class="ph-right"><span>4 ECMs</span><span>$1.04M</span><span>8.1 yr</span></div></div>
+<div class="ph-detail" id="ph-2">
+<div class="ecm-r"><span class="ecm-hdr">Measure</span><span class="ecm-hdr">Scope</span><span class="ecm-hdr">Savings</span><span class="ecm-hdr">Cost</span><span class="ecm-hdr">Payback</span><span class="ecm-hdr">MAC</span></div>
+<div class="ecm-r"><span class="ecm-name">AI setpoint optimization</span><span class="scope-tag s2">Scope 2</span><span>12%</span><span>$40K</span><span>2.0 yr</span><span class="ecm-pos">$15</span></div>
+<div class="ecm-r"><span class="ecm-name">Rooftop solar PV</span><span class="scope-tag s2">Scope 2</span><span>18%</span><span>$200K</span><span>7.0 yr</span><span class="ecm-pos">$58</span></div>
+<div class="ecm-r"><span class="ecm-name">High-eff chiller</span><span class="scope-tag s2">Scope 2</span><span>25%</span><span>$320K</span><span>8.5 yr</span><span class="ecm-pos">$72</span></div>
+<div class="ecm-r"><span class="ecm-name">Heat pump conversion</span><span class="scope-tag s1to2">1→2</span><span>40%</span><span>$480K</span><span>9.0 yr</span><span class="ecm-pos">$85</span></div>
+<div class="interp"><b>What this means:</b> Heat pump conversion is tagged <span class="scope-tag s1to2">1→2</span> because it <b>eliminates Scope 1 gas emissions by switching to electric heating</b> — the biggest single decarbonization move. Total emissions drop because heat pumps are 3-4x more efficient. The chiller is right-sized for reduced post-envelope load (~$50K savings). AI optimization requires Phase 2 BAS. Solar PV qualifies for 30% IRA ITC. Even at $85/tCO₂, every measure is below typical corporate internal carbon prices.</div>
+</div></div>
+
+<!-- MAC CURVE with hover tooltips -->
+<div class="chart-section">
+<div class="chart-title">Marginal abatement cost curve</div>
+<div class="chart-sub">Hover over any bar for full details. Width = CO₂ abated. Height = cost per ton.</div>
+<div class="chart-legend">
+<div class="cl-item"><div class="cl-dot" style="background:#1D9E75"></div>Phase 1</div>
+<div class="cl-item"><div class="cl-dot" style="background:#378ADD"></div>Phase 2</div>
+<div class="cl-item"><div class="cl-dot" style="background:#D85A30"></div>Phase 3</div>
+</div>
+<canvas id="mac-canvas" height="220"></canvas>
+<div class="interp" style="margin-top:10px"><b>How to read this:</b> Bars below zero save money over their lifetime. Seven measures (all of Phase 1) are money-savers. The vertical dashed line shows your budget boundary — everything left of it fits within your current $800K budget. Even the most expensive measure (+$85/tCO₂) is below the EPA social cost of carbon and most corporate internal carbon prices.</div>
+</div>
+
+<!-- EMISSIONS GLIDE PATH — stacked Scope 1 + 2 -->
+<div class="chart-section">
+<div class="chart-title">Emissions glide path (Scope 1 + Scope 2)</div>
+<div class="chart-sub">Stacked bars show Scope 1 (gas, bottom) and Scope 2 (electricity, top) separately. Hover for yearly details.</div>
+<div class="chart-legend">
+<div class="cl-item"><div class="cl-dot" style="background:#f59e0b"></div>Scope 1 (gas)</div>
+<div class="cl-item"><div class="cl-dot" style="background:#3b82f6"></div>Scope 2 (electricity)</div>
+<div class="cl-item" style="color:var(--text-danger)">┅ 50% target</div>
+</div>
+<canvas id="glide-canvas" height="220"></canvas>
+<div class="interp" style="margin-top:10px"><b>How to read this:</b> Bottom section (amber) = Scope 1 emissions from gas. Top section (blue) = Scope 2 from electricity. Phase 1 mainly cuts Scope 2 (lighting, controls). Phase 2 cuts both (envelope reduces heating and cooling). Phase 3's heat pump conversion dramatically shrinks Scope 1 (gas → electric). The dashed red line is your 50% target (921 tCO₂e). Final emissions: 973 — gap of 52 t closable via RE + DHW electrification.</div>
+</div>
+
+<div class="btn-row"><button class="btn-secondary" onclick="goStep(2)">Back</button><button class="btn-primary" onclick="goStep(4)">View deliverables</button></div>
+</div>
+
+<!-- ═══ STEP 5: DELIVERABLES ═══ -->
+<div class="phase" id="p4">
+<div class="card"><div class="card-t">Download deliverables</div><div class="card-sub">Auto-generated and formatted for professional printing and PDF export. Each Excel tab has print areas, repeat headers, and conditional formatting that works in color and black-and-white.</div></div>
+<div class="dl-grid">
+<div class="dl-card"><div class="dl-name">MAC curve</div><div class="dl-type">Publication-ready chart</div><div class="dl-badge">PDF</div></div>
+<div class="dl-card"><div class="dl-name">Glide path</div><div class="dl-type">Scope 1+2 stacked trajectory</div><div class="dl-badge">PDF</div></div>
+<div class="dl-card"><div class="dl-name">Executive memo</div><div class="dl-type">2-page board summary</div><div class="dl-badge">PDF</div></div>
+<div class="dl-card"><div class="dl-name">Full workbook</div><div class="dl-type">10 tabs, print-ready</div><div class="dl-badge">Excel</div></div>
+<div class="dl-card"><div class="dl-name">Roadmap timeline</div><div class="dl-type">Gantt-style visual</div><div class="dl-badge">PDF</div></div>
+<div class="dl-card"><div class="dl-name">Close Scope 2 gap</div><div class="dl-type">RE options by scale</div><div class="dl-badge">Link</div></div>
+</div>
+<div class="guide-panel">
+<div class="guide-t">How to use these deliverables</div>
+<div class="guide-body">
+<b>For C-suite / board:</b> Lead with the executive memo and MAC curve. The MAC curve shows most measures save money while cutting emissions.<br><br>
+<b>For facilities / engineering:</b> Use the full workbook. Phase tabs have every ECM with scope tags, costs, and sequencing notes. The interaction effects tab explains dependencies.<br><br>
+<b>For budget approval:</b> The Financial Summary tab has CapEx by year, cumulative savings, NPV, and IRR. The budget overlay line shows what's funded vs what needs approval.<br><br>
+<b>For SBTi / CSRD:</b> The Emissions Trajectory tab provides the quantified pathway with Scope 1/2 split for transition plan disclosures. The Methodology tab documents all assumptions for auditor review.<br><br>
+<b>Printing the workbook:</b> Every tab is formatted with print areas, repeat headers, page breaks, and conditional formatting. File → Save As → PDF produces a professional document, not a data dump.<br><br>
+<b>If target isn't met:</b> The gap analysis recommends scale-appropriate options — community solar and green tariffs for small gaps, VPPAs and PPAs for large portfolio gaps. The co-benefits agent is linked only for gaps above 1,000 tCO₂e where project-level evaluation is warranted. Scope 1 residual gets separate treatment (electrification, RNG, or removals).
+</div>
+</div>
+<div class="btn-row"><button class="btn-secondary" onclick="goStep(3)">Back</button><button class="btn-primary" onclick="goStep(0)">New analysis</button></div>
+</div>
+
+</div>
+
+<div class="tooltip" id="mac-tooltip"></div>
+<div class="tooltip" id="glide-tooltip"></div>
+
+<script>
+let currentStep=0;
+function goStep(n){currentStep=n;document.querySelectorAll('.step').forEach((s,i)=>{s.classList.remove('on','done');if(i<n)s.classList.add('done');if(i===n)s.classList.add('on');});document.querySelectorAll('.phase').forEach((p,i)=>{p.classList.toggle('on',i===n);});if(n===3){setTimeout(drawMAC,100);setTimeout(drawGlide,100);}}
+function togglePh(i){document.getElementById('ph-'+i).classList.toggle('open');}
+function toggleHelp(){const h=document.getElementById('global-help');h.style.display=h.style.display==='none'?'block':'none';}
+function setInputMode(idx){
+document.querySelectorAll('.mode-opt').forEach((m,i)=>{m.classList.toggle('sel',i===idx);});
+const portfolio=document.getElementById('portfolio-upload');
+const singleForm=document.getElementById('single-building-form');
+if(idx===2){portfolio.style.display='block';if(singleForm)singleForm.style.display='none';}
+else{portfolio.style.display='none';if(singleForm)singleForm.style.display='block';}
+}
+function autoDetectZone(){const z=document.getElementById('zip-input').value;const d=document.getElementById('zone-detect');const s=document.getElementById('zone-select');const lookup={'191':'4A','770':'2A','606':'5A','850':'2B','100':'4A','300':'3A','551':'6A','802':'5B'};const prefix=z.substring(0,3);if(lookup[prefix]){d.textContent='✓ Auto-detected: '+lookup[prefix]+' zone';d.style.display='block';} else if(z.length>=3){d.textContent='Zone not found for this zip — please select manually';d.style.color='var(--text-warning)';d.style.display='block';}}
+
+// MAC CURVE
+const macECMs=[
+{n:"Scheduling optimization",p:1,co2:45,mac:-62,cost:5000,save:15200,pb:0.8,scope:"Scope 2",c:"#1D9E75"},
+{n:"Steam trap repair",p:1,co2:38,mac:-48,cost:12000,save:18500,pb:1.0,scope:"Scope 1",c:"#1D9E75"},
+{n:"Occupancy sensors",p:1,co2:35,mac:-41,cost:12000,save:16800,pb:1.2,scope:"Scope 2",c:"#1D9E75"},
+{n:"Plug load management",p:1,co2:28,mac:-35,cost:8000,save:12000,pb:1.5,scope:"Scope 2",c:"#1D9E75"},
+{n:"LED exterior",p:1,co2:32,mac:-30,cost:18000,save:22400,pb:1.5,scope:"Scope 2",c:"#1D9E75"},
+{n:"Economizer repair",p:1,co2:42,mac:-25,cost:8000,save:14200,pb:1.4,scope:"Scope 2",c:"#1D9E75"},
+{n:"LED interior",p:1,co2:62,mac:-18,cost:62000,save:48000,pb:1.8,scope:"Scope 2",c:"#1D9E75"},
+{n:"Air sealing",p:1,co2:30,mac:-8,cost:22000,save:18500,pb:2.5,scope:"Both",c:"#1D9E75"},
+{n:"VFD on AHU pumps",p:2,co2:65,mac:12,cost:85000,save:32000,pb:3.2,scope:"Scope 2",c:"#378ADD"},
+{n:"AI setpoint optimization",p:3,co2:48,mac:15,cost:40000,save:24000,pb:2.0,scope:"Scope 2",c:"#D85A30"},
+{n:"Demand-controlled vent.",p:2,co2:55,mac:22,cost:95000,save:28000,pb:4.1,scope:"Both",c:"#378ADD"},
+{n:"Cool roof",p:2,co2:30,mac:28,cost:45000,save:12000,pb:4.8,scope:"Scope 2",c:"#378ADD"},
+{n:"BAS upgrade",p:2,co2:68,mac:35,cost:180000,save:42000,pb:5.0,scope:"Scope 2",c:"#378ADD"},
+{n:"Heat recovery vent.",p:2,co2:52,mac:42,cost:110000,save:26000,pb:5.2,scope:"Both",c:"#378ADD"},
+{n:"Roof insulation",p:2,co2:38,mac:52,cost:105000,save:22000,pb:6.0,scope:"Both",c:"#378ADD"},
+{n:"Solar PV",p:3,co2:58,mac:58,cost:200000,save:38000,pb:7.0,scope:"Scope 2",c:"#D85A30"},
+{n:"High-eff chiller",p:3,co2:72,mac:72,cost:320000,save:42000,pb:8.5,scope:"Scope 2",c:"#D85A30"},
+{n:"Heat pump conversion",p:3,co2:71,mac:85,cost:480000,save:52000,pb:9.0,scope:"1→2",c:"#D85A30"},
+];
+
+let macBarData=[];
+function drawMAC(){
+const cv=document.getElementById('mac-canvas');const ctx=cv.getContext('2d');
+const dpr=window.devicePixelRatio||1;const W=cv.clientWidth,H=220;
+cv.width=W*dpr;cv.height=H*dpr;ctx.scale(dpr,dpr);cv.style.height=H+'px';
+const mL=50,mR=12,mT=16,mB=24,cW=W-mL-mR,cH=H-mT-mB;
+const totalCO2=macECMs.reduce((a,e)=>a+e.co2,0);
+const yMin=-75,yMax=100,yRange=yMax-yMin;
+const toY=v=>mT+cH*(1-(v-yMin)/yRange);const zeroY=toY(0);
+const dark=window.matchMedia('(prefers-color-scheme:dark)').matches;
+
+ctx.strokeStyle='rgba(128,128,128,0.1)';ctx.lineWidth=0.5;
+[-60,-40,-20,0,20,40,60,80].forEach(v=>{const y=toY(v);ctx.beginPath();ctx.moveTo(mL,y);ctx.lineTo(W-mR,y);ctx.stroke();});
+ctx.fillStyle=dark?'#9ca3af':'#6b7280';ctx.font='10px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+[-60,-40,-20,0,20,40,60,80].forEach(v=>{ctx.fillText((v>0?'+':'')+v,mL-6,toY(v));});
+ctx.strokeStyle=dark?'rgba(255,255,255,0.25)':'rgba(0,0,0,0.2)';ctx.lineWidth=1;
+ctx.beginPath();ctx.moveTo(mL,zeroY);ctx.lineTo(W-mR,zeroY);ctx.stroke();
+ctx.font='9px sans-serif';ctx.textAlign='left';
+ctx.fillStyle='#15803d';ctx.fillText('↓ Saves money',mL+4,zeroY+12);
+ctx.fillStyle=dark?'#fca5a5':'#C0392B';ctx.fillText('↑ Costs money',mL+4,zeroY-8);
+
+// Budget line (after Phase 1 + most of Phase 2)
+const budgetCO2=macECMs.slice(0,13).reduce((a,e)=>a+e.co2,0);
+const budgetX=mL+(budgetCO2/totalCO2)*cW;
+ctx.strokeStyle=dark?'#93c5fd':'#1d4ed8';ctx.lineWidth=1;ctx.setLineDash([4,3]);
+ctx.beginPath();ctx.moveTo(budgetX,mT);ctx.lineTo(budgetX,H-mB);ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle=dark?'#93c5fd':'#1d4ed8';ctx.font='10px sans-serif';ctx.textAlign='center';
+ctx.fillText('$800K budget line',budgetX,mT-4);
+
+macBarData=[];let cx=mL;
+macECMs.forEach(e=>{
+const w=(e.co2/totalCO2)*cW;const barTop=e.mac>=0?toY(e.mac):zeroY;const barBot=e.mac>=0?zeroY:toY(e.mac);
+macBarData.push({x:cx,w,top:barTop,bot:barBot,ecm:e});
+ctx.fillStyle=e.c;ctx.globalAlpha=0.85;ctx.fillRect(cx,barTop,w-1,barBot-barTop);ctx.globalAlpha=1;
+cx+=w;
+});
+ctx.fillStyle=dark?'#71717a':'#9ca3af';ctx.font='10px sans-serif';ctx.textAlign='center';
+ctx.fillText('Cumulative CO₂ abatement (tCO₂e/yr) →',mL+cW/2,H-4);
+}
+
+const macTT=document.getElementById('mac-tooltip');
+document.getElementById('mac-canvas')?.addEventListener('mousemove',function(evt){
+const rect=this.getBoundingClientRect();const mx=evt.clientX-rect.left;const my=evt.clientY-rect.top;
+let found=null;
+for(const b of macBarData){if(mx>=b.x&&mx<=b.x+b.w&&my>=Math.min(b.top,b.bot)&&my<=Math.max(b.top,b.bot)+5){found=b;break;}}
+if(found){const e=found.ecm;const phases={1:'Phase 1: quick wins',2:'Phase 2: medium-term',3:'Phase 3: deep retrofit'};
+const scopeClass={['Scope 1']:'s1',['Scope 2']:'s2',['Both']:'s12',['1→2']:'s1to2'};
+macTT.innerHTML=`<div class="tt-name">${e.n}</div><div class="tt-row"><span>MAC</span><span class="tt-val">${e.mac>0?'+':''}$${e.mac}/tCO₂e</span></div><div class="tt-row"><span>CO₂ abated</span><span class="tt-val">${e.co2} tCO₂e/yr</span></div><div class="tt-row"><span>Installed cost</span><span class="tt-val">$${(e.cost/1000).toFixed(0)}K</span></div><div class="tt-row"><span>Annual savings</span><span class="tt-val">$${(e.save/1000).toFixed(0)}K/yr</span></div><div class="tt-row"><span>Payback</span><span class="tt-val">${e.pb} yr</span></div><div class="tt-scope ${scopeClass[e.scope]||'s2'}">${e.scope}</div><div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">${phases[e.p]}</div>`;
+macTT.style.left=Math.min(evt.clientX+12,window.innerWidth-220)+'px';macTT.style.top=(evt.clientY-10)+'px';macTT.style.opacity='1';}
+else{macTT.style.opacity='0';}
+});
+document.getElementById('mac-canvas')?.addEventListener('mouseleave',()=>{macTT.style.opacity='0';});
+
+// GLIDE PATH — stacked Scope 1 + Scope 2
+let glideBarData=[];
+function drawGlide(){
+const cv=document.getElementById('glide-canvas');const ctx=cv.getContext('2d');
+const dpr=window.devicePixelRatio||1;const W=cv.clientWidth,H=220;
+cv.width=W*dpr;cv.height=H*dpr;ctx.scale(dpr,dpr);cv.style.height=H+'px';
+const mL=50,mR=12,mT=12,mB=28,cW=W-mL-mR,cH=H-mT-mB;
+const years=[2025,2026,2027,2028,2029,2030,2031,2032,2033,2034,2035];
+// Scope 2 emissions stepping down as ECMs kick in
+const scope2=[1603,1603,1320,1320,1012,1012,1012,870,870,870,870];
+// Scope 1 stepping down (steam traps in Phase 1, heat pump in Phase 3)
+const scope1=[239,239,210,210,160,160,160,103,103,103,103];
+const total=years.map((_,i)=>scope1[i]+scope2[i]);
+const phaseColors=[0,0,1,1,1,1,1,2,2,2,2]; // 0=P1, 1=P2, 2=P3
+const yMax=2000;const target=921;
+const toY=v=>mT+cH*(1-v/yMax);
+const barW=(cW/years.length)*0.7;const gap=(cW/years.length)*0.3;
+const dark=window.matchMedia('(prefers-color-scheme:dark)').matches;
+
+ctx.strokeStyle='rgba(128,128,128,0.1)';ctx.lineWidth=0.5;
+[0,500,1000,1500,2000].forEach(v=>{const y=toY(v);ctx.beginPath();ctx.moveTo(mL,y);ctx.lineTo(W-mR,y);ctx.stroke();});
+ctx.fillStyle=dark?'#9ca3af':'#6b7280';ctx.font='10px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+[0,500,1000,1500,2000].forEach(v=>{ctx.fillText(v.toLocaleString(),mL-6,toY(v));});
+
+glideBarData=[];
+years.forEach((y,i)=>{
+const x=mL+i*(cW/years.length)+(gap/2);
+// Scope 1 bar (bottom, amber)
+const s1H=cH*(scope1[i]/yMax);const s1Y=mT+cH-s1H;
+ctx.fillStyle='#f59e0b';ctx.globalAlpha=0.8;
+ctx.fillRect(x,s1Y,barW,s1H);
+// Scope 2 bar (stacked on top, blue)
+const s2H=cH*(scope2[i]/yMax);const s2Y=s1Y-s2H;
+ctx.fillStyle='#3b82f6';ctx.globalAlpha=0.8;
+ctx.fillRect(x,s2Y,barW,s2H);
+ctx.globalAlpha=1;
+
+glideBarData.push({x,w:barW,topY:s2Y,botY:mT+cH,year:y,s1:scope1[i],s2:scope2[i],total:total[i],phase:phaseColors[i]});
+
+// Year labels
+ctx.fillStyle=dark?'#71717a':'#9ca3af';ctx.font='10px sans-serif';ctx.textAlign='center';
+ctx.fillText(y,x+barW/2,H-8);
+
+// Labels at key step-downs and endpoints
+if(i===0||total[i]!==total[i-1]||i===years.length-1){
+ctx.fillStyle=dark?'#e4e4e7':'#1a1a2e';ctx.font='bold 10px sans-serif';
+ctx.fillText(total[i].toLocaleString(),x+barW/2,s2Y-6);
+}
+});
+
+// Target line
+const targetY=toY(target);
+ctx.strokeStyle=dark?'#fca5a5':'#dc2626';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);
+ctx.beginPath();ctx.moveTo(mL,targetY);ctx.lineTo(W-mR,targetY);ctx.stroke();ctx.setLineDash([]);
+// Label on left side, above the line to avoid collision with bar values
+ctx.fillStyle=dark?'#fca5a5':'#dc2626';ctx.font='bold 10px sans-serif';ctx.textAlign='left';
+ctx.fillText('50% target: 921 tCO₂e',mL+8,targetY-10);
+}
+
+const glideTT=document.getElementById('glide-tooltip');
+document.getElementById('glide-canvas')?.addEventListener('mousemove',function(evt){
+const rect=this.getBoundingClientRect();const mx=evt.clientX-rect.left;const my=evt.clientY-rect.top;
+let found=null;
+for(const b of glideBarData){if(mx>=b.x&&mx<=b.x+b.w){found=b;break;}}
+if(found){const b=found;const phases=['Phase 1','Phase 2','Phase 3'];
+const reduction=((1842-b.total)/1842*100).toFixed(1);
+glideTT.innerHTML=`<div class="tt-name">${b.year}</div><div class="tt-row"><span>Total emissions</span><span class="tt-val">${b.total.toLocaleString()} tCO₂e</span></div><div class="tt-row"><span>Scope 2 (electricity)</span><span class="tt-val" style="color:#3b82f6">${b.s2.toLocaleString()} t</span></div><div class="tt-row"><span>Scope 1 (gas)</span><span class="tt-val" style="color:#f59e0b">${b.s1.toLocaleString()} t</span></div><div class="tt-row"><span>Reduction from baseline</span><span class="tt-val">${reduction}%</span></div><div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">${phases[b.phase]}</div>`;
+glideTT.style.left=Math.min(evt.clientX+12,window.innerWidth-220)+'px';glideTT.style.top=(evt.clientY-10)+'px';glideTT.style.opacity='1';}
+else{glideTT.style.opacity='0';}
+});
+document.getElementById('glide-canvas')?.addEventListener('mouseleave',()=>{glideTT.style.opacity='0';});
+</script>
+</body>
+</html>
