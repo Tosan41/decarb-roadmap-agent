@@ -17,7 +17,10 @@ from src.de.constants import (
     BUILDING_TYPE_DE, DEFAULT_RATES_EUR, EPC_BANDS, EPC_NONRESIDENTIAL_NOTE,
 )
 from src.de.models import AutomationClass, GermanBuilding, HeatingSystem, WaermeplanPathway
+from src.de.portfolio_csv import OPTIONAL, REQUIRED, parse_german_portfolio_csv
 from src.de.waermeplan import check_waermeplan
+
+import os
 from src.models import BudgetTier, BuildingType
 
 ZONE_LABELS = [zone_label(z) for z in range(1, 16)]
@@ -83,7 +86,107 @@ DE_DEFAULTS: dict = {
     "de_pop":         list(POP_LABELS)[0],
     "de_pathway":     WaermeplanPathway.UNKNOWN.value,
     "de_co2_esc":     10.0,
+    "de_input_mode":  "Manual entry — single building",
+    "de_client":      "German portfolio",
+    "de_csv_buildings": None,
 }
+
+INPUT_MODES = ["Manual entry — single building", "Portfolio CSV — multiple buildings"]
+TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "examples", "sample_portfolio_de.csv")
+
+
+def is_portfolio_mode(S) -> bool:
+    return S.get("de_input_mode", INPUT_MODES[0]) == INPUT_MODES[1]
+
+
+def render_portfolio_upload(S, tip, fh) -> None:
+    """Portfolio CSV mode: template, column guide, upload with per-row error report."""
+    tip(
+        "<b>Portfolio CSV:</b> one row per building. The PLZ sets each building's DIN climate "
+        "zone and Wärmeplan check. German Excel exports work as-is — semicolons, decimal commas "
+        "(0,28) and umlauts are handled. Add a <code>waermeplan</code> column with each "
+        "municipality's designated pathway where you know it."
+    )
+    st.text_input("Portfolio / client name", key="de_client")
+    if os.path.exists(TEMPLATE_PATH):
+        with open(TEMPLATE_PATH, "rb") as f:
+            st.download_button("⬇ Download German portfolio template (CSV)", f.read(),
+                               file_name="veridis_portfolio_template_de.csv", mime="text/csv")
+    st.markdown(
+        '<div class="vrd-col-note"><b>Required:</b> '
+        + ", ".join(f"<code>{c}</code>" for c in REQUIRED)
+        + ", and <code>heating_kwh</code> unless the system is a heat pump.<br>"
+        "<b>Values:</b> <code>heating_system</code> = gas_boiler · gas_condensing · oil · lpg · "
+        "pellets · district_heating · heat_pump (German terms such as Fernwärme also work); "
+        "<code>waermeplan</code> = heat_pump · district_heating · hydrogen · unknown; "
+        "<code>population</code> = over_100k · up_to_100k (only needed outside the bundled city "
+        "table); yes/no columns accept ja/nein.<br><b>Optional:</b> "
+        + ", ".join(f"<code>{c}</code>" for c in OPTIONAL if c != "heating_kwh")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    up = st.file_uploader("Upload German portfolio CSV", type="csv", key="de_portfolio_file",
+                          label_visibility="collapsed")
+    if up is not None:
+        res = parse_german_portfolio_csv(up.getvalue())
+        if res.errors:
+            S["de_csv_buildings"] = None
+            st.error(f"{len(res.errors)} problem(s) in {up.name} — fix them and re-upload. "
+                     "Nothing was imported.")
+            st.markdown(
+                '<div class="vrd-gap-close">'
+                + "<br>".join(escape(str(e)) for e in res.errors[:40])
+                + (f"<br>… and {len(res.errors) - 40} more" if len(res.errors) > 40 else "")
+                + "</div>",
+                unsafe_allow_html=True,
+            )
+            return
+        S["de_csv_buildings"] = res.buildings
+        fmt = "German format (semicolon, decimal comma)" if res.decimal_comma else "comma-separated"
+        st.success(f"✓ Loaded {len(res.buildings)} building(s) from {up.name} · {fmt}")
+        for w in res.warnings:
+            st.warning(w)
+    if S.get("de_csv_buildings"):
+        st.dataframe(preview_rows(S["de_csv_buildings"]), width="stretch", hide_index=True)
+
+
+def preview_rows(buildings) -> list[dict]:
+    rows = []
+    for b in buildings:
+        wp = check_waermeplan(b.plz, b.municipality_population_class)
+        rows.append({
+            "Building": b.name,
+            "Type": BUILDING_TYPE_DE.get(b.building_type, b.building_type.value),
+            "PLZ": b.plz,
+            "DIN zone": b.din_zone,
+            "Area": f"{b.area_m2:,.0f} m²",
+            "Heating": b.heating_system.value.split(" (")[0],
+            "Heat kWh": f"{b.heating_fuel_kwh:,.0f}",
+            "Elec kWh": f"{b.electricity_kwh:,.0f}",
+            "Wärmeplan pathway": b.waermeplan_pathway.value,
+            "GEG §71 in force": ("yes" if wp.geg71_in_effect else
+                                 "no" if wp.geg71_in_effect is False else "set population"),
+        })
+    return rows
+
+
+def portfolio_baseline_rows(rm, money) -> list[dict]:
+    rows = []
+    for b, n, d in zip(rm.portfolio.buildings, rm.normalized_buildings,
+                       rm.locale_details["buildings"]):
+        rows.append({
+            "Building": b.name,
+            "EPC": n.epc_class + (" *" if n.epc_benchmark_only else ""),
+            "Final kWh/m²": round(n.final_eui_kwh_m2),
+            "Primary kWh/m²": round(n.primary_eui_kwh_m2),
+            "tCO₂e": round(n.total_co2_tons, 1),
+            "Scope 1 t": round(n.scope1_tons, 1),
+            "Scope 2 t": round(n.scope2_tons, 1),
+            "Energy cost": money(n.total_energy_cost),
+            "MEPS": "2030" if n.epc_class in ("G", "H") else "2033" if n.epc_class == "F" else "—",
+        })
+    return rows
 
 
 def render_building_form(S, section, fh) -> None:
@@ -220,6 +323,9 @@ def render_waermeplan_check(S, fh) -> None:
 
 
 def validate(S) -> list[str]:
+    if is_portfolio_mode(S):
+        return [] if S.get("de_csv_buildings") else [
+            "Upload a German portfolio CSV without errors before continuing."]
     errs = []
     try:
         plz_to_din_zone(S.get("de_plz", ""))
@@ -316,6 +422,11 @@ def epc_benchmark_html(norm) -> str:
 
 def regulatory_panel_html(rm, money) -> str:
     """Results-page panel: Wärmeplan, GEG §71 compliance path, EPC change, BEG."""
+    return "".join(regulatory_panels(rm, money))
+
+
+def regulatory_panels(rm, money) -> list[str]:
+    """One regulatory panel (HTML) per building."""
     out = []
     for bd in rm.locale_details.get("buildings", []):
         wp = bd["waermeplan"]
@@ -346,4 +457,4 @@ def regulatory_panel_html(rm, money) -> str:
             + notes_html
             + '</div>'
         )
-    return "".join(out)
+    return out

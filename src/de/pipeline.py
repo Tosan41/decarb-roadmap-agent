@@ -21,7 +21,8 @@ from src.de.engine import (
 from src.de.financial import calculate_subsidy, compute_metrics
 from src.de.models import GermanAppliedECM, GermanBuilding
 from src.de.normalization import KWH_TO_KBTU, carrier_totals, normalize_german_building
-from src.de.regulatory import geg71_compliance_path, meps_exposure
+from src.de.models import NON_CONDENSING_BOILERS
+from src.de.regulatory import BOILER_MAX_AGE_YEARS, geg71_compliance_path, meps_exposure
 from src.de.waermeplan import check_waermeplan
 from src.models import DecarbRoadmap, PortfolioInput
 from src.roadmap_builder import build_roadmap
@@ -34,7 +35,12 @@ def _analyze_building(
 ) -> tuple[list[GermanAppliedECM], object, dict]:
     norm = normalize_german_building(b, portfolio.base_year)
     sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
-    years, phases, sched_notes = schedule(sel.selected, portfolio.base_year, portfolio.target_year)
+    deadlines = {}
+    if sel.heat_generator and b.heating_system in NON_CONDENSING_BOILERS:
+        # GEG §72(1): constant-temperature boilers may run at most 30 years
+        deadlines[sel.heat_generator] = as_of.year - b.boiler_age_years + BOILER_MAX_AGE_YEARS
+    years, phases, sched_notes = schedule(sel.selected, portfolio.base_year,
+                                          portfolio.target_year, deadlines)
     selected_ids = set(sel.selected)
 
     state = initial_state(norm.end_use_kwh)

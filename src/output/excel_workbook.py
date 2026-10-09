@@ -575,7 +575,10 @@ def generate_decarb_workbook(
         funded = sorted((e for e in roadmap.all_ecms if getattr(e, "beg_subsidy_eur", 0) > 0),
                         key=lambda e: e.implementation_year)
         for j, e in enumerate(funded, start=r + 2):
-            for c, v in enumerate([f"{e.ecm.ecm_id[7:]} {e.ecm.name}", e.ecm.beg_category,
+            label = f"{e.ecm.ecm_id[7:]} {e.ecm.name}"
+            if len(roadmap.portfolio.buildings) > 1:
+                label = f"{e.building.name} — {label}"
+            for c, v in enumerate([label, e.ecm.beg_category,
                                    f"{e.beg_rate_pct:.0f}%", _fmt(e.installed_cost),
                                    _fmt(e.beg_subsidy_eur), _fmt(e.isfp_bonus_eur),
                                    _fmt(e.net_cost_after_incentives), e.implementation_year], start=1):

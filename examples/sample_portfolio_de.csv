@@ -1,0 +1,6 @@
+name,type,plz,city,area_m2,floors,year_built,elec_kwh,heating_system,heating_kwh,elec_rate,fuel_rate,dh_rate,dh_ef,flow_temp,boiler_age,hydraulic_balancing,facade_insulated,windows,roof_insulated,unheated_basement,ventilation,cooling,cooling_age,led,automation,pv,isfp,waermeplan,population
+Bürogebäude München,office,80331,München,1500,3,1985,60000,gas_boiler,165000,0.28,0.085,,,70,25,no,no,double,no,yes,none,no,,no,D,no,no,heat_pump,
+Kontor Hamburg,office,20095,Hamburg,4000,6,1972,180000,gas_condensing,520000,0.27,0.082,0.11,0.13,75,12,no,no,double,no,yes,mechanical,yes,18,no,C,no,no,district_heating,
+Filiale Stuttgart,retail,70173,Stuttgart,2200,2,1995,190000,oil,210000,0.29,0.10,,,65,24,no,no,double,yes,no,mechanical,no,,yes,C,no,no,unknown,
+Lager Würzburg,warehouse,97072,Würzburg,6000,1,1980,120000,gas_boiler,480000,0.26,0.08,,,70,32,no,no,single,no,no,none,no,,no,D,no,no,unknown,up_to_100k
+Schule Leipzig,education,04103,Leipzig,3500,3,1968,70000,district_heating,280000,0.27,,0.12,0.17,80,,yes,no,double,no,yes,none,no,,no,D,no,no,district_heating,

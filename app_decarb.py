@@ -320,15 +320,17 @@ div[data-testid="stDeployButton"] { display: none !important; }
 [data-testid="stExpanderContent"] th { color: var(--ink) !important; }
 
 /* ── PHASE CARD HEADERS — tinted by phase ────────────────── */
-:nth-child(1 of [data-testid="stExpander"]) summary {
+/* Keyed containers: a positional :nth-child selector matched every expander
+   as "first" because Streamlit wraps each one in its own element container. */
+.st-key-phase_card_1 [data-testid="stExpander"] summary {
     background-color: var(--accent-soft) !important;
     border-left: 3px solid var(--accent) !important;
 }
-:nth-child(2 of [data-testid="stExpander"]) summary {
+.st-key-phase_card_2 [data-testid="stExpander"] summary {
     background-color: var(--slate-soft) !important;
     border-left: 3px solid var(--slate) !important;
 }
-:nth-child(3 of [data-testid="stExpander"]) summary {
+.st-key-phase_card_3 [data-testid="stExpander"] summary {
     background-color: var(--amber-soft) !important;
     border-left: 3px solid var(--amber) !important;
 }
@@ -568,7 +570,9 @@ def _scope_tag_html(scope: "ScopeImpact | None") -> str:
 
 
 def _ecm_table_html(ecms: list, lp=None) -> str:
+    from html import escape
     lp = lp or profile_for(Locale.US)
+    multi = len({e.building.name for e in ecms}) > 1
     rows = [
         '<table class="ecm-tbl"><thead><tr>'
         '<th>Measure</th><th>Scope</th>'
@@ -588,7 +592,8 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
             f'<tr>'
             f'<td class="ecm-name">{e.ecm.name}'
             + (f'<br><span style="font-size:10.5px;color:#5E6B7E">{e.ecm.ecm_id[7:]} · '
-               f'{e.implementation_year} · BEG {lp.money(e.beg_subsidy_eur)} · '
+               + (f'{escape(e.building.name)} · ' if multi else '')
+               + f'{e.implementation_year} · BEG {lp.money(e.beg_subsidy_eur)} · '
                f'{e.ecm.geg_reference}</span>' if lp.is_de else "")
             + '</td>'
             f'<td>{_scope_tag_html(e.ecm.scope_impact)}</td>'
@@ -1076,7 +1081,12 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
     lp   = profile_for(port.locale)
     _m   = lp.money
     de   = lp.is_de
-    n_pages = 3 if de else 2
+    # German portfolios get a one-row-per-building regulatory overview instead of
+    # per-building detail (that lives in the workbook).
+    _PF_FIRST, _PF_NEXT = 16, 26
+    _n_b = len(port.buildings)
+    _pf_pages = 1 if _n_b <= _PF_FIRST else 1 + -(-(_n_b - _PF_FIRST) // _PF_NEXT)
+    n_pages = (2 + (_pf_pages if _n_b > 1 else 1)) if de else 2
 
     with PdfPages(output_path) as pdf:
         # ═══════════════════════════════════════════════════════
@@ -1359,7 +1369,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
         # ═══════════════════════════════════════════════════════
         # PAGE 3 (EU-Germany) — GEG, BEG, EPBD MEPS
         # ═══════════════════════════════════════════════════════
-        if de:
+        if de and _n_b == 1:
             fig, ax = _page()
             _rect(ax, 0, H - 0.65, W, 0.65, _NAVY); _rect(ax, 0, H - 0.69, W, 0.04, _ACCENT)
             _txt(ax, MARGIN, H - 0.33, f"{port.client_name} — Regulatory position (Germany)",
@@ -1433,6 +1443,109 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
             _txt(ax, W - MARGIN, 0.22, f"3 / {n_pages}", size=6.5, color=_GREY, ha="right")
             pdf.savefig(fig, dpi=150, bbox_inches="tight")
             plt.close(fig)
+
+        elif de:
+            ld   = rm.locale_details
+            bds  = ld.get("buildings", [])
+            gens = {(e.building.name, e.ecm.ecm_id): e for e in rm.all_ecms}
+            in_force = sum(1 for d in bds if d["waermeplan"].geg71_in_effect)
+            replace_now = [d["building"] for d in bds
+                           if any("Replace now" in s_["text"] for s_ in d["geg71_path"])]
+            meps_n = sum(1 for d in bds if d["epc_before"] in ("F", "G", "H"))
+            _SHORT_GEN = {"H05": "H₂-ready boiler", "H06": "Heat pump", "H07": "Hybrid HP",
+                          "H08": "District heating"}
+            cols = [MARGIN, MARGIN + 2.45, MARGIN + 2.95, MARGIN + 3.80, MARGIN + 5.55, MARGIN + 6.45]
+            heads = ["Building", "Zone", "EPC", "Heating measure", "GEG §71", "BEG"]
+
+            def _page_header(fig_ax, cont: bool):
+                _rect(fig_ax, 0, H - 0.65, W, 0.65, _NAVY); _rect(fig_ax, 0, H - 0.69, W, 0.04, _ACCENT)
+                _txt(fig_ax, MARGIN, H - 0.33,
+                     f"{port.client_name} — Regulatory position (Germany)"
+                     + ("  ·  continued" if cont else ""), size=9, color="white", weight="bold")
+                _txt(fig_ax, W - MARGIN, H - 0.33, "Executive Memo (continued)",
+                     size=9, color="white", ha="right")
+
+            def _table_header(fig_ax, yy):
+                _rect(fig_ax, MARGIN - 0.05, yy - 0.28, W - 2*MARGIN + 0.10, 0.33, _LGREY)
+                _rect(fig_ax, MARGIN - 0.05, yy - 0.30, W - 2*MARGIN + 0.10, 0.025, _ACCENT, zorder=2)
+                for cx, hd in zip(cols, heads):
+                    _txt(fig_ax, cx, yy - 0.12, hd, size=7.5, color=_NAVY, weight="bold")
+                return yy - 0.30
+
+            def _footer(fig_ax, page_no):
+                _hline(fig_ax, 0.38)
+                _txt(fig_ax, W/2, 0.22,
+                     "Generated by Veridis Platform  ·  Confidential — prepared for client use only",
+                     size=6.5, color=_GREY, ha="center")
+                _txt(fig_ax, W - MARGIN, 0.22, f"{page_no} / {n_pages}", size=6.5, color=_GREY, ha="right")
+
+            chunks = [bds[:_PF_FIRST]] + [bds[i:i + _PF_NEXT]
+                                          for i in range(_PF_FIRST, len(bds), _PF_NEXT)]
+            for pi, chunk in enumerate(chunks):
+                fig, ax = _page()
+                _page_header(ax, pi > 0)
+                y = H - 1.05
+                if pi == 0:
+                    summary = [
+                        ("GEG — BUILDING ENERGY ACT",
+                         f"GEG §71 (≥65% renewable heat) already applies to new heating systems at "
+                         f"{in_force} of {len(bds)} buildings. "
+                         + (f"Boilers past the 30-year limit (GEG §72) — replace now: "
+                            f"{', '.join(replace_now)}. " if replace_now else "")
+                         + "Each building's heating measure follows its municipal Wärmeplan."),
+                        ("BEG — FEDERAL FUNDING",
+                         f"{_m(ld.get('beg_total_eur', 0))} in BEG EM subsidies across the portfolio"
+                         + (f", plus {_m(ld.get('isfp_total_eur', 0))} iSFP bonus"
+                            if ld.get("isfp_total_eur") else "")
+                         + ". Apply before signing contracts; a BAFA-listed Energieeffizienz-Experte "
+                           "must supervise."),
+                        ("EPBD — MEPS",
+                         f"{meps_n} of {len(bds)} buildings are likely in a MEPS band (EPC F–H): "
+                         "worst-performing 16% of non-residential stock by 2030, 26% by 2033. EPC "
+                         "classes on non-residential buildings are for benchmarking only."),
+                    ]
+                    for label, body in summary:
+                        _txt(ax, MARGIN, y, label, size=8, color=_ACCENT, weight="bold"); y -= 0.28
+                        for ln in _wrap(body, 100):
+                            _txt(ax, MARGIN, y, ln, size=8, color=_NAVY); y -= 0.21
+                        y -= 0.18
+                    y -= 0.10
+                y = _table_header(ax, y)
+                for ri, d in enumerate(chunk):
+                    yr = y - (ri + 1) * 0.30
+                    _rect(ax, MARGIN - 0.05, yr, W - 2*MARGIN + 0.10, 0.30,
+                          P.RAISED if ri % 2 == 0 else _LGREY)
+                    g = gens.get((d["building"], d["heat_generator"]))
+                    wp = d["waermeplan"]
+                    vals = [
+                        d["building"][:30],
+                        str(next(n.din_zone for n, b in zip(rm.normalized_buildings, port.buildings)
+                                 if b.name == d["building"])),
+                        f"{d['epc_before']} → {d['epc_after']}",
+                        (f"{g.ecm.ecm_id[7:]} {_SHORT_GEN.get(g.ecm.ecm_id[7:], g.ecm.name)} "
+                         f"({g.implementation_year})"
+                         if g else "— (already compliant)" if d["heat_generator"] is None
+                         and d["geg71_path"] and "already meets" in " ".join(
+                             s_["text"] for s_ in d["geg71_path"]) else "—"),
+                        ("in force" if wp.geg71_in_effect else
+                         f"from {wp.geg71_effective:%m/%Y}" if wp.geg71_effective else "check size"),
+                        _m(d["beg_total_eur"]),
+                    ]
+                    for cx, v in zip(cols, vals):
+                        _txt(ax, cx, yr + 0.15, v, size=7.5, color=_NAVY)
+                y_end = y - (len(chunk) + 1) * 0.30
+                if pi == len(chunks) - 1:
+                    y_end -= 0.25
+                    _txt(ax, MARGIN, y_end, "ENERGY AUDIT OBLIGATION", size=8, color=_ACCENT,
+                         weight="bold")
+                    y_end -= 0.28
+                    for ln in _wrap("This roadmap is structured to satisfy DIN EN 16247-1 for the "
+                                    "Energieauditpflicht (EU EED Art. 8). Per-building GEG §71 paths, "
+                                    "BEG amounts and sequencing notes are in the Excel workbook.", 100):
+                        _txt(ax, MARGIN, y_end, ln, size=8, color=_NAVY); y_end -= 0.21
+                _footer(ax, 3 + pi)
+                pdf.savefig(fig, dpi=150, bbox_inches="tight")
+                plt.close(fig)
 
     return output_path
 
@@ -1598,9 +1711,15 @@ if _step == 0 and _is_de:
     _card_header(
         "Building information — Germany",
         "Units in m², kWh and €. The PLZ sets the DIN V 18599 climate zone and runs the "
-        "Wärmeplan check, which decides the heating pathway. Single-building entry only.",
+        "Wärmeplan check, which decides the heating pathway.",
     )
-    de_ui.render_building_form(S, _section, _fh)
+    st.radio("How would you like to enter data?", de_ui.INPUT_MODES, horizontal=True,
+             key="de_input_mode", label_visibility="collapsed")
+    st.markdown("<hr class='vrd-hr'>", unsafe_allow_html=True)
+    if de_ui.is_portfolio_mode(S):
+        de_ui.render_portfolio_upload(S, _tip, _fh)
+    else:
+        de_ui.render_building_form(S, _section, _fh)
 
     st.markdown("<br>", unsafe_allow_html=True)
     _n_left, _n_right = st.columns([4, 1])
@@ -2189,7 +2308,15 @@ elif _step == 1:
                 if _is_de:
                     _budget_tier = de_ui.BUDGET_TIER_DE.get(S.get("tgt_budget"), BudgetTier.MODERATE)
 
-                if _is_de:
+                if _is_de and de_ui.is_portfolio_mode(S):
+                    _buildings = list(S.get("de_csv_buildings") or [])
+                    if not _buildings:
+                        st.error("No German portfolio loaded. Go back to Step 1 and upload your CSV.")
+                        st.stop()
+                    for _b in _buildings:
+                        _b.budget_tier = _budget_tier
+                    _client = S.get("de_client", "").strip() or "German portfolio"
+                elif _is_de:
                     _buildings = [de_ui.build_german_building(S, _budget_tier)]
                     _client    = _buildings[0].name
                 elif _portfolio_mode_s2:
@@ -2276,9 +2403,27 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
         "Final and primary energy per m², EPC class against the GEG reference building, "
         "and the Scope 1 / Scope 2 split.",
     )
-    st.markdown(de_ui.epc_benchmark_html(_norm), unsafe_allow_html=True)
+    _multi = len(_rm.portfolio.buildings) > 1
+    if _multi:
+        _area_all = sum(b.area_m2 for b in _rm.portfolio.buildings)
+        _final_all = sum(n.final_energy_kwh for n in _rm.normalized_buildings)
+        _section(f"Portfolio — {len(_rm.portfolio.buildings)} buildings")
+        st.dataframe(de_ui.portfolio_baseline_rows(_rm, _lp.money), width="stretch", hide_index=True)
+        _fh("* EPC classes on non-residential buildings are for benchmarking only — German "
+            "non-residential Energieausweise do not use letter classes. MEPS = EPBD renovation "
+            "year if the building is in the worst-performing band.")
+        _n_meps = sum(1 for n in _rm.normalized_buildings if n.epc_class in ("F", "G", "H"))
+        _interp(
+            f"<b>What this means:</b> The portfolio averages <b>{_final_all / _area_all:,.0f} "
+            f"kWh/(m²·a)</b> final energy across {_area_all:,.0f} m². "
+            f"<b>{_n_meps} of {len(_rm.portfolio.buildings)}</b> buildings are likely in an "
+            "EPBD MEPS band. Each building gets its own heating pathway from its Wärmeplan, "
+            "shown building by building on the roadmap."
+        )
+    else:
+        st.markdown(de_ui.epc_benchmark_html(_norm), unsafe_allow_html=True)
     _age = date.today().year - _bld0.year_built
-    _interp(
+    if not _multi: _interp(
         f"<b>What this means:</b> A {_age}-year-old {de_ui.BUILDING_TYPE_DE.get(_bld0.building_type, _bld0.building_type.value)} "
         f"at {_norm.final_eui_kwh_m2:,.0f} kWh/(m²·a) final energy sits in EPC class "
         f"<b>{_norm.epc_class}</b>. {_bd0['meps']} Heating is the dominant end use in German "
@@ -2299,17 +2444,23 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
         (
             _lp.money(_rm.baseline_cost),
             "Annual energy cost",
-            f"incl. {_lp.money(_norm.co2_levy_eur)} CO₂ levy · "
-            f"{_lp.money(_rm.baseline_cost / _bld0.area_m2, 2)}/m²",
+            f"incl. {_lp.money(sum(n.co2_levy_eur for n in _rm.normalized_buildings))} CO₂ levy · "
+            f"{_lp.money(_rm.baseline_cost / sum(b.area_m2 for b in _rm.portfolio.buildings), 2)}/m²",
         ),
         (
             str(len(_rm.all_ecms)),
             "Measures in the roadmap",
-            f"From 36 German measures · DIN zone {_norm.din_zone}",
+            (f"{len(_rm.portfolio.buildings)} buildings · "
+             f"{len({n.din_zone for n in _rm.normalized_buildings})} DIN climate zone(s)")
+            if _multi else f"From 36 German measures · DIN zone {_norm.din_zone}",
         ),
     ])
-    _section("End-use breakdown")
-    _eu_fig, _merged_cats = _end_use_bar(_eu_fractions(_norm.estimated_end_use_breakdown))
+    _section("End-use breakdown" + (" — portfolio" if _multi else ""))
+    _eu_total: dict = {}
+    for _n in _rm.normalized_buildings:
+        for _k, _v in _n.estimated_end_use_breakdown.items():
+            _eu_total[_k] = _eu_total.get(_k, 0.0) + _v
+    _eu_fig, _merged_cats = _end_use_bar(_eu_fractions(_eu_total))
     st.plotly_chart(_eu_fig, width="stretch", config={"displayModeBar": False})
     if _merged_cats:
         st.markdown(f'<div class="vrd-eu-foot">Other includes: {", ".join(_merged_cats)}</div>',
@@ -2533,7 +2684,20 @@ elif _step == 3:
     st.markdown(_gap_html(_rm), unsafe_allow_html=True)
     st.markdown(_sbti_v2_html(_rm), unsafe_allow_html=True)
     if _lp.is_de:
-        st.markdown(de_ui.regulatory_panel_html(_rm, _lp.money), unsafe_allow_html=True)
+        if len(_rm.portfolio.buildings) == 1:
+            st.markdown(de_ui.regulatory_panel_html(_rm, _lp.money), unsafe_allow_html=True)
+        else:
+            _section("Wärmeplan & GEG §71 — by building")
+            with st.container():
+                for _bd, _html in zip(_rm.locale_details["buildings"],
+                                      de_ui.regulatory_panels(_rm, _lp.money)):
+                    _gen = _bd["heat_generator"]
+                    with st.expander(
+                        f"{_bd['building']}  ·  EPC {_bd['epc_before']} → {_bd['epc_after']}  ·  "
+                        + (f"{_gen[7:]} in {_bd['heat_generator_year']}" if _gen else "no heating change")
+                        + f"  ·  BEG {_lp.money(_bd['beg_total_eur'])}"
+                    ):
+                        st.markdown(_html, unsafe_allow_html=True)
 
     st.markdown("<hr class='vrd-hr'>", unsafe_allow_html=True)
 
@@ -2554,7 +2718,8 @@ elif _step == 3:
             f"{_n_elec} Elec"  if _n_elec else "",
         ]))
 
-        with st.expander(
+        # Keyed container → .st-key-phase_card_N lets the CSS tint each phase
+        with st.container(key=f"phase_card_{_ph.phase_number}"), st.expander(
             f"Phase {_ph.phase_number}: {_ph.phase_name}  ·  "
             f"{len(_ph.ecms)} ECMs  ·  {_lp.money(_ph.total_net_cost)} net  ·  {_pb_ph}  ·  {_scope_summary}",
             expanded=(_ph.phase_number == 1),
@@ -2574,7 +2739,7 @@ elif _step == 3:
         '<div class="vrd-chart-t">Marginal abatement cost curve</div>'
         '<div class="vrd-chart-sub">Hover any bar for full details. '
         'Width = CO₂ abated per year. Height = cost per tonne. '
-        'Green shading = measures that pay back over their lifetime.</div>',
+        'Teal shading = measures that pay back over their lifetime.</div>',
         unsafe_allow_html=True,
     )
     # Phase legend

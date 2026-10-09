@@ -255,25 +255,49 @@ def phase_windows(base_year: int, target_year: int) -> dict[int, tuple[int, int]
 
 def schedule(
     selected: dict[str, GermanECM], base_year: int, target_year: int,
+    deadlines: dict[str, int] | None = None,
 ) -> tuple[dict[str, int], dict[str, int], list[str]]:
-    """Return (implementation year, phase, notes) per ECM id."""
+    """Return (implementation year, phase, notes) per ECM id.
+
+    deadlines: legal latest year for a measure (e.g. GEG §72 boiler operating
+    ban). A deadline overrides soft orderings (ordered_after) but never a hard
+    prerequisite.
+    """
+    deadlines = deadlines or {}
     windows = phase_windows(base_year, target_year)
     year = {i: windows[e.phase][0] for i, e in selected.items()}
+    for i, d in deadlines.items():
+        if i in year:
+            year[i] = min(year[i], max(d, base_year + 1))
     notes: list[str] = []
+    deferred: set[tuple[str, str]] = set()
 
     for _ in range(len(selected) + 2):
         changed = False
         for i, e in selected.items():
+            limit = deadlines.get(i)
             for before in e.prerequisites + e.ordered_after:
-                if before in year and year[i] < year[before] + 1:
-                    year[i] = year[before] + 1
-                    changed = True
+                if before not in year or year[i] >= year[before] + 1:
+                    continue
+                soft = before not in e.prerequisites
+                if soft and limit is not None and year[before] + 1 > max(limit, base_year + 1):
+                    deferred.add((i, before))
+                    continue
+                year[i] = year[before] + 1
+                changed = True
             for c in e.companions:
                 if c in year and year[i] != year[c]:
                     year[i] = year[c] = max(year[i], year[c])
                     changed = True
         if not changed:
             break
+
+    for i in sorted({i for i, _ in deferred}):
+        later = sorted(bf[7:] for j, bf in deferred if j == i and year[bf] >= year[i])
+        if later:
+            notes.append(f"{i[7:]} brought forward to {year[i]} to meet its legal deadline "
+                         f"(GEG §72); {', '.join(later)} follow afterwards, so size {i[7:]} on "
+                         "the current load and verify the flow temperature.")
 
     phase = {}
     for i, y in year.items():
