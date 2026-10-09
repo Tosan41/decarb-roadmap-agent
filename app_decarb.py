@@ -102,9 +102,9 @@ _EU_DISPLAY = {
     "other":         "Other",
     "Other":         "Other",
 }
-_EU_COLORS = ["#378ADD", "#1D9E75", "#D85A30", "#534AB7", "#BA7517", "#9ca3af", "#ec4899"]
+_EU_COLORS = ["#2A7F6F", "#4F6D8F", "#D4A843", "#7E95AD", "#9DB59A", "#B79F72", "#C3CAD2"]
 
-_PHASE_COLORS = {1: "#1D9E75", 2: "#378ADD", 3: "#D85A30"}
+_PHASE_COLORS = {1: "#2A7F6F", 2: "#4F6D8F", 3: "#D4A843"}
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -115,26 +115,45 @@ _CSS = """
 <style>
 /* ═══════════════════════════════════════════════════════════
    VERIDIS — DESIGN SYSTEM
-   Theme: warm-light · Financial dashboard feel
+   Calm, corporate, warm: sustainability-consultancy feel.
    ════════════════════════════════════════════════════════ */
+:root {
+    --bg:           #F5F5F0;   /* warm off-white page            */
+    --ink:          #1B2A4A;   /* navy — headings, primary text  */
+    --ink-2:        #3D4B63;   /* body text                      */
+    --muted:        #5E6B7E;   /* labels, secondary text         */
+    --faint:        #8C97A6;   /* help text, table headers       */
+    --line:         #D6DBE0;   /* borders, dividers              */
+    --surface:      #E8EDF2;   /* cards, secondary backgrounds   */
+    --raised:       #FAFAF7;   /* tables / content inside cards  */
+    --accent:       #2A7F6F;   /* teal — primary actions         */
+    --accent-dark:  #1F5F53;
+    --accent-soft:  #DDEDE9;
+    --slate:        #4F6D8F;   /* secondary data colour (Scope 2) */
+    --slate-soft:   #DFE6EE;
+    --amber:        #D4A843;   /* highlights / warnings (fills)  */
+    --amber-dark:   #8C6D1F;   /* amber text on light grounds    */
+    --amber-soft:   #F6EDD3;
+}
 
 /* ── Force light mode, set page background ──────────────── */
 html, body {
     color-scheme: light !important;
-    background-color: #f8f9fa !important;
+    background-color: var(--bg) !important;
 }
 [data-testid="stAppViewContainer"],
 [data-testid="stMain"],
 [data-testid="stMainBlockContainer"] {
     color-scheme: light !important;
-    background-color: #f8f9fa !important;
-    color: #1B2A4A !important;
+    background-color: var(--bg) !important;
+    color: var(--ink) !important;
 }
 .block-container {
     max-width: 800px !important;
     padding: 1.25rem 1.5rem 5rem !important;
-    background-color: #f8f9fa;
+    background-color: var(--bg);
 }
+h1, h2, h3, h4 { color: var(--ink) !important; }
 
 /* ── Hide Streamlit chrome ───────────────────────────────── */
 section[data-testid="stSidebar"] { display: none !important; }
@@ -145,11 +164,11 @@ div[data-testid="stDeployButton"] { display: none !important; }
 /* ── TOPBAR ──────────────────────────────────────────────── */
 .vrd-topbar {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 0 14px; border-bottom: 1px solid #e5e7eb;
+    padding: 10px 0 14px; border-bottom: 1px solid var(--line);
     margin-bottom: 22px;
 }
 .vrd-brand {
-    font-size: 15px; font-weight: 600; color: #1B2A4A;
+    font-size: 15px; font-weight: 600; color: var(--ink);
     display: flex; align-items: center; gap: 7px;
     letter-spacing: -0.01em;
 }
@@ -158,213 +177,209 @@ div[data-testid="stDeployButton"] { display: none !important; }
 .vrd-steps { display: flex; margin-bottom: 28px; }
 .vrd-step {
     flex: 1; text-align: center; padding: 9px 3px;
-    font-size: 11.5px; color: #9ca3af;
-    border-bottom: 2px solid #e5e7eb; line-height: 1.4;
+    font-size: 11.5px; color: var(--faint);
+    border-bottom: 2px solid var(--line); line-height: 1.4;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.vrd-step.active {
-    color: #1B2A4A; border-bottom-color: #1B2A4A; font-weight: 600;
-}
-.vrd-step.done { color: #15803d; border-bottom-color: #15803d; }
+.vrd-step.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.vrd-step.done   { color: var(--accent); border-bottom-color: var(--accent); }
 
-/* ── CARDS — white on warm-gray page ────────────────────── */
+/* ── CARDS — blue-gray on warm page ─────────────────────── */
 .vrd-card {
-    border: 1px solid #e5e7eb; border-radius: 10px;
+    border: 1px solid var(--line); border-radius: 10px;
     padding: 18px 22px; margin-bottom: 16px;
-    background: #ffffff;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    background: var(--surface);
+    border-left: 3px solid var(--accent);
 }
 .vrd-card-t {
     font-size: 15px; font-weight: 600; margin-bottom: 5px;
-    color: #1B2A4A; letter-spacing: -0.01em;
+    color: var(--ink); letter-spacing: -0.01em;
 }
-.vrd-card-sub { font-size: 13px; color: #6b7280; line-height: 1.6; margin-bottom: 2px; }
+.vrd-card-sub { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 2px; }
 
-/* ── TIP BOXES — soft blue ───────────────────────────────── */
+/* ── TIP BOXES — soft teal ───────────────────────────────── */
 .vrd-tip {
-    background: #eff6ff; border: 0.5px solid #bfdbfe;
+    background: var(--accent-soft); border: 1px solid #C2DDD7;
     border-radius: 6px; padding: 10px 14px; margin: 4px 0 14px;
-    font-size: 12.5px; color: #1d4ed8; line-height: 1.65;
+    font-size: 12.5px; color: var(--accent-dark); line-height: 1.65;
 }
-.vrd-tip b { color: #1e40af; }
+.vrd-tip b { color: var(--ink); }
 
-/* ── GUIDE / HELP PANEL — white card ────────────────────── */
+/* ── GUIDE / HELP PANEL ──────────────────────────────────── */
 .vrd-guide {
-    background: #ffffff; border: 1px solid #e5e7eb;
+    background: var(--surface); border: 1px solid var(--line);
     border-radius: 10px; padding: 16px 22px; margin-bottom: 20px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
 }
-.vrd-guide-t    { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #1B2A4A; }
-.vrd-guide-body { font-size: 13px; color: #475569; line-height: 1.8; }
-.vrd-guide-body b { color: #1B2A4A; }
+.vrd-guide-t    { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--ink); }
+.vrd-guide-body { font-size: 13px; color: var(--ink-2); line-height: 1.8; }
+.vrd-guide-body b { color: var(--ink); }
 
 /* ── FIELD HELP & AUTO-DETECT ────────────────────────────── */
-.vrd-fh  { font-size: 11px; color: #9ca3af; line-height: 1.45; margin-top: 1px; margin-bottom: 10px; }
-.vrd-auto { font-size: 11px; color: #15803d; margin-top: 1px; margin-bottom: 3px; }
+.vrd-fh   { font-size: 11px; color: var(--faint); line-height: 1.45; margin-top: 1px; margin-bottom: 10px; }
+.vrd-auto { font-size: 11px; color: var(--accent); margin-top: 1px; margin-bottom: 3px; }
 
 /* ── SECTION LABELS — uppercase, spaced ─────────────────── */
 .vrd-section {
-    font-size: 11px; font-weight: 700; color: #6b7280;
+    font-size: 11px; font-weight: 700; color: var(--muted);
     margin: 22px 0 10px; text-transform: uppercase; letter-spacing: 0.07em;
 }
 
 /* ── DIVIDER ─────────────────────────────────────────────── */
-.vrd-hr { border: none; border-top: 1px solid #e5e7eb; margin: 20px 0; }
+.vrd-hr { border: none; border-top: 1px solid var(--line); margin: 20px 0; }
 
 /* ── STUB ────────────────────────────────────────────────── */
-.vrd-stub { text-align:center; padding:60px 24px; color:#9ca3af; font-size:14px; line-height:1.8; }
+.vrd-stub { text-align:center; padding:60px 24px; color:var(--faint); font-size:14px; line-height:1.8; }
 .vrd-stub-icon { font-size:32px; margin-bottom:12px; }
-.vrd-stub b { color:#6b7280; }
+.vrd-stub b { color:var(--muted); }
 
 /* ── EUI BENCHMARK ───────────────────────────────────────── */
 .vrd-bench {
     display: grid; grid-template-columns: 1fr auto 1fr;
     gap: 12px; align-items: center; margin: 14px 0 16px;
-    padding: 18px 22px; background: #ffffff;
-    border: 1px solid #e5e7eb; border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    padding: 18px 22px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 8px;
 }
 .bench-side  { text-align: center; }
-.bench-val   { font-size: 28px; font-weight: 600; color: #1B2A4A; line-height: 1.2; }
-.bench-lab   { font-size: 11px; color: #6b7280; margin-top: 4px; }
+.bench-val   { font-size: 28px; font-weight: 600; color: var(--ink); line-height: 1.2; }
+.bench-lab   { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .bench-vs    {
     text-align: center; white-space: nowrap; font-size: 12px; font-weight: 500;
     padding: 6px 14px; border-radius: 6px;
-    background: #f8f9fa; border: 1px solid #e5e7eb; color: #6b7280;
+    background: var(--raised); border: 1px solid var(--line); color: var(--muted);
 }
-.bench-vs.above { background: #fefce8; border-color: #fde68a; color: #a16207; }
-.bench-vs.below { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.bench-vs.above { background: var(--amber-soft); border-color: var(--amber); color: var(--amber-dark); }
+.bench-vs.below { background: var(--accent-soft); border-color: #B5D6CF; color: var(--accent-dark); }
 
-/* ── METRIC CARDS — white, bordered ─────────────────────── */
+/* ── METRIC CARDS ────────────────────────────────────────── */
 .vrd-metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin: 0 0 16px; }
 .vrd-m {
-    background: #ffffff !important; border: 1px solid #e5e7eb;
+    background: var(--surface) !important; border: 1px solid var(--line);
     border-radius: 8px; padding: 14px 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
 }
-.vrd-m-val  { font-size: 22px; font-weight: 600; color: #1B2A4A; }
-.vrd-m-lab  { font-size: 11px; color: #6b7280; margin-top: 3px; }
-.vrd-m-help { font-size: 11px; color: #9ca3af; margin-top: 5px; line-height: 1.45; }
+.vrd-m-val  { font-size: 22px; font-weight: 600; color: var(--ink); }
+.vrd-m-lab  { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.vrd-m-help { font-size: 11px; color: var(--faint); margin-top: 5px; line-height: 1.45; }
 
 /* ── INTERPRETATION BOX ──────────────────────────────────── */
 .vrd-interp {
-    background: #f8f9fa !important; border: 1px solid #e5e7eb;
+    background: var(--raised) !important; border: 1px solid var(--line);
+    border-left: 3px solid var(--slate);
     border-radius: 6px; padding: 12px 15px; margin: 10px 0 14px;
-    font-size: 12.5px; color: #475569 !important; line-height: 1.7;
+    font-size: 12.5px; color: var(--ink-2) !important; line-height: 1.7;
 }
-.vrd-interp b { color: #1B2A4A !important; }
+.vrd-interp b { color: var(--ink) !important; }
 
 /* ── END-USE FOOTNOTE ────────────────────────────────────── */
-.vrd-eu-foot { font-size: 11px; color: #9ca3af; margin-top: 4px; line-height: 1.5; }
+.vrd-eu-foot { font-size: 11px; color: var(--faint); margin-top: 4px; line-height: 1.5; }
 
 /* ── SBTI COMPARISON ─────────────────────────────────────── */
 .vrd-sbti-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 0; }
 .vrd-sbti-col {
-    background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 6px;
-    padding: 12px 14px; font-size: 12px; color: #475569; line-height: 1.7;
+    background: var(--raised); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; font-size: 12px; color: var(--ink-2); line-height: 1.7;
 }
-.vrd-sbti-col b { color: #1B2A4A; }
-.vrd-sbti-col.v2 { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
-.vrd-sbti-col.v2 b { color: #1e40af; }
+.vrd-sbti-col b { color: var(--ink); }
+.vrd-sbti-col.v2 { border-color: #B5D6CF; background: var(--accent-soft); color: var(--accent-dark); }
+.vrd-sbti-col.v2 b { color: var(--ink); }
 
-/* ── ECM TABLE — always white ────────────────────────────── */
-.ecm-tbl { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; margin-bottom:4px; background:#ffffff !important; }
-.ecm-tbl thead tr { border-bottom: 1px solid #e5e7eb; background:#ffffff !important; }
-.ecm-tbl th { font-size:11px; color:#9ca3af !important; font-weight:600; padding:6px 8px; text-align:left; background:#ffffff !important; letter-spacing:0.03em; }
-.ecm-tbl td { padding:5px 8px; border-bottom:0.5px solid #f1f5f9; vertical-align:middle; color:#334155 !important; background:#ffffff !important; }
+/* ── ECM TABLE ───────────────────────────────────────────── */
+.ecm-tbl { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; margin-bottom:4px; background:var(--raised) !important; }
+.ecm-tbl thead tr { border-bottom: 1px solid var(--line); background:var(--raised) !important; }
+.ecm-tbl th { font-size:11px; color:var(--faint) !important; font-weight:600; padding:6px 8px; text-align:left; background:var(--raised) !important; letter-spacing:0.03em; }
+.ecm-tbl td { padding:5px 8px; border-bottom:1px solid #ECEEEA; vertical-align:middle; color:var(--ink-2) !important; background:var(--raised) !important; }
 .ecm-tbl tbody tr:last-child td { border-bottom:none; }
-.ecm-name { font-weight:500; color:#1B2A4A !important; }
-.ecm-neg  { color:#15803d !important; font-weight:600; }
-.ecm-pos  { color:#64748b !important; }
+.ecm-name { font-weight:500; color:var(--ink) !important; }
+.ecm-neg  { color:var(--accent) !important; font-weight:600; }
+.ecm-pos  { color:var(--muted) !important; }
 
 /* ── SCOPE TAGS ──────────────────────────────────────────── */
-.st1  { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:#fefce8; color:#a16207; white-space:nowrap; font-weight:500; }
-.st2  { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:#eff6ff; color:#1d4ed8; white-space:nowrap; font-weight:500; }
-.st12 { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:#f1f5f9; color:#475569; white-space:nowrap; font-weight:500; }
-.st1x { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:#fef2f2; color:#dc2626; white-space:nowrap; font-weight:500; }
+.st1  { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:var(--amber-soft); color:var(--amber-dark); white-space:nowrap; font-weight:500; }
+.st2  { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:var(--slate-soft); color:var(--slate); white-space:nowrap; font-weight:500; }
+.st12 { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:#D5DDE6; color:var(--ink-2); white-space:nowrap; font-weight:500; }
+.st1x { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; background:var(--accent-soft); color:var(--accent-dark); white-space:nowrap; font-weight:500; }
 
-/* ── EXPANDER CONTENT — white ────────────────────────────── */
+/* ── EXPANDERS ───────────────────────────────────────────── */
 [data-testid="stExpander"],
 [data-testid="stExpanderContent"],
 [data-testid="stExpanderContent"] > div {
-    background-color: #ffffff !important;
-    color: #1B2A4A !important;
+    background-color: var(--raised) !important;
+    color: var(--ink) !important;
 }
-/* Default expander header */
+[data-testid="stExpander"] details { border-color: var(--line) !important; }
 [data-testid="stExpander"] summary {
-    background-color: #f8f9fa !important;
-    color: #1B2A4A !important;
-    border-bottom: 1px solid #e5e7eb;
+    background-color: var(--surface) !important;
+    color: var(--ink) !important;
+    border-bottom: 1px solid var(--line);
     font-weight: 500;
 }
 [data-testid="stExpanderContent"] p,
 [data-testid="stExpanderContent"] span,
 [data-testid="stExpanderContent"] td,
-[data-testid="stExpanderContent"] th { color: #1B2A4A !important; }
+[data-testid="stExpanderContent"] th { color: var(--ink) !important; }
 
 /* ── PHASE CARD HEADERS — tinted by phase ────────────────── */
-/* Phase 1 — green tint (10% opacity) */
 :nth-child(1 of [data-testid="stExpander"]) summary {
-    background-color: #f0fdf4 !important;
-    border-left: 3px solid #1D9E75 !important;
-    color: #1B2A4A !important;
+    background-color: var(--accent-soft) !important;
+    border-left: 3px solid var(--accent) !important;
 }
-/* Phase 2 — blue tint (10% opacity) */
 :nth-child(2 of [data-testid="stExpander"]) summary {
-    background-color: #eff6ff !important;
-    border-left: 3px solid #378ADD !important;
-    color: #1B2A4A !important;
+    background-color: var(--slate-soft) !important;
+    border-left: 3px solid var(--slate) !important;
 }
-/* Phase 3 — orange tint (10% opacity) */
 :nth-child(3 of [data-testid="stExpander"]) summary {
-    background-color: #fff7ed !important;
-    border-left: 3px solid #D85A30 !important;
-    color: #1B2A4A !important;
+    background-color: var(--amber-soft) !important;
+    border-left: 3px solid var(--amber) !important;
 }
 
 /* ── GAP CLOSURE ─────────────────────────────────────────── */
 .vrd-gap-close {
-    background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;
+    background: var(--amber-soft); border: 1px solid #E6D29A;
+    border-left: 3px solid var(--amber); border-radius: 8px;
     padding: 14px 16px; margin: 10px 0 14px;
-    font-size: 12.5px; color: #92400e; line-height: 1.6;
+    font-size: 12.5px; color: var(--amber-dark); line-height: 1.6;
 }
-.vrd-gap-close b { color: #78350f; }
+.vrd-gap-close b { color: var(--ink); }
 .vrd-gap-met {
-    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px;
+    background: var(--accent-soft); border: 1px solid #B5D6CF;
+    border-left: 3px solid var(--accent); border-radius: 8px;
     padding: 14px 16px; margin: 10px 0 14px;
-    font-size: 12.5px; color: #15803d; line-height: 1.6;
+    font-size: 12.5px; color: var(--accent-dark); line-height: 1.6;
 }
-.vrd-gap-met b { color: #14532d; }
+.vrd-gap-met b { color: var(--ink); }
 .gap-tree {
     font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace;
     font-size: 11.5px; white-space: pre-wrap; line-height: 1.8;
     margin-top: 10px; padding-top: 8px;
-    border-top: 1px solid rgba(0,0,0,0.06);
-    color: #92400e;
+    border-top: 1px solid rgba(27,42,74,0.08);
+    color: inherit;
 }
 
-/* ── BUDGET NOTE ─────────────────────────────────────────── */
+/* ── SBTI / REGULATORY PANELS + BUDGET NOTE ──────────────── */
 .vrd-sbti-box {
-    background: #ffffff; border: 1px solid #dbeafe; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
     padding: 14px 16px; margin: 10px 0 14px;
-    font-size: 12.5px; color: #1B2A4A; line-height: 1.6;
+    font-size: 12.5px; color: var(--ink-2); line-height: 1.6;
 }
+.vrd-sbti-box b { color: var(--ink); }
 .vrd-sbti-box h4 { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase;
-    color: #1d4ed8; margin: 12px 0 4px; }
+    color: var(--accent) !important; margin: 12px 0 4px; }
 .vrd-sbti-box h4:first-child { margin-top: 0; }
+.vrd-sbti-box h4 { padding: 0 !important; line-height: 1.5; }
+.vrd-sbti-box [data-testid="stHeaderActionElements"],
+.vrd-sbti-box h4 a { display: none !important; }
 .vrd-sbti-box ul { margin: 2px 0 6px 18px; padding: 0; }
-.vrd-sbti-box .note { font-size: 11px; color: #6b7280; }
+.vrd-sbti-box .note { font-size: 11px; color: var(--muted); }
 .vrd-budget-note {
-    background: #eff6ff; border: 0.5px solid #bfdbfe; border-radius: 6px;
+    background: var(--slate-soft); border: 1px solid #C9D4E0; border-radius: 6px;
     padding: 10px 14px; margin: 4px 0 14px;
-    font-size: 12.5px; color: #1d4ed8; line-height: 1.6;
+    font-size: 12.5px; color: var(--ink-2); line-height: 1.6;
 }
-.vrd-budget-note b { color: #1e40af; }
+.vrd-budget-note b { color: var(--ink); }
 
 /* ── CHART LABELS ────────────────────────────────────────── */
-.vrd-chart-t   { font-size: 14px; font-weight: 600; color: #1B2A4A; margin-bottom: 3px; letter-spacing:-0.01em; }
-.vrd-chart-sub { font-size: 12px; color: #6b7280; margin-bottom: 6px; }
-.vrd-legend    { display:flex; gap:14px; justify-content:center; font-size:11px; color:#6b7280; margin:4px 0 4px; }
+.vrd-chart-t   { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 3px; letter-spacing:-0.01em; }
+.vrd-chart-sub { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.vrd-legend    { display:flex; gap:14px; justify-content:center; font-size:11px; color:var(--muted); margin:4px 0 4px; }
 .vrd-leg-item  { display:flex; align-items:center; gap:4px; }
 .vrd-leg-dot   { width:10px; height:10px; border-radius:2px; flex-shrink:0; }
 
@@ -374,34 +389,55 @@ div[data-testid="stDeployButton"] { display: none !important; }
     gap: 12px; margin: 16px 0 20px;
 }
 .vrd-dl-card {
-    border: 1px solid #e5e7eb; border-radius: 8px;
-    padding: 16px 14px; text-align: center; background: #ffffff;
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 14px; text-align: center; background: var(--surface);
     display: flex; flex-direction: column; align-items: center; gap: 4px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
 }
 .vrd-dl-icon  { font-size: 22px; margin-bottom: 2px; }
-.vrd-dl-name  { font-size: 13px; font-weight: 600; color: #1B2A4A; }
-.vrd-dl-type  { font-size: 11px; color: #9ca3af; }
-.vrd-dl-badge { display:inline-block; margin-top:6px; padding:2px 10px; border-radius:4px; font-size:11px; font-weight:500; background:#eff6ff; color:#1d4ed8; }
-.vrd-dl-badge.xl { background: #f0fdf4; color: #15803d; }
-.vrd-dl-section { font-size:11px; font-weight:700; color:#6b7280; margin:16px 0 8px; text-transform:uppercase; letter-spacing:0.07em; }
+.vrd-dl-name  { font-size: 13px; font-weight: 600; color: var(--ink); }
+.vrd-dl-type  { font-size: 11px; color: var(--faint); }
+.vrd-dl-badge { display:inline-block; margin-top:6px; padding:2px 10px; border-radius:4px; font-size:11px; font-weight:500; background:var(--slate-soft); color:var(--slate); }
+.vrd-dl-badge.xl { background: var(--accent-soft); color: var(--accent-dark); }
+.vrd-dl-section { font-size:11px; font-weight:700; color:var(--muted); margin:16px 0 8px; text-transform:uppercase; letter-spacing:0.07em; }
 
 /* ── PORTFOLIO NOTE ──────────────────────────────────────── */
-.vrd-col-note { font-size:11px; color:#9ca3af; line-height:1.6; margin-bottom:14px; }
-.vrd-col-note code { background:#f1f5f9; padding:1px 5px; border-radius:3px; font-size:11px; color:#334155; }
+.vrd-col-note { font-size:11px; color:var(--faint); line-height:1.6; margin-bottom:14px; }
+.vrd-col-note code { background:var(--surface); padding:1px 5px; border-radius:3px; font-size:11px; color:var(--ink-2); }
 
-/* ── PRIMARY BUTTON ──────────────────────────────────────── */
-button[kind="primary"] { background-color: #1B2A4A !important; border-color: #1B2A4A !important; }
+/* ── BUTTONS ─────────────────────────────────────────────── */
+button[kind="primary"] {
+    background-color: var(--accent) !important; border-color: var(--accent) !important;
+    color: #FFFFFF !important;
+}
+button[kind="primary"]:hover {
+    background-color: var(--accent-dark) !important; border-color: var(--accent-dark) !important;
+}
+button[kind="secondary"] {
+    background-color: transparent !important; color: var(--ink) !important;
+    border: 1px solid #BFC7D0 !important;
+}
+button[kind="secondary"]:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
+[data-testid="stDownloadButton"] button {
+    background-color: var(--surface) !important; color: var(--ink) !important;
+    border: 1px solid var(--line) !important;
+}
+[data-testid="stDownloadButton"] button:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
 
 /* ── HELP BUTTON — small bordered text link ──────────────── */
-[data-testid="stHorizontalBlock"]:first-of-type
-    [data-testid="stColumn"]:last-child button {
+/* Targeted by widget key: a positional selector also caught every nav row's
+   right-hand primary button. */
+.st-key-btn_help button {
     background: transparent !important; box-shadow: none !important;
     border: 1px solid rgba(27,42,74,0.3) !important;
-    color: #1B2A4A !important; font-size: 11px !important;
+    color: var(--ink) !important; font-size: 11px !important;
     font-weight: 400 !important; padding: 3px 12px !important;
     height: 30px !important; min-height: 0 !important; opacity: 0.75;
 }
+
+/* ── STREAMLIT ALERTS — muted to the palette ─────────────── */
+[data-testid="stAlert"] { border-radius: 6px; }
+[data-testid="stAlertContentInfo"]    { color: var(--ink-2) !important; }
+[data-testid="stAlertContentWarning"] { color: var(--amber-dark) !important; }
 
 /* ── WIDGET SPACING ──────────────────────────────────────── */
 div[data-testid="stVerticalBlock"] > div { gap: 0 !important; }
@@ -487,7 +523,7 @@ def _end_use_bar(breakdown: dict) -> go.Figure:
             merged_names.append(_EU_DISPLAY.get(cat, cat.replace("_", " ")))
 
     if merged_total > 0:
-        main["Other"] = main.get("Other", 0) + merged_total
+        main["other"] = main.get("other", 0) + merged_total
 
     total = sum(main.values()) or 1.0
     normed = {k: v / total * 100 for k, v in main.items()}
@@ -502,7 +538,8 @@ def _end_use_bar(breakdown: dict) -> go.Figure:
             text=f"{name}  {pct:.0f}%",
             textposition="inside",
             insidetextanchor="middle",
-            textfont=dict(color="white", size=11, family="sans-serif"),
+            textfont=dict(color="#1B2A4A" if i % len(_EU_COLORS) >= 2 else "white",
+                          size=11, family="sans-serif"),
             hovertemplate=f"{name}: {pct:.1f}%<extra></extra>",
             showlegend=False,
         ))
@@ -513,8 +550,8 @@ def _end_use_bar(breakdown: dict) -> go.Figure:
         margin=dict(l=0, r=0, t=0, b=0),
         xaxis=dict(visible=False, range=[0, 100]),
         yaxis=dict(visible=False),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
     )
     return fig, merged_names
 
@@ -548,7 +585,7 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
         rows.append(
             f'<tr>'
             f'<td class="ecm-name">{e.ecm.name}'
-            + (f'<br><span style="font-size:10.5px;color:#6b7280">{e.ecm.ecm_id[7:]} · '
+            + (f'<br><span style="font-size:10.5px;color:#5E6B7E">{e.ecm.ecm_id[7:]} · '
                f'{e.implementation_year} · BEG {lp.money(e.beg_subsidy_eur)} · '
                f'{e.ecm.geg_reference}</span>' if lp.is_de else "")
             + '</td>'
@@ -785,7 +822,7 @@ def _gap_html(roadmap) -> str:
             tree += f"  {pfx} {opt['option']}{cost}{note}\n"
 
     footer = (
-        '<div style="font-size:11px;margin-top:9px;color:#92400e;opacity:0.85">'
+        '<div style="font-size:11px;margin-top:9px;color:#8C6D1F;opacity:0.85">'
         'Under SBTi V2.0\'s best-efforts framework, a gap remains compliant when all available '
         'levers are deployed and barriers are reported transparently — see barriers &amp; levers below.'
         '</div>'
@@ -854,13 +891,13 @@ def _mac_chart(roadmap, budget_co2: float) -> go.Figure:
     ))
 
     # Zero line
-    fig.add_hline(y=0, line_color="#374151", line_width=1)
+    fig.add_hline(y=0, line_color="#3D4B63", line_width=1)
 
     # Budget line
     if 0 < budget_co2 < float("inf"):
         fig.add_vline(
-            x=budget_co2, line_dash="dot", line_color="#1d4ed8", line_width=1.5,
-            annotation_text="Budget limit", annotation_font_color="#1d4ed8",
+            x=budget_co2, line_dash="dot", line_color="#4F6D8F", line_width=1.5,
+            annotation_text="Budget limit", annotation_font_color="#4F6D8F",
             annotation_font_size=10, annotation_position="top",
         )
 
@@ -871,7 +908,7 @@ def _mac_chart(roadmap, budget_co2: float) -> go.Figure:
             fig.add_shape(
                 type="rect", xref="x", yref="y",
                 x0=0, x1=x_max, y0=y_floor, y1=0,
-                fillcolor="rgba(240,253,244,0.6)", line_width=0, layer="below",
+                fillcolor="rgba(42,127,111,0.08)", line_width=0, layer="below",
             )
 
     # Clip annotation
@@ -881,22 +918,22 @@ def _mac_chart(roadmap, budget_co2: float) -> go.Figure:
             text=f"⚠ {n_clipped} measure{'s' if n_clipped > 1 else ''} above "
                  f"{cur}{y_ceil:,.0f}/t clipped — hover bars for actual values",
             showarrow=False, align="right",
-            font=dict(size=10, color="#a16207"),
-            bgcolor="#fefce8", bordercolor="#fde68a", borderwidth=1,
+            font=dict(size=10, color="#8C6D1F"),
+            bgcolor="#F6EDD3", bordercolor="#E6D29A", borderwidth=1,
         )
 
     fig.update_layout(
         height=280,
         margin=dict(l=55, r=15, t=30, b=50),
-        paper_bgcolor="white", plot_bgcolor="white",
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         showlegend=False, bargap=0,
         xaxis=dict(
-            title=dict(text="Cumulative CO₂ abatement (tCO₂e/yr)", font_size=11, font_color="#6b7280"),
-            gridcolor="#f3f4f6", gridwidth=0.5, zeroline=False,
+            title=dict(text="Cumulative CO₂ abatement (tCO₂e/yr)", font_size=11, font_color="#5E6B7E"),
+            gridcolor="#DDE2E7", gridwidth=0.5, zeroline=False,
         ),
         yaxis=dict(
-            title=dict(text=f"MAC ({cur}/tCO₂e)", font_size=11, font_color="#6b7280"),
-            gridcolor="#f3f4f6", gridwidth=0.5, zeroline=False,
+            title=dict(text=f"MAC ({cur}/tCO₂e)", font_size=11, font_color="#5E6B7E"),
+            gridcolor="#DDE2E7", gridwidth=0.5, zeroline=False,
             range=[y_floor, y_ceil],
         ),
     )
@@ -913,35 +950,35 @@ def _glide_chart(roadmap) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Bar(
         x=years, y=s1, name="Scope 1 (gas)",
-        marker_color="#f59e0b",
+        marker_color="#D4A843",
         customdata=[[y, totals[i], s1[i], s2[i]] for i, y in enumerate(years)],
         hovertemplate=(
             "<b>%{customdata[0]}</b><br>"
             "Total: %{customdata[1]:,.0f} tCO₂e<br>"
-            "<span style='color:#f59e0b'>Scope 1: %{customdata[2]:,.0f} t</span><br>"
-            "<span style='color:#3b82f6'>Scope 2: %{customdata[3]:,.0f} t</span>"
+            "<span style='color:#D4A843'>Scope 1: %{customdata[2]:,.0f} t</span><br>"
+            "<span style='color:#4F6D8F'>Scope 2: %{customdata[3]:,.0f} t</span>"
             "<extra></extra>"
         ),
     ))
     fig.add_trace(go.Bar(
         x=years, y=s2, name="Scope 2 (electricity)",
-        marker_color="#3b82f6",
+        marker_color="#4F6D8F",
         customdata=[[y, totals[i], s1[i], s2[i]] for i, y in enumerate(years)],
         hovertemplate=(
             "<b>%{customdata[0]}</b><br>"
             "Total: %{customdata[1]:,.0f} tCO₂e<br>"
-            "<span style='color:#f59e0b'>Scope 1: %{customdata[2]:,.0f} t</span><br>"
-            "<span style='color:#3b82f6'>Scope 2: %{customdata[3]:,.0f} t</span>"
+            "<span style='color:#D4A843'>Scope 1: %{customdata[2]:,.0f} t</span><br>"
+            "<span style='color:#4F6D8F'>Scope 2: %{customdata[3]:,.0f} t</span>"
             "<extra></extra>"
         ),
     ))
 
     # Target line
     fig.add_hline(
-        y=target, line_dash="dash", line_color="#dc2626", line_width=1.5,
+        y=target, line_dash="dash", line_color="#A8503F", line_width=1.5,
         annotation_text=f"{roadmap.portfolio.target_reduction_pct:.0f}% target: {target:,.0f} t",
         annotation_position="top left",
-        annotation_font_size=10, annotation_font_color="#dc2626",
+        annotation_font_size=10, annotation_font_color="#A8503F",
     )
 
     # Step-down labels at phase transitions and end
@@ -952,7 +989,7 @@ def _glide_chart(roadmap) -> go.Figure:
                 x=yr, y=totals[i],
                 text=f"{totals[i]:,.0f}",
                 showarrow=False, yshift=12,
-                font=dict(size=9, color="#374151"),
+                font=dict(size=9, color="#3D4B63"),
             )
         prev = totals[i]
 
@@ -960,7 +997,7 @@ def _glide_chart(roadmap) -> go.Figure:
         barmode="stack",
         height=280,
         margin=dict(l=55, r=15, t=15, b=45),
-        paper_bgcolor="white", plot_bgcolor="white",
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         legend=dict(
             orientation="h", yanchor="top", y=1.14, xanchor="right", x=1,
             font_size=11,
@@ -968,11 +1005,11 @@ def _glide_chart(roadmap) -> go.Figure:
         xaxis=dict(
             tickvals=years, ticktext=[str(y) for y in years],
             tickangle=-30, tickfont_size=10,
-            gridcolor="#f3f4f6", zeroline=False,
+            gridcolor="#DDE2E7", zeroline=False,
         ),
         yaxis=dict(
-            title=dict(text="tCO₂e/yr", font_size=11, font_color="#6b7280"),
-            gridcolor="#f3f4f6", zeroline=False,
+            title=dict(text="tCO₂e/yr", font_size=11, font_color="#5E6B7E"),
+            gridcolor="#DDE2E7", zeroline=False,
         ),
         bargap=0.15,
     )
@@ -1670,7 +1707,7 @@ elif _step == 0:
                 )
             elif len(_zip_val) == 5:
                 st.markdown(
-                    '<div class="vrd-fh" style="color:#a16207">'
+                    '<div class="vrd-fh" style="color:#8C6D1F">'
                     "⚠ Zone not found — please select manually.</div>",
                     unsafe_allow_html=True,
                 )
@@ -2075,7 +2112,7 @@ elif _step == 1:
         f'    <b>V1.3.1</b> — valid until Jan 31, 2028<br>'
         f'    Required: <b>42%</b> combined Scope 1+2<br>'
         f'    Anchored to 2020–2030 global pathway.<br>'
-        f'    <span style="font-size:11px;color:#9ca3af">Single combined target.</span>'
+        f'    <span style="font-size:11px;color:#8C97A6">Single combined target.</span>'
         f'  </div>'
         f'  <div class="vrd-sbti-col v2">'
         f'    <b>V2.0</b> — mandatory from Feb 1, 2028<br>'
@@ -2245,9 +2282,9 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
             f"{_rm.baseline_co2_tons:,.0f}",
             "tCO₂e/yr total emissions",
             (
-                f'<span style="color:#3b82f6">Scope 2 ({_lp.scope2_label}): '
+                f'<span style="color:#4F6D8F">Scope 2 ({_lp.scope2_label}): '
                 f'{_rm.baseline_scope2_tons:,.0f} t</span><br>'
-                f'<span style="color:#f59e0b">Scope 1 ({_lp.scope1_label}): '
+                f'<span style="color:#8C6D1F">Scope 1 ({_lp.scope1_label}): '
                 f'{_rm.baseline_scope1_tons:,.0f} t</span>'
             ),
         ),
@@ -2339,9 +2376,9 @@ elif _step == 2:
             f"{_rm.baseline_co2_tons:,.0f}",
             "tCO₂e/yr total emissions",
             (
-                f'<span style="color:#3b82f6">Scope 2 (electricity): '
+                f'<span style="color:#4F6D8F">Scope 2 (electricity): '
                 f'{_rm.baseline_scope2_tons:,.0f} t ({_s2_pct:.0f}%)</span><br>'
-                f'<span style="color:#f59e0b">Scope 1 (gas): '
+                f'<span style="color:#8C6D1F">Scope 1 (gas): '
                 f'{_rm.baseline_scope1_tons:,.0f} t ({_s1_pct:.0f}%)</span>'
             ),
         ),
@@ -2433,11 +2470,11 @@ elif _step == 3:
         "measure saves money</b>. Hover over the MAC curve and glide path for full details.<br><br>"
         '<div style="display:flex;gap:0;border-radius:6px;overflow:hidden;margin:8px 0">'
         '<div style="flex:1;padding:6px;text-align:center;font-size:11px;font-weight:500;'
-        'background:#f0fdf4;color:#15803d">Negative MAC = saves money</div>'
+        'background:#DDEDE9;color:#2A7F6F">Negative MAC = saves money</div>'
         '<div style="flex:1;padding:6px;text-align:center;font-size:11px;font-weight:500;'
-        f'background:#eff6ff;color:#1d4ed8">{_c}0–50/t = cost-effective</div>'
+        f'background:#DFE6EE;color:#4F6D8F">{_c}0–50/t = cost-effective</div>'
         '<div style="flex:1;padding:6px;text-align:center;font-size:11px;font-weight:500;'
-        f'background:#fefce8;color:#a16207">{_c}50+/t = carbon-price justified</div>'
+        f'background:#F6EDD3;color:#8C6D1F">{_c}50+/t = carbon-price justified</div>'
         "</div><br>"
         "<b>Scope tags:</b>&nbsp;"
         f'<span class="st1">Scope 1</span>&nbsp;{_lp.scope1_label} &nbsp;·&nbsp; '
@@ -2451,9 +2488,9 @@ elif _step == 3:
     _pb_str = f"{_pb_all:.1f} yr" if _pb_all < 50 else ">50 yr"
     _gap_pct = _rm.remaining_gap_pct
     _achieved_val = (
-        f'<span style="color:#15803d">{_rm.total_co2_reduction_pct:.1f}%</span>'
+        f'<span style="color:#2A7F6F">{_rm.total_co2_reduction_pct:.1f}%</span>'
         if _rm.remaining_gap_tons <= 0
-        else f'<span style="color:#a16207">{_rm.total_co2_reduction_pct:.1f}%</span>'
+        else f'<span style="color:#8C6D1F">{_rm.total_co2_reduction_pct:.1f}%</span>'
     )
     _metrics_row([
         (

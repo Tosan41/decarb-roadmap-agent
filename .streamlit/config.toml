@@ -1,9 +1,13 @@
 [theme]
 base                     = "light"
-primaryColor             = "#1d4ed8"
-backgroundColor          = "#f8f9fa"
-secondaryBackgroundColor = "#ffffff"
-textColor                = "#1B2A4A"
+primaryColor             = "#2A7F6F"   # muted teal — buttons, toggles, focus
+backgroundColor          = "#F5F5F0"   # warm off-white page
+secondaryBackgroundColor = "#E8EDF2"   # soft blue-gray — inputs, cards
+textColor                = "#1B2A4A"   # navy — headings and body text
+linkColor                = "#2A7F6F"
+borderColor              = "#D6DBE0"
+showWidgetBorder         = true
+baseRadius               = "6px"
 font                     = "sans serif"
 
 [server]

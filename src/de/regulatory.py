@@ -115,7 +115,9 @@ def geg71_compliance_path(
         steps.append({"year": FOSSIL_HEATING_END_YEAR, "ref": "GEG §72(4)",
                       "text": "No fossil-fuelled boiler operation after 31 Dec 2044 — the "
                               "remaining gas/oil share must be replaced before then."})
-    return steps
+    # Chronological; undated context steps keep their place at the front/back
+    return sorted(steps, key=lambda s: (s["year"] is None and steps.index(s) > 0,
+                                        s["year"] or 0))
 
 
 def meps_exposure(epc_class: str) -> str:

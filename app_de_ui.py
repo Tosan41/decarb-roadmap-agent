@@ -283,16 +283,17 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
     )
 
 
-_EPC_COLORS = {"A+": "#15803d", "A": "#16a34a", "B": "#65a30d", "C": "#a3a30d", "D": "#ca8a04",
-               "E": "#ea580c", "F": "#dc2626", "G": "#b91c1c", "H": "#7f1d1d"}
+# Muted EPC scale (teal → amber → terracotta) matching the app palette
+_EPC_COLORS = {"A+": "#2A7F6F", "A": "#4A9180", "B": "#7AA48A", "C": "#A7B486", "D": "#C9B873",
+               "E": "#D4A843", "F": "#C78A48", "G": "#B26A43", "H": "#94503C"}
 
 
 def epc_benchmark_html(norm) -> str:
     """EPC class scale with the building's class highlighted, plus kWh/m² figures."""
     cells = "".join(
         f'<div style="flex:1;text-align:center;padding:6px 0;font-size:11px;font-weight:600;'
-        f'color:white;background:{_EPC_COLORS[c]};'
-        f'{"outline:3px solid #1B2A4A;outline-offset:-3px;" if c == norm.epc_class else "opacity:0.45;"}">'
+        f'color:{"#1B2A4A" if c in ("B", "C", "D", "E") else "white"};background:{_EPC_COLORS[c]};'
+        f'{"outline:3px solid #1B2A4A;outline-offset:-3px;" if c == norm.epc_class else "opacity:0.55;"}">'
         f'{c}</div>'
         for c, _, _ in EPC_BANDS
     )
