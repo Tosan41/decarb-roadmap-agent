@@ -16,8 +16,8 @@ from src.de.constants import (
 )
 from src.de.ecm_database import load_german_ecm_database
 from src.de.engine import (
-    apply_measure, existing_pv_self_use_kwh, initial_state, schedule, scope_split_tons,
-    select_measures,
+    apply_measure, cost_reference, existing_pv_self_use_kwh, initial_state, schedule,
+    scope_split_tons, select_measures,
 )
 from src.de.financial import calculate_subsidy, compute_metrics
 from src.de.models import GermanAppliedECM, GermanBuilding
@@ -97,6 +97,10 @@ def _analyze_building(
             final_energy_savings_kwh=round(final_kwh),
             quantity=round(res.quantity, 1),
             quantity_unit=res.unit,
+            pv_export_kwh=round(res.pv_export_kwh),
+            feed_in_eur_per_kwh=res.feed_in_eur,
+            maintenance_pct=ecm.annual_maintenance_pct,
+            cost_reference=cost_reference(ecm, res.quantity, res.installed_cost),
         ))
 
     # Drop measures with no measurable effect unless another measure depends on them

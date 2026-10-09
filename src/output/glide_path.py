@@ -71,6 +71,12 @@ def _render_glide(roadmap, output_path, title, lp, cur) -> str:
         ),
     )
 
+    # SBTi V2.0 linear pathway: 4.2%/yr from the base year
+    base_year = roadmap.portfolio.base_year
+    sbti = [roadmap.baseline_co2_tons * max(0.0, 1 - 0.042 * (y - base_year)) for y in years]
+    ax1.plot(years, sbti, color=P.NAVY, linestyle="-.", linewidth=1.3, alpha=0.8,
+             label="SBTi V2.0 pathway (4.2%/yr)")
+
     # Phase boundary lines
     for phase in roadmap.phases[:-1]:
         ax1.axvline(x=phase.end_year + 0.5, color=P.FAINT,

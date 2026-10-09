@@ -1,0 +1,3 @@
+-r requirements.txt
+# Recalculates the German workbook's formulas in tests (tests/test_excel_de.py)
+formulas>=1.2

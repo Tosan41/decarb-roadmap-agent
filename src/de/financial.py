@@ -170,7 +170,8 @@ def compute_metrics(
 
     lifetime_net = sum(life_flows)
     lifetime_co2 = annual_co2_t * useful_life
-    mac = (net_cost - lifetime_net) / lifetime_co2 if lifetime_co2 > 0.1 else 99_999.0
+    # MAC = (net cost − present value of lifetime savings) / lifetime CO₂ = −NPV / lifetime CO₂
+    mac = -npv / lifetime_co2 if lifetime_co2 > 0.1 else 99_999.0
 
     return Metrics(
         yr1_savings_eur=flows[0][1],

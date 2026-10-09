@@ -178,6 +178,10 @@ class GermanAppliedECM(AppliedECM):
     quantity: float = 0.0
     quantity_unit: str = ""
     schedule_note: str = ""
+    pv_export_kwh: float = 0.0            # PV kWh exported (negative = shifted to self-use)
+    feed_in_eur_per_kwh: float = 0.0
+    maintenance_pct: float = 0.0
+    cost_reference: str = ""              # basis of the installed cost estimate
 
 
 @dataclass

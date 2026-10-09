@@ -45,6 +45,7 @@ def generate_mac_curve(
     output_path: str,
     title: str = "Marginal Abatement Cost Curve",
     currency: str = "$",
+    figsize: tuple[float, float] = (14, 7),
 ) -> str:
     """Render a MAC curve to a PNG file and return the output path.
 
@@ -60,10 +61,10 @@ def generate_mac_curve(
     from matplotlib.patches import Patch
 
     with plt.rc_context(P.mpl_style()):
-        return _render_mac(applied_ecms, output_path, title, currency, plt, Patch)
+        return _render_mac(applied_ecms, output_path, title, currency, plt, Patch, figsize)
 
 
-def _render_mac(applied_ecms, output_path, title, currency, plt, Patch) -> str:
+def _render_mac(applied_ecms, output_path, title, currency, plt, Patch, figsize=(14, 7)) -> str:
     import matplotlib
     data = mac_curve_data(applied_ecms)
     if not data:
@@ -76,7 +77,7 @@ def _render_mac(applied_ecms, output_path, title, currency, plt, Patch) -> str:
         plt.close()
         return output_path
 
-    fig, ax = plt.subplots(figsize=(14, 7))
+    fig, ax = plt.subplots(figsize=figsize)
 
     total_co2 = data[-1]["bar_left"] + data[-1]["co2_savings"]
     label_threshold = total_co2 * 0.04  # label bars wider than 4% of total

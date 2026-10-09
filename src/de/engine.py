@@ -545,3 +545,49 @@ def existing_pv_self_use_kwh(b: GermanBuilding) -> float:
 
 def initial_state(end_use_kwh: dict[str, dict[str, float]]) -> BuildingState:
     return BuildingState(end_use=copy.deepcopy(end_use_kwh))
+
+
+# ---------------------------------------------------------------------------
+# Cost provenance (shown in the workbook's "Cost Reference" column)
+# ---------------------------------------------------------------------------
+
+_UNIT_TEXT = {
+    "m2_floor": ("m²", "m² floor area"),
+    "m2_facade": ("m² façade", "m² opaque façade (geometry estimate)"),
+    "m2_window": ("m² window", "m² window area (25% window-to-wall estimate)"),
+    "m2_window_sw": ("m² window", "m² south/west window area (estimate)"),
+    "m2_roof": ("m² roof", "m² roof (building footprint)"),
+    "m2_basement": ("m²", "m² basement ceiling (building footprint)"),
+    "m_pipe": ("m pipe", "m uninsulated pipe (0.12 m per m² estimate)"),
+    "pump": ("pump", "pumps (1 per 1,000 m²)"),
+    "radiator": ("radiator", "radiators (1 per 17 m²)"),
+    "sensor": ("sensor", "sensors"),
+    "strip": ("strip", "power strips (1 per 10 m²)"),
+    "fixture_ext": ("fixture", "exterior fixtures"),
+    "lump": ("installation", "(scale factor for floor area)"),
+    "kw_heat": ("kW", "kW heat load remaining at installation"),
+    "kw_cool": ("kW cooling", "kW cooling capacity"),
+    "kwp": ("kWp", "kWp (sized on roof/façade area)"),
+    "kwh_storage": ("kWh", "kWh storage (1 kWh per kWp)"),
+    "m2_collector_dhw": ("m² collector", "m² collector (sized on DHW yield)"),
+    "m2_collector_heating": ("m² collector", "m² collector (sized on heating yield)"),
+    "dhw_unit": ("unit", "DHW heat pump units"),
+}
+
+
+def cost_reference(ecm: GermanECM, quantity: float, installed_cost: float) -> str:
+    """Plain statement of where an installed-cost estimate comes from."""
+    unit = ecm.sizing["unit"]
+    short, long_ = _UNIT_TEXT.get(unit, (unit, unit))
+    rate = ecm.sizing["cost_per_unit"]
+    spec_given = not any("no cost" in a.lower() for a in ecm.assumptions)
+    # Spec ranges are either unit rates or totals per installation (e.g. heat pumps)
+    per = "per installation" if unit == "lump" or ecm.cost_low_eur > 5 * rate else f"per {short}"
+    basis = (f"Veridis German Locale Spec v1.0: €{ecm.cost_low_eur:,.0f}–{ecm.cost_high_eur:,.0f} "
+             f"{per}" if spec_given else "Veridis assumption (spec gives no cost)")
+    rate_txt = f"€{rate:,.2f}".replace(".00", "") + ("/kW" if unit in ("kw_heat", "kw_cool") else "")
+    calc = f"{rate_txt} × {quantity:,.1f} {long_}"
+    floor = ecm.sizing.get("min_cost")
+    if floor and installed_cost <= floor + 0.5:
+        calc += f"; minimum €{floor:,.0f} applied"
+    return f"{basis} → {calc}. Estimate — confirm with contractor quote."

@@ -228,12 +228,13 @@ class TestExcelWorkbook:
         assert os.path.exists(out)
         assert os.path.getsize(out) > 5_000
 
-    def test_workbook_has_10_sheets(self, roadmap, tmp_path):
+    def test_workbook_has_10_sheets_and_2_charts(self, roadmap, tmp_path):
         from openpyxl import load_workbook
         out = str(tmp_path / "roadmap_sheets.xlsx")
         generate_decarb_workbook(roadmap, out)
         wb = load_workbook(out)
-        assert len(wb.sheetnames) == 10
+        assert len(wb.worksheets) == 10
+        assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]
 
     def test_executive_summary_has_client_name(self, roadmap, tmp_path):
         from openpyxl import load_workbook

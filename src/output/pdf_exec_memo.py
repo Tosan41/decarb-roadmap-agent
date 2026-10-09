@@ -1,1 +1,738 @@
-"""Stub — to be implemented in subsequent phases."""
+"""
+Executive memo PDF — decision-useful summary for a building owner or CFO.
+
+Layout is a small flowing document model on matplotlib: blocks measure their
+height and start a new page when they don't fit; page numbers are added once
+the page count is known. Content is generated from the roadmap — every
+"What this means" paragraph, risk and next step is derived from the numbers.
+
+Sections: financial highlights · KPIs · phase summary (+ interpretation) ·
+MAC curve (+) · target achievement (+) · glide path (+) · SBTi (+) ·
+[DE: GEG / BEG / EPBD with risk framing] · recommended next steps · assumptions.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+from datetime import date
+from typing import Optional
+
+from src.locale_profile import profile_for
+from src.models import DecarbRoadmap, Locale
+from src.output import palette as P
+from src.output.highlights import compute_highlights
+from src.roadmap_builder import sbti_required_targets
+
+W, H = 8.27, 11.69                 # A4, inches
+M = 0.55                           # side margin
+CW = W - 2 * M                     # content width
+BOTTOM = 0.62                      # keep clear of the footer
+
+
+# ---------------------------------------------------------------------------
+# Formatting helpers
+# ---------------------------------------------------------------------------
+
+def _wrap(text: str, chars: int) -> list[str]:
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if len(cur) + len(w) + 1 > chars:
+            lines.append(cur)
+            cur = w
+        else:
+            cur += (" " if cur else "") + w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _compact(lp, v: float) -> str:
+    """€1.2M / €704k / €950 — sign before the currency."""
+    sign = "−" if v < 0 else ""
+    a = abs(v)
+    if a >= 1_000_000:
+        return f"{sign}{lp.currency}{a / 1_000_000:,.2f}M"
+    if a >= 10_000:
+        return f"{sign}{lp.currency}{a / 1_000:,.0f}k"
+    if a >= 1_000:
+        return f"{sign}{lp.currency}{a / 1_000:,.1f}k"
+    return f"{sign}{lp.currency}{a:,.0f}"
+
+
+def _yrs(v: float) -> str:
+    return "more than 50 years" if not math.isfinite(v) or v > 50 else f"{v:.1f} years"
+
+
+def _yr_adj(v: float) -> str:
+    """Adjectival form: 'a 5.7-year payback'."""
+    return "50-plus-year" if not math.isfinite(v) or v > 50 else f"{v:.1f}-year"
+
+
+# ---------------------------------------------------------------------------
+# Flowing page model
+# ---------------------------------------------------------------------------
+
+class _Doc:
+    def __init__(self, client: str, today: date):
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.patches import Rectangle
+        self.plt, self.Rect = plt, Rectangle
+        self.client, self.today = client, today
+        self.pages: list = []
+        self._new_page(first=True)
+
+    # -- primitives ---------------------------------------------------------
+    def _rect(self, x, y, w, h, color, z=1):
+        self.ax.add_patch(self.Rect((x, y), w, h, color=color, zorder=z, linewidth=0))
+
+    def _txt(self, x, y, s, size=8.5, color=P.INK, weight="normal", ha="left",
+             style="normal", va="center"):
+        self.ax.text(x, y, s, fontsize=size, color=color, fontweight=weight, ha=ha,
+                     va=va, fontstyle=style, zorder=3)
+
+    def _new_page(self, first: bool = False):
+        fig = self.plt.figure(figsize=(W, H), facecolor=P.WARM_BG)
+        ax = fig.add_axes([0, 0, 1, 1])
+        ax.set_xlim(0, W); ax.set_ylim(0, H); ax.set_axis_off()
+        self.fig, self.ax = fig, ax
+        self.pages.append((fig, ax))
+        if first:
+            self._rect(0, H - 1.05, W, 1.05, P.NAVY)
+            self._rect(0, H - 1.09, W, 0.04, P.TEAL)
+            self._txt(M, H - 0.42, "VERIDIS — DECARBONIZATION ROADMAP", 10, "white", "bold")
+            self._txt(W - M, H - 0.42, self.today.strftime("%B %d, %Y"), 9, "white", ha="right")
+            self._txt(M, H - 0.78, "Executive Memo  ·  Confidential", 8, "#B9C2CF")
+            self.y = H - 1.40
+        else:
+            self._rect(0, H - 0.65, W, 0.65, P.NAVY)
+            self._rect(0, H - 0.69, W, 0.04, P.TEAL)
+            self._txt(M, H - 0.33, f"{self.client} — Decarbonization Roadmap", 9, "white", "bold")
+            self._txt(W - M, H - 0.33, "Executive Memo (continued)", 9, "white", ha="right")
+            self.y = H - 1.0
+
+    def need(self, h: float):
+        if self.y - h < BOTTOM:
+            self._new_page()
+
+    def gap(self, h: float = 0.15):
+        self.y -= h
+
+    # -- blocks -------------------------------------------------------------
+    def title(self, name: str, subtitle: str):
+        self._txt(M, self.y, name, 17, P.NAVY, "bold")
+        self._txt(M, self.y - 0.36, subtitle, 9, P.MUTED)
+        self.y -= 0.72
+
+    def section(self, label: str):
+        self.need(0.75)
+        self._txt(M, self.y, label.upper(), 8.5, P.TEAL, "bold")
+        self._rect(M, self.y - 0.14, CW, 0.012, P.LINE)
+        self.y -= 0.36
+
+    def para(self, text: str, size=8.5, color=P.INK, chars=108, style="normal"):
+        lines = _wrap(text, chars)
+        lh = size * 0.026
+        for ln in lines:
+            self.need(lh + 0.02)
+            self._txt(M, self.y, ln, size, color, style=style)
+            self.y -= lh
+        self.y -= 0.06
+
+    def callout(self, kind: str, text: str):
+        """kind: 'means' (teal), 'risk' (amber), 'note' (slate)."""
+        bg, bar, lab, labc = {
+            "means": (P.TEAL_SOFT, P.TEAL, "WHAT THIS MEANS", P.TEAL_DARK),
+            "risk":  (P.AMBER_SOFT, P.AMBER, "RISK", P.AMBER_DARK),
+            "note":  (P.SLATE_SOFT, P.SLATE, "NOTE", P.SLATE),
+        }[kind]
+        lines = _wrap(text, 112)
+        h = 0.36 + 0.205 * len(lines) + 0.06
+        self.need(h + 0.08)
+        top = self.y + 0.12
+        self._rect(M, top - h, CW, h, bg)
+        self._rect(M, top - h, 0.05, h, bar, z=2)
+        self._txt(M + 0.18, top - 0.2, lab, 7.5, labc, "bold")
+        yy = top - 0.42
+        for ln in lines:
+            self._txt(M + 0.18, yy, ln, 8.2, P.NAVY)
+            yy -= 0.205
+        self.y = top - h - 0.22
+
+    def kv_box(self, title: str, rows: list[tuple[str, str]]):
+        h = 0.42 + 0.25 * len(rows)
+        self.need(h + 0.1)
+        top = self.y + 0.12
+        self._rect(M, top - h, CW, h, P.BLUE_GRAY)
+        self._rect(M, top - 0.05, CW, 0.05, P.TEAL, z=2)
+        self._txt(M + 0.18, top - 0.24, title, 8, P.TEAL_DARK, "bold")
+        yy = top - 0.5
+        for k, v in rows:
+            self._txt(M + 0.18, yy, k, 8.3, P.MUTED)
+            self._txt(M + 2.0, yy, v, 8.6, P.NAVY, "bold")
+            yy -= 0.25
+        self.y = top - h - 0.25
+
+    def kpis(self, cards: list[tuple[str, str, str]]):
+        n = len(cards)
+        gap_ = 0.1
+        cw = (CW - gap_ * (n - 1)) / n
+        h = 0.7
+        self.need(h + 0.1)
+        top = self.y + 0.1
+        for i, (val, lab, col) in enumerate(cards):
+            x = M + i * (cw + gap_)
+            self._rect(x, top - h, cw, h, P.BLUE_GRAY)
+            self._txt(x + 0.12, top - 0.24, val, 12, col, "bold")
+            self._txt(x + 0.12, top - h + 0.18, lab, 7.4, P.MUTED)
+        self.y = top - h - 0.25
+
+    def table(self, headers: list[str], rows: list[list[str]], xs: list[float],
+              dots: Optional[list[str]] = None, total: Optional[list[str]] = None):
+        rh = 0.3
+        def header():
+            self.need(rh * 2 + 0.1)
+            top = self.y + 0.12
+            self._rect(M - 0.05, top - rh, CW + 0.1, rh, P.BLUE_GRAY)
+            self._rect(M - 0.05, top - rh - 0.02, CW + 0.1, 0.022, P.TEAL, z=2)
+            for x, hd in zip(xs, headers):
+                self._txt(M + x, top - rh / 2, hd, 7.5, P.NAVY, "bold")
+            self.y = top - rh - 0.02
+        header()
+        for i, row in enumerate(rows):
+            if self.y - rh < BOTTOM:
+                self._new_page(); header()
+            self._rect(M - 0.05, self.y - rh, CW + 0.1, rh, P.RAISED if i % 2 == 0 else P.BLUE_GRAY)
+            if dots and dots[i]:
+                self._rect(M, self.y - rh / 2 - 0.05, 0.07, 0.1, dots[i], z=2)
+            for j, (x, v) in enumerate(zip(xs, row)):
+                self._txt(M + x + (0.12 if j == 0 and dots else 0), self.y - rh / 2, v, 7.8,
+                          P.NAVY if j < 2 else P.INK)
+            self.y -= rh
+        if total:
+            self._rect(M - 0.05, self.y - rh, CW + 0.1, rh, P.LINE)
+            for x, v in zip(xs, total):
+                self._txt(M + x, self.y - rh / 2, v, 7.8, P.NAVY, "bold")
+            self.y -= rh
+        self.y -= 0.25
+
+    def two_boxes(self, left: tuple[str, list[str]], right: tuple[str, list[str]]):
+        bw = (CW - 0.15) / 2
+        h = 0.3 + 0.2 * max(len(left[1]), len(right[1])) + 0.1
+        self.need(h + 0.1)
+        top = self.y + 0.1
+        for x, (head, lines), bg, col in ((M, left, P.BLUE_GRAY, P.NAVY),
+                                          (M + bw + 0.15, right, P.TEAL_SOFT, P.TEAL_DARK)):
+            self._rect(x, top - h, bw, h, bg)
+            self._txt(x + 0.12, top - 0.18, head, 8, col, "bold")
+            yy = top - 0.4
+            for ln in lines:
+                self._txt(x + 0.12, yy, ln, 7.8, col)
+                yy -= 0.2
+        self.y = top - h - 0.22
+
+    def bullets(self, items: list[str], numbered: bool = True):
+        for i, it in enumerate(items, 1):
+            lines = _wrap(it, 100)
+            self.need(0.21 * len(lines) + 0.08)
+            mark = f"{i}." if numbered else "•"
+            self._txt(M + 0.05, self.y, mark, 8.5, P.TEAL, "bold")
+            for ln in lines:
+                self._txt(M + 0.32, self.y, ln, 8.5, P.NAVY)
+                self.y -= 0.21
+            self.y -= 0.07
+        self.y -= 0.1
+
+    def image(self, path: str, max_h: float, min_h: float = 1.8):
+        """Place an image; shrink it (down to min_h) to finish the page rather than break."""
+        import matplotlib.image as mpimg
+        img = mpimg.imread(path)
+        ih, iw = img.shape[0], img.shape[1]
+        w = CW
+        h = w * ih / iw
+        if h > max_h:
+            h = max_h
+            w = h * iw / ih
+        room = self.y - BOTTOM - 0.1
+        if h > room >= min_h:
+            h = room
+            w = h * iw / ih
+        self.need(h + 0.1)
+        x = M + (CW - w) / 2
+        ax = self.fig.add_axes([x / W, (self.y - h) / H, w / W, h / H])
+        ax.imshow(img)
+        ax.set_axis_off()
+        self.y -= h + 0.2
+
+    def finish(self, pdf, footer_note: str):
+        n = len(self.pages)
+        for i, (fig, ax) in enumerate(self.pages, 1):
+            ax.axhline(y=0.38, xmin=M / W, xmax=1 - M / W, color=P.LINE, linewidth=0.6)
+            ax.text(W / 2, 0.22, footer_note if i == 1 else
+                    "Generated by Veridis Platform  ·  Confidential — prepared for client use only",
+                    fontsize=6.5, color=P.MUTED, ha="center", va="center")
+            ax.text(W - M, 0.22, f"{i} / {n}", fontsize=6.5, color=P.MUTED, ha="right", va="center")
+            pdf.savefig(fig, dpi=150, facecolor=P.WARM_BG)
+            self.plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Interpretation text — derived from the roadmap
+# ---------------------------------------------------------------------------
+
+def _phase_meaning(rm, lp) -> str:
+    ph = {p.phase_number: p for p in rm.phases}
+    out = []
+    p1 = ph.get(1)
+    if p1 and p1.ecms:
+        out.append(
+            f"Phase 1 delivers the best return: {len(p1.ecms)} measures costing "
+            f"{_compact(lp, p1.total_net_cost)} net that cut {p1.total_co2_reduction_tons:,.0f} "
+            f"tCO₂e/yr with a {_yr_adj(p1.phase_simple_payback)} payback. These are low-risk "
+            "operational and low-disruption improvements that can be approved now.")
+    p2 = ph.get(2)
+    if p2 and p2.ecms:
+        envelope = sorted({e.ecm.name.split(" (")[0].lower() for e in p2.ecms
+                           if e.ecm.domain.startswith(("Gebäudehülle", "Envelope"))})
+        if envelope:
+            names = ", ".join(envelope[:3])
+            hp_later = any(e.ecm.scope_impact and e.ecm.scope_impact.name == "SCOPE_1_TO_2"
+                           for e in ph.get(3).ecms) if ph.get(3) else False
+            out.append(
+                f"Phase 2 is the envelope and systems package ({names}) with a longer payback "
+                f"({_yrs(p2.phase_simple_payback)}). These are strategic investments that also "
+                "improve comfort and reduce maintenance"
+                + (" — and they cut the heat load so the Phase 3 heat pump can be smaller."
+                   if hp_later else "."))
+        else:
+            out.append(f"Phase 2 adds {len(p2.ecms)} medium-term investments with a "
+                       f"{_yrs(p2.phase_simple_payback)} payback.")
+    p3 = ph.get(3)
+    if p3 and p3.ecms:
+        conv = [e for e in p3.ecms if e.ecm.scope_impact and e.ecm.scope_impact.name == "SCOPE_1_TO_2"]
+        if conv:
+            out.append(
+                f"Phase 3 replaces fossil heating ({conv[0].ecm.name.lower()}, "
+                f"{conv[0].implementation_year}), removing most remaining Scope 1 emissions; "
+                "its economics depend on the rising CO₂ price and available subsidies.")
+        else:
+            out.append(f"Phase 3 completes the deep-retrofit measures ({len(p3.ecms)} measures).")
+    return " ".join(out)
+
+
+def _mac_meaning(rm, lp) -> str:
+    ecms = [e for e in rm.all_ecms if e.annual_co2_savings_tons > 0]
+    if not ecms:
+        return "No measures with positive CO₂ savings."
+    neg = [e for e in ecms if e.mac < 0]
+    total = sum(e.annual_co2_savings_tons for e in ecms)
+    share = sum(e.annual_co2_savings_tons for e in neg) / total * 100 if total else 0
+    worst = max(ecms, key=lambda e: e.mac)
+    return (
+        f"{len(neg)} of {len(ecms)} measures have a negative abatement cost — they save more "
+        f"than they cost over their lifetime — and deliver {share:.0f}% of the CO₂ reduction. "
+        f"The bars to the right cost money per tonne abated (highest: {worst.ecm.name}, "
+        f"{lp.money(worst.mac)}/t); they are justified by the carbon price trajectory, target "
+        "commitments and asset value rather than energy savings alone.")
+
+
+def _target_meaning(rm) -> str:
+    st = rm.scope_targets
+    if rm.remaining_gap_tons <= 0:
+        return ("Your roadmap meets both the Scope 1 and the Scope 2 target through physical "
+                "measures alone — no offsets or green tariffs are needed. This is the strongest "
+                "position for SBTi validation and investor scrutiny.")
+    gaps = [f"Scope {k[-1]} falls short by {v['gap_tons']:,.0f} tCO₂e/yr"
+            for k, v in st.items() if v["gap_tons"] > 0]
+    return ("; ".join(gaps) + ". Under SBTi V2.0's best-efforts framework this remains "
+            "compliant if every available lever is deployed and the barriers are reported "
+            "transparently — the workbook's barriers & levers section documents both.")
+
+
+def _glide_meaning(rm) -> str:
+    years = sorted(rm.annual_emissions)
+    target = rm.baseline_co2_tons * (1 - rm.portfolio.target_reduction_pct / 100)
+    hit = next((y for y in years if rm.annual_emissions[y] <= target), None)
+    drops = [(rm.annual_emissions[a] - rm.annual_emissions[b], b) for a, b in zip(years, years[1:])]
+    big, big_year = max(drops) if drops else (0, None)
+    movers = sorted((e for e in rm.all_ecms if e.implementation_year == big_year),
+                    key=lambda e: -e.annual_co2_savings_tons)
+    final = rm.annual_emissions[years[-1]]
+    txt = (f"Emissions fall from {rm.baseline_co2_tons:,.0f} to {final:,.0f} tCO₂e/yr by "
+           f"{years[-1]} ({(1 - final / max(rm.baseline_co2_tons, 1)) * 100:.0f}% lower). ")
+    txt += (f"The {rm.portfolio.target_reduction_pct:.0f}% target line is crossed in {hit}. " if hit
+            else "The target line is not reached within the plan period. ")
+    if big_year and movers:
+        txt += (f"The largest single step comes in {big_year} ({big:,.0f} t) from the "
+                f"{len(movers)} measure{'s' if len(movers) > 1 else ''} implemented that year"
+                + (f" (largest: {movers[0].ecm.name.lower()})." if len(movers) > 1 else "."))
+    return txt
+
+
+def _sbti_meaning(rm) -> str:
+    cmp = rm.sbti_target_comparison
+    v2 = cmp["v2"]["total_required_pct"]
+    st = rm.scope_targets
+    s1, s2 = st["scope1"]["achieved_pct"], st["scope2"]["achieved_pct"]
+    ok = s1 >= v2 and s2 >= v2
+    return (f"SBTi V2.0 requires {v2:.0f}% per scope by {cmp['target_year']} from your "
+            f"{cmp['base_year']} baseline; the roadmap achieves {s1:.0f}% on Scope 1 and "
+            f"{s2:.0f}% on Scope 2 — "
+            + ("both above the V2.0 requirement, and above V1.3.1's 42% combined target."
+               if ok and rm.total_co2_reduction_pct >= 42 else
+               "see the target gap section for the scopes that need further levers."))
+
+
+# ---------------------------------------------------------------------------
+# German regulatory content
+# ---------------------------------------------------------------------------
+
+def _de_building_blocks(doc: _Doc, rm, lp, bd: dict, b, today: date):
+    from src.de.models import HeatingSystem, NON_CONDENSING_BOILERS, WaermeplanPathway
+    from src.de.regulatory import NO_PV_EXPLAINER, epc_after_lines
+
+    wp = bd["waermeplan"]
+    gen = next((e for e in rm.all_ecms if e.building is b and e.ecm.ecm_id == bd["heat_generator"]), None)
+
+    doc.section(f"GEG — Building Energy Act  ·  {bd['building']}")
+    for s in bd["geg71_path"]:
+        doc.para(f"{s['year'] or '—'} · {s['ref']}: {s['text']}", size=8.2)
+    doc.para(f"Wärmeplan: {wp.municipality or 'municipality not in bundled table'} — publication "
+             f"and designation {wp.plan_status}. Pathway used: {bd['pathway']}.", size=8, color=P.MUTED)
+
+    fuel = {"natural_gas": "gas", "heating_oil": "oil", "lpg": "LPG"}.get(b.heating_carrier)
+    if fuel and gen is not None:
+        lost = gen.beg_subsidy_eur + gen.isfp_bonus_eur
+        limit = today.year - b.boiler_age_years + 30
+        rule = ("GEG §71 is already in force here, so the replacement must meet the 65% "
+                "renewable-heat rule (GEG §71i allows a transition period after a breakdown)."
+                if wp.geg71_in_effect else
+                "Until GEG §71 applies here, a replacement gas or oil boiler must still meet the "
+                "rising biomethane/H₂ shares of GEG §71(9).")
+        if b.heating_system in NON_CONDENSING_BOILERS and limit <= today.year:
+            risk = (f"Your {fuel} boiler is {b.boiler_age_years} years old — past the 30-year "
+                    f"operating limit of GEG §72, so it must be replaced now. The roadmap schedules "
+                    f"{gen.ecm.name.lower()} for {gen.implementation_year}, the earliest year after "
+                    f"hydraulic balancing. A breakdown before then forces an unplanned replacement "
+                    f"that would likely forfeit about {_compact(lp, lost)} of BEG funding "
+                    f"(applications must precede contracts). {rule}")
+        elif b.heating_system in NON_CONDENSING_BOILERS:
+            risk = (f"Your {fuel} boiler is {b.boiler_age_years} years old and reaches its 30-year "
+                    f"operating limit (GEG §72) in {limit}. If it fails before the planned "
+                    f"replacement in {gen.implementation_year}, an unplanned replacement would "
+                    f"likely forfeit about {_compact(lp, lost)} of BEG funding (applications must "
+                    f"precede contracts). {rule}")
+        else:
+            risk = (f"If the {fuel} boiler fails before the planned replacement in "
+                    f"{gen.implementation_year}, an unplanned replacement would likely forfeit "
+                    f"about {_compact(lp, lost)} of BEG funding. {rule}")
+        doc.callout("risk", risk)
+
+    doc.section("BEG — Federal funding for efficient buildings")
+    funded = sorted((e for e in rm.all_ecms if e.building is b and e.beg_subsidy_eur > 0),
+                    key=lambda e: -e.beg_subsidy_eur)
+    gross = sum(e.installed_cost for e in rm.all_ecms if e.building is b)
+    beg = bd["beg_total_eur"] + bd["isfp_total_eur"]
+    doc.para(f"{lp.money(bd['beg_total_eur'])} in BEG EM subsidies across {len(funded)} measures"
+             + (f", plus {lp.money(bd['isfp_total_eur'])} iSFP bonus" if bd["isfp_total_eur"] else "")
+             + ". Largest: " + ", ".join(f"{e.ecm.name} {lp.money(e.beg_subsidy_eur)} "
+                                         f"({e.beg_rate_pct:.0f}%)" for e in funded[:3]) + ".")
+    meaning = (f"{_compact(lp, beg)} in federal subsidies reduces the gross investment by "
+               f"{beg / gross * 100 if gross else 0:.0f}%. BEG applications must be submitted "
+               "BEFORE signing contracts with installers, and a BAFA-listed "
+               "Energieeffizienz-Experte must prepare the application and supervise the work.")
+    if not b.has_isfp:
+        potential = sum(e.installed_cost * e.ecm.beg_funded_share *
+                        min(5.0, 70.0 - e.beg_rate_pct) / 100
+                        for e in rm.all_ecms if e.building is b and e.ecm.isfp_bonus and e.beg_rate_pct > 0)
+        if potential > 0:
+            meaning += (f" An iSFP (Sanierungsfahrplan) would add about {_compact(lp, potential)} "
+                        "through the +5% bonus where eligible.")
+    doc.callout("means", meaning)
+
+    doc.section("EPBD — Minimum energy performance standards (MEPS)")
+    with_pv, no_pv = epc_after_lines(bd)
+    doc.para(f"EPC today: {bd['epc_before']} ({bd['primary_eui_before']:,.0f} kWh/m² primary). "
+             f"{with_pv} ({bd['primary_eui_after']:,.0f} kWh/m²). {no_pv} "
+             f"({bd['primary_eui_after_no_pv']:,.0f} kWh/m²). {NO_PV_EXPLAINER}"
+             + (" EPC classes on non-residential buildings are for benchmarking only — German "
+                "non-residential Energieausweise do not use letter classes."
+                if bd["epc_benchmark_only"] else ""))
+    c = bd["epc_before"]
+    if c in ("F", "G", "H"):
+        share, year = ("16%", 2030) if c in ("G", "H") else ("26%", 2033)
+        doc.callout("risk",
+                    f"Your building is currently EPC class {c} — likely within the worst-performing "
+                    f"{share} of non-residential buildings that must be renovated by {year} under the "
+                    "EPBD minimum energy performance standards (MEPS). Germany's enforcement rules are still being set in national law; depending "
+                    "on their design, buildings that miss the deadline may face restrictions on "
+                    "leasing, sale or financing and lower valuations. The roadmap moves the building "
+                    f"to {bd['epc_after_no_pv']} even without PV credit.")
+
+
+def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
+    ld = rm.locale_details
+    bds = ld["buildings"]
+    by_name = {b.name: b for b in rm.portfolio.buildings}
+    in_force = sum(1 for d in bds if d["waermeplan"].geg71_in_effect)
+    replace_now = [d["building"] for d in bds
+                   if any("Replace now" in s["text"] for s in d["geg71_path"])]
+    meps = [d for d in bds if d["epc_before"] in ("F", "G", "H")]
+
+    doc.section("Regulatory position (Germany)")
+    doc.para(f"GEG §71 (≥65% renewable heat) already applies to new heating systems at {in_force} "
+             f"of {len(bds)} buildings. Each building's heating measure follows its municipal "
+             f"Wärmeplan. {lp.money(ld['beg_total_eur'])} in BEG EM subsidies across the portfolio"
+             + (f", plus {lp.money(ld['isfp_total_eur'])} iSFP bonus" if ld["isfp_total_eur"] else "")
+             + ". EPC after measures is shown with / without on-site PV credit; use the value "
+               "without PV credit for financing and due diligence.")
+    short = {"H05": "H₂-ready boiler", "H06": "Heat pump", "H07": "Hybrid HP", "H08": "District heat"}
+    rows = []
+    for d in bds:
+        g = d["heat_generator"]
+        rows.append([
+            d["building"][:28], str(next(n.din_zone for n, b in zip(rm.normalized_buildings,
+                                                                    rm.portfolio.buildings)
+                                         if b.name == d["building"])),
+            f"{d['epc_before']} → {d['epc_after']} / {d['epc_after_no_pv']}",
+            f"{short.get(g[7:], g[7:])} ({d['heat_generator_year']})" if g else "—",
+            "in force" if d["waermeplan"].geg71_in_effect else
+            (f"from {d['waermeplan'].geg71_effective:%m/%Y}" if d["waermeplan"].geg71_effective
+             else "check size"),
+            lp.money(d["beg_total_eur"]),
+        ])
+    doc.table(["Building", "Zone", "EPC (PV/no PV)", "Heating measure", "GEG §71", "BEG"],
+              rows, [0, 2.15, 2.6, 3.8, 5.45, 6.35])
+    risks = []
+    if replace_now:
+        risks.append(f"Boilers past the 30-year GEG §72 limit at {', '.join(replace_now)} must be "
+                     "replaced now; a breakdown before the scheduled heat pump forces an unplanned "
+                     "replacement that would likely forfeit its BEG funding.")
+    if meps:
+        risks.append(f"{len(meps)} of {len(bds)} buildings ({', '.join(d['building'] for d in meps)}) "
+                     "are likely in an EPBD MEPS band (EPC F–H, renovation by 2030/2033). Germany's "
+                     "enforcement rules are still being set; non-compliant buildings may face "
+                     "restrictions on leasing, sale or financing.")
+    if risks:
+        doc.callout("risk", " ".join(risks))
+
+
+# ---------------------------------------------------------------------------
+# Next steps
+# ---------------------------------------------------------------------------
+
+def _next_steps(rm, lp, today: date) -> list[str]:
+    ph = {p.phase_number: p for p in rm.phases}
+    p1, p2 = ph.get(1), ph.get(2)
+    steps = []
+    if lp.is_de:
+        from src.de.models import WaermeplanPathway
+        bds = rm.locale_details["buildings"]
+        now = [d for d in bds if any("Replace now" in s["text"] for s in d["geg71_path"])]
+        for d in now:
+            steps.append(f"Prioritise the heating replacement at {d['building']} — its boiler is past "
+                         f"the GEG §72 limit; {d['heat_generator'][7:]} is scheduled for "
+                         f"{d['heat_generator_year']}.")
+        if p1 and p1.ecms:
+            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
+                         f"{_yr_adj(p1.phase_simple_payback)} payback) — operational and low-disruption "
+                         "improvements that need no structural work.")
+        steps.append("Engage a BAFA-listed Energieeffizienz-Experte to prepare the BEG applications "
+                     "for Phase 1 — before signing any installer contract.")
+        if not all(b.has_isfp for b in rm.portfolio.buildings):
+            steps.append("Commission an iSFP (individueller Sanierungsfahrplan) to unlock the +5% BEG "
+                         "bonus on subsequent phases where eligible (the iSFP is primarily a "
+                         "residential instrument — confirm eligibility first).")
+        if p2 and p2.ecms:
+            env = [e for e in p2.ecms if e.ecm.domain.startswith("Gebäudehülle")]
+            steps.append("Begin planning the Phase 2 " + ("envelope work" if env else "measures")
+                         + f" ({p2.start_year}–{p2.end_year}) — lead times for façade and window work "
+                         "are typically 6–12 months.")
+        unknown = [d for d in bds if d["pathway"] == WaermeplanPathway.UNKNOWN.value
+                   and d["heat_generator"]]
+        if unknown:
+            steps.append("Confirm the Wärmeplan designation for "
+                         + ", ".join(sorted({d["waermeplan"].municipality or d["building"]
+                                             for d in unknown}))
+                         + " to fix the heating pathway before committing to the heating measure.")
+    else:
+        if p1 and p1.ecms:
+            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
+                         f"{_yr_adj(p1.phase_simple_payback)} payback) — low-risk operational improvements.")
+        steps.append("Apply for utility rebates and confirm IRA tax-credit eligibility before "
+                     "procurement — most rebates require pre-approval.")
+        if p2 and p2.ecms:
+            steps.append(f"Commission an investment-grade audit for Phase 2 ({p2.start_year}–"
+                         f"{p2.end_year}) to firm up costs and savings before capital approval.")
+        steps.append("Check electrical service capacity ahead of electrification measures.")
+    if rm.remaining_gap_tons > 0:
+        steps.append("Document barriers and levers for the remaining target gap in the annual SBTi "
+                     "progress report (see the workbook).")
+    return steps
+
+
+# ---------------------------------------------------------------------------
+# Main entry point
+# ---------------------------------------------------------------------------
+
+def generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
+                       as_of: Optional[date] = None) -> str:
+    from matplotlib.backends.backend_pdf import PdfPages
+    from src.mac_curve import generate_mac_curve
+    from src.output.glide_path import generate_glide_path
+
+    rm, port = roadmap, roadmap.portfolio
+    lp = profile_for(port.locale)
+    today = as_of or date.today()
+    hl = compute_highlights(rm, as_of=today)
+    de = lp.is_de
+
+    tmp = tempfile.mkdtemp(prefix="memo_")
+    mac_png, glide_png = os.path.join(tmp, "mac.png"), os.path.join(tmp, "glide.png")
+    generate_mac_curve(rm.all_ecms, mac_png, title="Marginal abatement cost curve",
+                       currency=lp.currency, figsize=(14, 5.6))
+    generate_glide_path(rm, glide_png, title="Emissions glide path — Scope 1 + Scope 2")
+
+    doc = _Doc(port.client_name, today)
+    doc.title(port.client_name,
+              f"Scope 1 + 2 Decarbonization Roadmap  ·  {port.base_year} baseline → "
+              f"{port.target_year} target  ·  {len(port.buildings)} building(s)")
+
+    # ── Financial highlights ──────────────────────────────────────────
+    rows = [
+        ("Total investment",
+         f"{_compact(lp, hl.gross_investment)} gross → {_compact(lp, hl.net_investment)} net "
+         f"(after {lp.incentive_name})"),
+    ]
+    if de:
+        rows.append(("Annual savings",
+                     f"{_compact(lp, hl.energy_savings)}/yr energy + "
+                     f"{_compact(lp, hl.levy_avoided_now)}/yr CO₂ levy avoided"))
+        rows.append(("CO₂ levy avoided, rising",
+                     f"{_compact(lp, hl.levy_avoided_target)}/yr by {port.target_year} as the CO₂ "
+                     "price increases"))
+    else:
+        rows.append(("Annual savings", f"{_compact(lp, hl.annual_savings_yr1)}/yr energy cost"))
+    rows += [
+        ("Portfolio simple payback", _yrs(hl.simple_payback_years)),
+        (f"{hl.horizon_years}-year NPV at {port.discount_rate * 100:.0f}%", _compact(lp, hl.npv_20yr)),
+    ]
+    if de:
+        rows.append(("CO₂ cost without action",
+                     f"{_compact(lp, hl.co2_cost_no_action)} cumulative {hl.exposure_from}–"
+                     f"{hl.exposure_to} (€55/t rising €{port.co2_price_escalation_eur:.0f}/t per year)"))
+    doc.kv_box("FINANCIAL HIGHLIGHTS", rows)
+
+    st = rm.scope_targets
+    kp = [
+        (f"{rm.baseline_co2_tons:,.0f} tCO₂e/yr", "Baseline emissions (Scope 1+2)", P.NAVY),
+        (f"{rm.total_co2_reduction_pct:.0f}%",
+         f"Reduction · S1 {st['scope1']['achieved_pct']:.0f}% / S2 {st['scope2']['achieved_pct']:.0f}%",
+         P.TEAL),
+    ]
+    if de and len(port.buildings) == 1:
+        d0 = rm.locale_details["buildings"][0]
+        kp.append((f"{d0['epc_before']} → {d0['epc_after_no_pv']}",
+                   f"EPC without PV credit ({d0['epc_after']} with PV)", P.SLATE))
+    else:
+        kp.append((f"{rm.baseline_scope1_tons:,.0f} / {rm.baseline_scope2_tons:,.0f} t",
+                   f"Scope 1 ({lp.scope1_label}) / Scope 2", P.SLATE))
+    doc.kpis(kp)
+
+    # ── Phase summary + MAC ───────────────────────────────────────────
+    doc.section("Phase summary")
+    prows, dots = [], []
+    for p in rm.phases:
+        prows.append([p.phase_name, f"{p.start_year}–{p.end_year}", str(len(p.ecms)),
+                      lp.money(p.total_net_cost), f"{p.total_co2_reduction_tons:,.0f}",
+                      _yrs(p.phase_simple_payback).replace(" years", " yr")])
+        dots.append(P.PHASE.get(p.phase_number))
+    doc.table(["Phase", "Years", "ECMs", "Net cost", "CO₂ t/yr", "Payback"], prows,
+              [0, 2.2, 3.0, 3.6, 4.9, 6.0], dots=dots,
+              total=["TOTAL", "", str(len(rm.all_ecms)), lp.money(rm.total_net_cost),
+                     f"{rm.total_co2_reduction_tons:,.0f} ({rm.total_co2_reduction_pct:.0f}%)", ""])
+    doc.callout("means", _phase_meaning(rm, lp))
+    doc.image(mac_png, max_h=3.0)
+    doc.callout("means", _mac_meaning(rm, lp))
+
+    # ── Targets + glide path ──────────────────────────────────────────
+    doc.section("Target achievement — Scope 1 and Scope 2 (SBTi V2.0)")
+    for key, label in (("scope1", f"Scope 1 ({lp.scope1_label})"),
+                       ("scope2", f"Scope 2 ({lp.scope2_label})")):
+        t = st[key]
+        doc.para(f"{label}: target −{t['target_pct']:.0f}% ({t['target_tons']:,.0f} t/yr) · achieved "
+                 f"{t['achieved_pct']:.1f}% ({t['achieved_tons']:,.0f} t) · "
+                 + ("met" if t["gap_tons"] <= 0 else f"gap {t['gap_tons']:,.0f} t"))
+    doc.callout("means" if rm.remaining_gap_tons <= 0 else "risk", _target_meaning(rm))
+    doc.image(glide_png, max_h=3.2)
+    doc.callout("means", _glide_meaning(rm))
+
+    doc.section("SBTi framework alignment")
+    cmp = rm.sbti_target_comparison
+    doc.two_boxes(
+        ("V1.3.1 — valid until Jan 31, 2028",
+         [f"Required: {cmp['v1']['total_required_pct']:.0f}% combined Scope 1+2",
+          "Anchored to the 2020–2030 global pathway"]),
+        ("V2.0 — mandatory from Feb 1, 2028",
+         [f"Required: {cmp['v2']['total_required_pct']:.0f}% — separate Scope 1 AND Scope 2",
+          f"4.2%/yr × {port.target_year - port.base_year} yrs from {port.base_year} baseline"]))
+    doc.callout("means", _sbti_meaning(rm))
+    cat = sbti_required_targets(port.sbti_category) + "."
+    ns = rm.neutralization_schedule
+    if ns:
+        cat += (f" Neutralization: {ns['target_2035_tons']:,.0f} tCO₂e by 2035 (1% of "
+                f"{ns['footprint_tons']:,.0f} t), ~{ns['target_2040_tons']:,.0f} t by 2040, 100% by "
+                f"{ns['net_zero_year']} — high-quality carbon removals, not avoidance credits.")
+    doc.para(f"{port.sbti_category.value}: {cat}")
+    doc.para("This roadmap serves as the Scope 1 and Scope 2 building emissions component of "
+             f"{port.client_name}'s SBTi V2.0 transition plan. It should be integrated with your "
+             "broader corporate transition plan covering Scope 3 and other emission sources.",
+             color=P.NAVY, style="italic")
+
+    # ── German regulatory position ────────────────────────────────────
+    if de:
+        if len(port.buildings) == 1:
+            _de_building_blocks(doc, rm, lp, rm.locale_details["buildings"][0],
+                                port.buildings[0], today)
+        else:
+            _de_portfolio_blocks(doc, rm, lp, today)
+        doc.section("Energy audit obligation")
+        doc.para("This roadmap is structured to satisfy DIN EN 16247-1 for the Energieauditpflicht "
+                 "(EU EED Art. 8). Values flagged as assumptions in the workbook should be confirmed "
+                 "by a BAFA-listed Energieeffizienz-Experte before funding applications.")
+
+    # ── Next steps + assumptions ──────────────────────────────────────
+    doc.section("Recommended next steps")
+    doc.bullets(_next_steps(rm, lp, today))
+    doc.section("Key assumptions")
+    assume = ([
+        f"Energy balance: DIN V 18599; EPC classes A+–H; GEG Anlage 4 primary energy factors",
+        "Emission factors (UBA): grid 0.380, gas 0.201, oil 0.266 kg CO₂/kWh",
+        f"CO₂ price: €55/t in 2026, +€{port.co2_price_escalation_eur:.0f}/t per year (capped €200/t)",
+        "Funding: BEG EM (BAFA/KfW) deducted; iSFP +5% where eligible",
+        f"Discount rate {port.discount_rate * 100:.0f}%; useful life per measure (VDI 2067-based)",
+        "Savings applied in implementation order; heat pumps at SCOP 3.0 (≤55 °C) / 2.5",
+        "Costs are estimates from the Veridis German Locale Spec — confirm with contractor quotes",
+    ] if de else [
+        "Benchmark: ASHRAE 90.1-2022 / CBECS 2018",
+        "Emission factors: EPA eGRID 2022 subregions; gas 0.00531 tCO₂e/therm",
+        "Cost basis: RSMeans 2024 regional cost factors",
+        f"Discount rate {port.discount_rate * 100:.0f}%; 15-year NPV; useful life per measure",
+        "IRA: 30% ITC for solar PV, ASHP, GSHP, HPWH",
+        "Interaction effects: compound reduction on shared end uses",
+    ])
+    doc.bullets(assume, numbered=False)
+
+    footer = ("Generated by Veridis Platform  ·  German ECM database v1.0  ·  UBA emission factors  ·  "
+              "DIN V 18599 / GEG 2024" if de else
+              "Generated by Veridis Platform  ·  ECM database v1.0  ·  EPA eGRID 2022  ·  CBECS 2018")
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    with PdfPages(output_path) as pdf:
+        doc.finish(pdf, footer)
+    for f in (mac_png, glide_png):
+        os.unlink(f)
+    os.rmdir(tmp)
+    return output_path
