@@ -20,6 +20,7 @@ from src.models import (
 from src.orchestrator import run_decarb_analysis
 from src.roadmap_builder import calculate_sbti_targets, sbti_required_targets
 from src.locale_profile import profile_for
+from src.output import palette as _PAL
 from app_de_ui import DE_DEFAULTS
 import app_de_ui as de_ui
 from src.mac_curve import generate_mac_curve, mac_curve_data
@@ -102,9 +103,9 @@ _EU_DISPLAY = {
     "other":         "Other",
     "Other":         "Other",
 }
-_EU_COLORS = ["#2A7F6F", "#4F6D8F", "#D4A843", "#7E95AD", "#9DB59A", "#B79F72", "#C3CAD2"]
+_EU_COLORS = list(_PAL.END_USE)        # shared with PNG/PDF/Excel deliverables
 
-_PHASE_COLORS = {1: "#2A7F6F", 2: "#4F6D8F", 3: "#D4A843"}
+_PHASE_COLORS = dict(_PAL.PHASE)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -116,6 +117,7 @@ _CSS = """
 /* ═══════════════════════════════════════════════════════════
    VERIDIS — DESIGN SYSTEM
    Calm, corporate, warm: sustainability-consultancy feel.
+   Values mirror src/output/palette.py (used by PDF/PNG/Excel).
    ════════════════════════════════════════════════════════ */
 :root {
     --bg:           #F5F5F0;   /* warm off-white page            */
@@ -1028,17 +1030,19 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
     W, H    = 8.27, 11.69          # A4 inches
     MARGIN  = 0.55
     COL_W   = (W - 2 * MARGIN - 0.15) / 2
-    _NAVY   = "#1a1a2e"
-    _BLUE   = "#1d4ed8"
-    _GREEN  = "#15803d"
-    _AMBER  = "#a16207"
-    _GREY   = "#6b7280"
-    _LGREY  = "#f7f7f8"
-    _BORDER = "#e5e7eb"
-    PH_COL  = {1: "#1D9E75", 2: "#378ADD", 3: "#D85A30"}
+    from src.output import palette as P
+    _NAVY   = P.NAVY
+    _BLUE   = P.SLATE        # Scope 2 / secondary data
+    _GREEN  = P.TEAL         # "good" states
+    _AMBER  = P.AMBER_DARK   # amber as readable text
+    _GREY   = P.MUTED
+    _LGREY  = P.BLUE_GRAY    # cards, table rows
+    _BORDER = P.LINE
+    _ACCENT = P.TEAL
+    PH_COL  = dict(P.PHASE)
 
     def _page():
-        fig = plt.figure(figsize=(W, H))
+        fig = plt.figure(figsize=(W, H), facecolor=P.WARM_BG)
         ax  = fig.add_axes([0, 0, 1, 1])
         ax.set_xlim(0, W); ax.set_ylim(0, H)
         ax.set_axis_off()
@@ -1082,6 +1086,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
 
         # ── Header band ───────────────────────────────────────
         _rect(ax, 0, H - 1.05, W, 1.05, _NAVY)
+        _rect(ax, 0, H - 1.09, W, 0.04, _ACCENT)
         _txt(ax, MARGIN, H - 0.42, "VERIDIS — DECARBONIZATION ROADMAP",
              size=10, color="white", weight="bold")
         _txt(ax, W - MARGIN, H - 0.42, _date.today().strftime("%B %d, %Y"),
@@ -1129,22 +1134,23 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
         # ── Phase table ───────────────────────────────────────
         y_tbl = y_kpi - 2 * (card_h + gap) - 0.30
         _txt(ax, MARGIN, y_tbl + 0.18, "PHASE SUMMARY",
-             size=8, color=_GREY, weight="bold")
+             size=8, color=_ACCENT, weight="bold")
 
         # Table header
         col_xs  = [MARGIN, MARGIN+2.05, MARGIN+2.85, MARGIN+3.45, MARGIN+4.75, MARGIN+6.10]
         headers = ["Phase", "Years", "ECMs", "Net cost", "CO₂ reduction (t)", "Payback"]
         y_hdr   = y_tbl - 0.05
-        _rect(ax, MARGIN - 0.05, y_hdr - 0.28, W - 2*MARGIN + 0.10, 0.33, _NAVY)
+        _rect(ax, MARGIN - 0.05, y_hdr - 0.28, W - 2*MARGIN + 0.10, 0.33, _LGREY)
+        _rect(ax, MARGIN - 0.05, y_hdr - 0.30, W - 2*MARGIN + 0.10, 0.025, _ACCENT, zorder=2)
         for cx, hdr in zip(col_xs, headers):
-            _txt(ax, cx, y_hdr - 0.12, hdr, size=7.5, color="white", weight="bold")
+            _txt(ax, cx, y_hdr - 0.12, hdr, size=7.5, color=_NAVY, weight="bold")
 
         row_h = 0.36
         for i, ph in enumerate(rm.phases):
             yr   = y_hdr - 0.28 - (i + 1) * row_h
-            bg   = _LGREY if i % 2 == 0 else "white"
+            bg   = P.RAISED if i % 2 == 0 else _LGREY
             _rect(ax, MARGIN - 0.05, yr, W - 2*MARGIN + 0.10, row_h, bg)
-            dot_c = PH_COL.get(ph.phase_number, "#888")
+            dot_c = PH_COL.get(ph.phase_number, P.FAINT)
             _rect(ax, col_xs[0], yr + 0.13, 0.07, 0.10, dot_c, zorder=2)
             pb_s = f"{ph.phase_simple_payback:.1f} yr" if ph.phase_simple_payback < 50 else ">50 yr"
             vals = [f"  {ph.phase_name}",
@@ -1159,7 +1165,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
 
         # Totals row
         y_tot = y_hdr - 0.28 - (len(rm.phases) + 1) * row_h
-        _rect(ax, MARGIN - 0.05, y_tot, W - 2*MARGIN + 0.10, row_h, "#e5e7eb")
+        _rect(ax, MARGIN - 0.05, y_tot, W - 2*MARGIN + 0.10, row_h, _BORDER)
         tot_vals = ["TOTAL", "", str(len(rm.all_ecms)),
                     _m(rm.total_net_cost),
                     f"{rm.total_co2_reduction_tons:,.0f}  ({rm.total_co2_reduction_pct:.0f}%)", ""]
@@ -1186,7 +1192,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
         fig, ax = _page()
 
         # ── Continuation header ───────────────────────────────
-        _rect(ax, 0, H - 0.65, W, 0.65, _NAVY)
+        _rect(ax, 0, H - 0.65, W, 0.65, _NAVY); _rect(ax, 0, H - 0.69, W, 0.04, _ACCENT)
         _txt(ax, MARGIN, H - 0.33, f"{port.client_name} — Decarbonization Roadmap",
              size=9, color="white", weight="bold")
         _txt(ax, W - MARGIN, H - 0.33, "Executive Memo (continued)",
@@ -1233,6 +1239,8 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                 "(see barriers & levers in the Excel workbook)."
             )
 
+        if rm.remaining_gap_tons > 0:
+            _rect(ax, MARGIN - 0.14, y - 0.12, 0.05, 0.24, P.AMBER, zorder=2)
         _txt(ax, MARGIN, y, hdr_text, size=9, color=hdr_color, weight="bold")
         y -= 0.28
         for line in _wrap(body):
@@ -1242,7 +1250,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
 
         # ── SBTi comparison (2-column) ────────────────────────
         _txt(ax, MARGIN, y, "SBTI FRAMEWORK ALIGNMENT",
-             size=8, color=_GREY, weight="bold")
+             size=8, color=_ACCENT, weight="bold")
         y -= 0.38
         cmp = rm.sbti_target_comparison
         if cmp:
@@ -1262,22 +1270,22 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                  size=7.5, color=_GREY)
             # V2.0 box
             x2 = MARGIN + bw + 0.15
-            _rect(ax, x2, y - bh, bw, bh, "#eff6ff")
+            _rect(ax, x2, y - bh, bw, bh, P.TEAL_SOFT)
             _txt(ax, x2 + 0.12, y - 0.14,
                  "V2.0  —  mandatory from Feb 1, 2028",
-                 size=8, color=_BLUE, weight="bold")
+                 size=8, color=P.TEAL_DARK, weight="bold")
             _txt(ax, x2 + 0.12, y - 0.37,
                  f"Required: {v2.get('total_required_pct', 0):.0f}% — separate Scope 1 AND Scope 2",
-                 size=8, color=_BLUE)
+                 size=8, color=P.TEAL_DARK)
             _txt(ax, x2 + 0.12, y - 0.56,
                  f"4.2%/yr × {port.target_year - port.base_year} yrs from {port.base_year} baseline",
-                 size=7.5, color=_BLUE)
+                 size=7.5, color=P.TEAL_DARK)
             y -= bh + 0.25
         _hline(ax, y); y -= 0.35
 
         # ── Category + neutralization (SBTi V2.0) ─────────────
         _txt(ax, MARGIN, y, f"SBTI V2.0 — {port.sbti_category.value.upper()}",
-             size=8, color=_GREY, weight="bold")
+             size=8, color=_ACCENT, weight="bold")
         y -= 0.30
         cat_txt = sbti_required_targets(port.sbti_category) + "."
         ns = rm.neutralization_schedule
@@ -1295,7 +1303,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
 
         # ── Transition plan statement ─────────────────────────
         _txt(ax, MARGIN, y, "TRANSITION PLAN STATEMENT",
-             size=8, color=_GREY, weight="bold")
+             size=8, color=_ACCENT, weight="bold")
         y -= 0.30
         stmt = (
             "This roadmap serves as the Scope 1 and Scope 2 building emissions component of "
@@ -1309,7 +1317,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
 
         # ── Key assumptions ───────────────────────────────────
         _txt(ax, MARGIN, y, "KEY ASSUMPTIONS",
-             size=8, color=_GREY, weight="bold")
+             size=8, color=_ACCENT, weight="bold")
         y -= 0.30
         assume = [
             ("Energy balance",       "DIN V 18599; EPC classes A+–H; GEG Anlage 4 factors"),
@@ -1353,7 +1361,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
         # ═══════════════════════════════════════════════════════
         if de:
             fig, ax = _page()
-            _rect(ax, 0, H - 0.65, W, 0.65, _NAVY)
+            _rect(ax, 0, H - 0.65, W, 0.65, _NAVY); _rect(ax, 0, H - 0.69, W, 0.04, _ACCENT)
             _txt(ax, MARGIN, H - 0.33, f"{port.client_name} — Regulatory position (Germany)",
                  size=9, color="white", weight="bold")
             _txt(ax, W - MARGIN, H - 0.33, "Executive Memo (continued)",
@@ -1365,7 +1373,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                 gen = next((e for e in rm.all_ecms if e.ecm.ecm_id == bd["heat_generator"]), None)
 
                 _txt(ax, MARGIN, y, f"GEG — BUILDING ENERGY ACT  ·  {bd['building'].upper()}",
-                     size=8, color=_GREY, weight="bold"); y -= 0.30
+                     size=8, color=_ACCENT, weight="bold"); y -= 0.30
                 for step in bd["geg71_path"]:
                     line = f"{step['year'] or '—'}  ·  {step['ref']}:  {step['text']}"
                     for k, ln in enumerate(_wrap(line, 100)):
@@ -1379,7 +1387,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                 y -= 0.12; _hline(ax, y); y -= 0.32
 
                 _txt(ax, MARGIN, y, "BEG — FEDERAL FUNDING FOR EFFICIENT BUILDINGS",
-                     size=8, color=_GREY, weight="bold"); y -= 0.30
+                     size=8, color=_ACCENT, weight="bold"); y -= 0.30
                 funded = sorted((e for e in rm.all_ecms if getattr(e, "beg_subsidy_eur", 0) > 0),
                                 key=lambda e: -e.beg_subsidy_eur)
                 beg_txt = (f"{_m(bd['beg_total_eur'])} in BEG EM subsidies across {len(funded)} "
@@ -1397,7 +1405,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                 y -= 0.12; _hline(ax, y); y -= 0.32
 
                 _txt(ax, MARGIN, y, "EPBD — MINIMUM ENERGY PERFORMANCE STANDARDS (MEPS)",
-                     size=8, color=_GREY, weight="bold"); y -= 0.30
+                     size=8, color=_ACCENT, weight="bold"); y -= 0.30
                 epbd = (f"EPC class {bd['epc_before']} today ({bd['primary_eui_before']:,.0f} kWh/m² "
                         f"primary) → {bd['epc_after']} after the roadmap "
                         f"({bd['primary_eui_after']:,.0f} kWh/m², incl. credit for self-used PV). "
@@ -1410,7 +1418,7 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                     _txt(ax, MARGIN, y, ln, size=8, color=_NAVY); y -= 0.21
                 y -= 0.12; _hline(ax, y); y -= 0.32
 
-            _txt(ax, MARGIN, y, "ENERGY AUDIT OBLIGATION", size=8, color=_GREY, weight="bold")
+            _txt(ax, MARGIN, y, "ENERGY AUDIT OBLIGATION", size=8, color=_ACCENT, weight="bold")
             y -= 0.30
             for ln in _wrap("This roadmap is structured to satisfy DIN EN 16247-1 for the "
                             "Energieauditpflicht (EU EED Art. 8). Values flagged as assumptions in "

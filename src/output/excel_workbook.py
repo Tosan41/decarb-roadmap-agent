@@ -13,18 +13,17 @@ from src.roadmap_builder import sbti_required_targets
 # ---------------------------------------------------------------------------
 # Colour / style constants
 # ---------------------------------------------------------------------------
-_GREEN  = "FF1D9E75"
-_BLUE   = "FF378ADD"
-_ORANGE = "FFD85A30"
-_PHASE_FILL = {1: _GREEN, 2: _BLUE, 3: _ORANGE}
+from src.output import palette as P
 
-_HEADER_FILL  = "FF2C3E50"   # dark navy
-_HEADER_FONT  = "FFFFFFFF"   # white
-_ALT_FILL     = "FFECF0F1"   # light grey for alternate rows
+_PHASE_FILL = {n: P.xl(c) for n, c in P.PHASE.items()}
 
-_EUI_RED    = "FFFF4444"
-_EUI_YELLOW = "FFFFD700"
-_EUI_GREEN  = "FF90EE90"
+_HEADER_FILL  = P.xl(P.BLUE_GRAY)   # blue-gray header band
+_HEADER_FONT  = P.xl(P.NAVY)        # navy header text
+_ALT_FILL     = P.xl(P.BLUE_GRAY)   # alternating rows
+
+_EUI_RED    = P.xl(P.TERRA_SOFT)    # well above benchmark
+_EUI_YELLOW = P.xl(P.AMBER_SOFT)    # somewhat above
+_EUI_GREEN  = P.xl(P.TEAL_SOFT)     # below benchmark
 
 
 def _fmt_dollars(v: float) -> str:
@@ -46,14 +45,62 @@ def _fmt_payback(v: float) -> str:
 
 
 def _write_header_row(ws, row: int, cols: list[str]) -> None:
-    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     fill = PatternFill("solid", fgColor=_HEADER_FILL)
     font = Font(bold=True, color=_HEADER_FONT)
+    underline = Border(bottom=Side(style="medium", color=P.xl(P.TEAL)))
     for c, label in enumerate(cols, start=1):
         cell = ws.cell(row=row, column=c, value=label)
         cell.fill  = fill
         cell.font  = font
+        cell.border = underline
         cell.alignment = Alignment(horizontal="center", wrap_text=True)
+
+
+def _highlight(cell) -> None:
+    """Amber highlight for warnings (gaps, MEPS exposure)."""
+    from openpyxl.styles import PatternFill
+    from copy import copy
+    cell.fill = PatternFill("solid", fgColor=P.xl(P.AMBER_SOFT))
+    f = copy(cell.font)
+    f.color = P.xl(P.AMBER_DARK)
+    f.bold = True
+    cell.font = f
+
+
+def _apply_brand(wb) -> None:
+    """Final pass: warm background, navy headings with teal accent, palette text."""
+    from copy import copy
+    from openpyxl.styles import Border, PatternFill, Side
+
+    bg = PatternFill("solid", fgColor=P.xl(P.WARM_BG))
+    teal_rule = Side(style="thin", color=P.xl(P.TEAL))
+    navy, ink = P.xl(P.NAVY), P.xl(P.INK)
+    tab = {"Phase 1": P.PHASE[1], "Phase 2": P.PHASE[2], "Phase 3": P.PHASE[3]}
+
+    for idx, ws in enumerate(wb.worksheets):
+        ws.sheet_view.showGridLines = False
+        ws.sheet_properties.tabColor = P.xl(next(
+            (c for k, c in tab.items() if ws.title.startswith(k)),
+            P.NAVY if idx == 0 else P.TEAL))
+        max_r, max_c = ws.max_row + 3, ws.max_column + 2
+        for row in ws.iter_rows(min_row=1, max_row=max_r, max_col=max_c):
+            for cell in row:
+                if cell.fill is None or cell.fill.fill_type is None:
+                    cell.fill = bg
+                if cell.value is None:
+                    continue
+                f = copy(cell.font)
+                default = (f.color is None or f.color.type != "rgb"
+                           or f.color.rgb in (None, "FF000000"))
+                if default:
+                    f.color = navy if f.bold else ink
+                    cell.font = f
+                # Section headings: bold, ≥11pt, in column A → teal accent rule
+                if f.bold and (f.sz or 11) >= 11 and cell.column == 1 and f.sz:
+                    b = copy(cell.border)
+                    b.bottom = teal_rule
+                    cell.border = b
 
 
 def _write_ecm_rows(
@@ -179,6 +226,7 @@ def generate_decarb_workbook(
         _kv("Target gap",
             f"{roadmap.remaining_gap_pct:.1f}% ({roadmap.remaining_gap_tons:,.1f} tCO₂e/yr) — "
             "implementation barriers and recommended actions below", 11)
+        _highlight(ws1.cell(11, 2))
     else:
         _kv("Target gap", "No gap — Scope 1 and Scope 2 targets both achieved", 11)
     _kv("SBTi company category",
@@ -298,6 +346,8 @@ def generate_decarb_workbook(
             for label, val in rows:
                 _kv(label, val, next_row)
                 ws1.cell(next_row, 2).alignment = Alignment(wrap_text=True)
+                if label == "EPBD MEPS exposure" and bd["epc_before"] in ("F", "G", "H"):
+                    _highlight(ws1.cell(next_row, 2))
                 next_row += 1
             next_row += 1
             ws1.cell(next_row, 1, "GEG §71 Compliance Path").font = Font(bold=True, size=11)
@@ -659,5 +709,6 @@ def generate_decarb_workbook(
     # -----------------------------------------------------------------------
     import os
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    _apply_brand(wb)
     wb.save(output_path)
     return output_path

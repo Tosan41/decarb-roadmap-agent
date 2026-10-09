@@ -8,8 +8,10 @@ annual CO₂ declining toward target, with cumulative capital investment overlay
 from __future__ import annotations
 from src.models import DecarbRoadmap
 
-_SCOPE1_COLOR = "#E67E22"   # amber — gas / Scope 1
-_SCOPE2_COLOR = "#2980B9"   # blue  — electricity / Scope 2
+from src.output import palette as P
+
+_SCOPE1_COLOR = P.SCOPE1    # amber — on-site combustion / Scope 1
+_SCOPE2_COLOR = P.SCOPE2    # slate — electricity (+ district heat) / Scope 2
 
 
 def generate_glide_path(
@@ -19,12 +21,19 @@ def generate_glide_path(
 ) -> str:
     """Render the emissions glide path to a PNG file and return the path.
 
-    Bars are stacked: amber = Scope 1 (gas combustion), blue = Scope 2 (electricity).
+    Bars are stacked: amber = Scope 1 (on-site combustion), slate = Scope 2 (electricity).
     Right axis shows cumulative capital investment.
     Overlays: baseline reference and target dashed lines.
     """
     from src.locale_profile import profile_for
-    cur = profile_for(roadmap.portfolio.locale).currency
+    lp  = profile_for(roadmap.portfolio.locale)
+    cur = lp.currency
+    import matplotlib.pyplot as _plt
+    with _plt.rc_context(P.mpl_style()):
+        return _render_glide(roadmap, output_path, title, lp, cur)
+
+
+def _render_glide(roadmap, output_path, title, lp, cur) -> str:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -38,15 +47,16 @@ def generate_glide_path(
     fig, ax1 = plt.subplots(figsize=(13, 6))
 
     # Stacked bars: Scope 2 on bottom (blue), Scope 1 on top (amber)
-    bars2 = ax1.bar(years, scope2, color=_SCOPE2_COLOR, alpha=0.85,
-                    edgecolor="white", linewidth=0.4, label="Scope 2 (electricity)")
-    bars1 = ax1.bar(years, scope1, bottom=scope2, color=_SCOPE1_COLOR, alpha=0.85,
-                    edgecolor="white", linewidth=0.4, label="Scope 1 (gas)")
+    bars2 = ax1.bar(years, scope2, color=_SCOPE2_COLOR, alpha=0.92,
+                    edgecolor=P.WARM_BG, linewidth=0.4, label=f"Scope 2 ({lp.scope2_label})")
+    bars1 = ax1.bar(years, scope1, bottom=scope2, color=_SCOPE1_COLOR, alpha=0.92,
+                    edgecolor=P.WARM_BG, linewidth=0.4, label=f"Scope 1 ({lp.scope1_label})")
+    ax1.grid(axis="x", visible=False)
 
     # Baseline reference
     ax1.axhline(
         y=roadmap.baseline_co2_tons,
-        color="gray", linestyle=":", linewidth=1.2, alpha=0.6,
+        color=P.MUTED, linestyle=":", linewidth=1.2, alpha=0.8,
         label=f"Baseline ({roadmap.baseline_co2_tons:,.0f} tCO₂e)",
     )
 
@@ -54,7 +64,7 @@ def generate_glide_path(
     target_co2 = roadmap.baseline_co2_tons * (1 - roadmap.portfolio.target_reduction_pct / 100)
     ax1.axhline(
         y=target_co2,
-        color="#C0392B", linestyle="--", linewidth=1.8,
+        color=P.TERRACOTTA, linestyle="--", linewidth=1.8,
         label=(
             f"Target: {roadmap.portfolio.target_reduction_pct:.0f}% reduction "
             f"({target_co2:,.0f} tCO₂e by {roadmap.portfolio.target_year})"
@@ -63,7 +73,7 @@ def generate_glide_path(
 
     # Phase boundary lines
     for phase in roadmap.phases[:-1]:
-        ax1.axvline(x=phase.end_year + 0.5, color="gray",
+        ax1.axvline(x=phase.end_year + 0.5, color=P.FAINT,
                     linewidth=0.6, linestyle="-", alpha=0.35)
 
     ax1.set_xlabel("Year", fontsize=11)
@@ -77,8 +87,8 @@ def generate_glide_path(
 
     # Legend — scope bars + reference lines
     scope_patches = [
-        Patch(facecolor=_SCOPE2_COLOR, alpha=0.85, label="Scope 2 (electricity)"),
-        Patch(facecolor=_SCOPE1_COLOR, alpha=0.85, label="Scope 1 (gas combustion)"),
+        Patch(facecolor=_SCOPE2_COLOR, alpha=0.92, label=f"Scope 2 ({lp.scope2_label})"),
+        Patch(facecolor=_SCOPE1_COLOR, alpha=0.92, label=f"Scope 1 ({lp.scope1_label})"),
     ]
     ref_handles, _ = ax1.get_legend_handles_labels()
     # ref_handles contains bar artists + axhline artists; keep only the hlines
@@ -91,10 +101,13 @@ def generate_glide_path(
     # Secondary axis: cumulative investment ($M)
     ax2 = ax1.twinx()
     investments = [roadmap.cumulative_investment.get(y, 0) / 1_000_000 for y in years]
-    ax2.plot(years, investments, color="#7D3C98", linewidth=2,
+    ax2.grid(False)
+    ax2.plot(years, investments, color=P.TEAL, linewidth=2,
              marker="o", markersize=4, label=f"Cumulative investment ({cur}M)")
-    ax2.set_ylabel(f"Cumulative Capital Investment ({cur}M)", fontsize=10, color="#7D3C98")
-    ax2.tick_params(axis="y", labelcolor="#7D3C98")
+    ax2.set_ylabel(f"Cumulative Capital Investment ({cur}M)", fontsize=10, color=P.TEAL)
+    ax2.tick_params(axis="y", labelcolor=P.TEAL)
+    ax2.spines["right"].set_visible(True)
+    ax2.spines["right"].set_color(P.LINE)
     ax2.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{cur}{x:,.1f}M"))
     ax2.set_ylim(bottom=0)
     ax2.legend(loc="center right", fontsize=8)
@@ -107,7 +120,7 @@ def generate_glide_path(
             0.01, 0.97,
             f"Baseline: {b1_pct:.0f}% Scope 1  |  {b2_pct:.0f}% Scope 2",
             transform=ax1.transAxes, ha="left", va="top",
-            fontsize=8, color="gray", style="italic",
+            fontsize=8, color=P.MUTED, style="italic",
         )
 
     plt.tight_layout()

@@ -7,13 +7,10 @@ mac_curve_data:     Returns structured data for the chart without rendering.
 
 from __future__ import annotations
 from src.models import AppliedECM
+from src.output import palette as P
 
-PHASE_COLORS: dict[int, str] = {
-    1: "#1D9E75",   # green  — quick wins
-    2: "#378ADD",   # blue   — medium-term
-    3: "#D85A30",   # orange — deep retrofit
-}
-_DEFAULT_COLOR = "#888888"
+PHASE_COLORS: dict[int, str] = dict(P.PHASE)   # teal / slate / amber
+_DEFAULT_COLOR = P.FAINT
 
 
 def mac_curve_data(applied_ecms: list[AppliedECM]) -> list[dict]:
@@ -62,6 +59,12 @@ def generate_mac_curve(
     import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
+    with plt.rc_context(P.mpl_style()):
+        return _render_mac(applied_ecms, output_path, title, currency, plt, Patch)
+
+
+def _render_mac(applied_ecms, output_path, title, currency, plt, Patch) -> str:
+    import matplotlib
     data = mac_curve_data(applied_ecms)
     if not data:
         fig, ax = plt.subplots(figsize=(10, 5))
@@ -88,9 +91,9 @@ def generate_mac_curve(
             height,
             width=width,
             color=row["color"],
-            edgecolor="white",
+            edgecolor=P.WARM_BG,
             linewidth=0.5,
-            alpha=0.85,
+            alpha=0.92,
         )
 
         if width >= label_threshold:
@@ -103,9 +106,11 @@ def generate_mac_curve(
                 va=va,
                 fontsize=6.5,
                 rotation=45,
+                color=P.INK,
             )
 
-    ax.axhline(y=0, color="black", linewidth=0.8)
+    ax.axhline(y=0, color=P.NAVY, linewidth=0.8)
+    ax.grid(axis="x", visible=False)
     ax.set_xlabel("Cumulative Annual CO₂ Abatement (tCO₂e/year)", fontsize=11)
     ax.set_ylabel(f"Marginal Abatement Cost ({currency}/tCO₂e)", fontsize=11)
     ax.set_title(title, fontsize=13)
@@ -128,17 +133,18 @@ def generate_mac_curve(
             0.99, 0.97,
             f"{n_clipped} outlier bar{'s' if n_clipped != 1 else ''} not shown",
             transform=ax.transAxes, ha="right", va="top",
-            fontsize=8, color="gray", style="italic",
+            fontsize=8, color=P.MUTED, style="italic",
         )
     ax.yaxis.set_major_formatter(
-        matplotlib.ticker.FuncFormatter(lambda x, _: f"{currency}{x:,.0f}")
+        matplotlib.ticker.FuncFormatter(lambda x, _: f"{'-' if x < 0 else ''}{currency}{abs(x):,.0f}")
     )
 
-    legend_elements = [
-        Patch(facecolor=PHASE_COLORS[1], label="Phase 1: Quick wins (≤3yr payback)"),
-        Patch(facecolor=PHASE_COLORS[2], label="Phase 2: Medium-term (3–7yr payback)"),
-        Patch(facecolor=PHASE_COLORS[3], label="Phase 3: Deep retrofit (>7yr payback)"),
-    ]
+    # German phases follow the spec and prerequisite chains, not payback bands
+    by_payback = not hasattr(applied_ecms[0], "beg_rate_pct")
+    labels = (["Phase 1: Quick wins (≤3yr payback)", "Phase 2: Medium-term (3–7yr payback)",
+               "Phase 3: Deep retrofit (>7yr payback)"] if by_payback else
+              ["Phase 1: Quick wins", "Phase 2: Envelope & systems", "Phase 3: Deep decarbonization"])
+    legend_elements = [Patch(facecolor=PHASE_COLORS[i + 1], label=lab) for i, lab in enumerate(labels)]
     ax.legend(handles=legend_elements, loc="upper left", fontsize=9)
 
     plt.tight_layout()
