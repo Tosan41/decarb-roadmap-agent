@@ -18,6 +18,7 @@ from src.de.constants import (
 )
 from src.de.models import AutomationClass, GermanBuilding, HeatingSystem, WaermeplanPathway
 from src.de.portfolio_csv import OPTIONAL, REQUIRED, parse_german_portfolio_csv
+from src.de.regulatory import NO_PV_EXPLAINER, epc_after_lines
 from src.de.waermeplan import check_waermeplan
 
 import os
@@ -178,6 +179,8 @@ def portfolio_baseline_rows(rm, money) -> list[dict]:
         rows.append({
             "Building": b.name,
             "EPC": n.epc_class + (" *" if n.epc_benchmark_only else ""),
+            "After (with PV credit)": d["epc_after"],
+            "After (without PV credit)": d["epc_after_no_pv"],
             "Final kWh/m²": round(n.final_eui_kwh_m2),
             "Primary kWh/m²": round(n.primary_eui_kwh_m2),
             "tCO₂e": round(n.total_co2_tons, 1),
@@ -394,8 +397,25 @@ _EPC_COLORS = {"A+": "#2A7F6F", "A": "#4A9180", "B": "#7AA48A", "C": "#A7B486", 
                "E": "#D4A843", "F": "#C78A48", "G": "#B26A43", "H": "#94503C"}
 
 
-def epc_benchmark_html(norm) -> str:
-    """EPC class scale with the building's class highlighted, plus kWh/m² figures."""
+def epc_after_html(bd) -> str:
+    """Both after-measures EPC values, side by side; the no-PV one is the honest baseline."""
+    with_pv, no_pv = epc_after_lines(bd)
+    est = (" Existing PV self-use is estimated and added back."
+           if bd.get("existing_pv_estimated") else "")
+    return (
+        '<div class="vrd-sbti-cmp" style="margin-top:8px">'
+        f'<div class="vrd-sbti-col">{escape(with_pv)}<br>'
+        f'<span class="note">{bd["primary_eui_after"]:,.0f} kWh/(m²·a) primary</span></div>'
+        f'<div class="vrd-sbti-col v2"><b>{escape(no_pv)}</b><br>'
+        f'<span class="note">{bd["primary_eui_after_no_pv"]:,.0f} kWh/(m²·a) primary</span></div>'
+        '</div>'
+        f'<div class="note" style="margin-top:6px">{escape(NO_PV_EXPLAINER)}{est}</div>'
+    )
+
+
+def epc_benchmark_html(norm, bd=None) -> str:
+    """EPC class scale with the building's class highlighted, plus kWh/m² figures.
+    With roadmap details (bd), also shows both after-measures EPC values."""
     cells = "".join(
         f'<div style="flex:1;text-align:center;padding:6px 0;font-size:11px;font-weight:600;'
         f'color:{"#1B2A4A" if c in ("B", "C", "D", "E") else "white"};background:{_EPC_COLORS[c]};'
@@ -416,6 +436,7 @@ def epc_benchmark_html(norm) -> str:
         '<span class="note">Existing German offices average 150–180 kWh/(m²·a) final energy.</span>'
         + (f'<div class="note" style="margin-top:6px">{escape(EPC_NONRESIDENTIAL_NOTE)}</div>'
            if norm.epc_benchmark_only else "")
+        + (('<h4 style="margin-top:12px">After the roadmap</h4>' + epc_after_html(bd)) if bd else "")
         + '</div>'
     )
 
@@ -444,11 +465,10 @@ def regulatory_panels(rm, money) -> list[str]:
             + f'<br>Pathway used: <b>{escape(bd["pathway"])}</b>'
             f'<h4>GEG §71 compliance path</h4><ul>{steps}</ul>'
             '<h4>EPC and funding</h4>'
-            f'EPC <b>{bd["epc_before"]} → {bd["epc_after"]}</b> '
-            f'({bd["primary_eui_before"]:,.0f} → {bd["primary_eui_after"]:,.0f} kWh/m² primary, '
-            'incl. credit for self-used PV). '
+            f'EPC today <b>{bd["epc_before"]}</b> ({bd["primary_eui_before"]:,.0f} kWh/m² primary). '
             f'{escape(bd["meps"])}'
-            + (f'<br><span class="note">{escape(EPC_NONRESIDENTIAL_NOTE)}</span>'
+            + epc_after_html(bd)
+            + (f'<span class="note">{escape(EPC_NONRESIDENTIAL_NOTE)}</span>'
                if bd["epc_benchmark_only"] else "")
             + '<br>'
             f'BEG subsidies <b>{money(bd["beg_total_eur"])}</b>'

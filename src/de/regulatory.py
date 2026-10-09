@@ -120,6 +120,27 @@ def geg71_compliance_path(
                                         s["year"] or 0))
 
 
+PV_CREDIT_LABEL = "with on-site PV credit"
+NO_PV_LABEL = "without PV credit"
+
+
+def epc_after_lines(d: dict) -> tuple[str, str]:
+    """The two after-measures EPC statements shown wherever an EPC class appears."""
+    return (
+        f"EPC after measures: {d['epc_after']} ({PV_CREDIT_LABEL})",
+        f"EPC after measures: {d['epc_after_no_pv']} ({NO_PV_LABEL})",
+    )
+
+
+def epc_short(d: dict) -> str:
+    """Compact form for tables/titles: 'F → A+ / B' (with / without PV credit)."""
+    return f"{d['epc_before']} → {d['epc_after']} / {d['epc_after_no_pv']}"
+
+
+NO_PV_EXPLAINER = ("The value without PV credit shows what the envelope and building systems "
+                   "achieve on their own — use it for financing and due diligence.")
+
+
 def meps_exposure(epc_class: str) -> str:
     """Plain-language EPBD MEPS exposure from the EPC class."""
     if epc_class in ("G", "H"):

@@ -329,10 +329,17 @@ def generate_decarb_workbook(
             ws1.cell(next_row, 1, f"Germany — Regulatory Summary ({bd['building']})").font = Font(bold=True, size=11)
             next_row += 1
             rows = [
-                ("EPC class (before → after)", f"{bd['epc_before']} → {bd['epc_after']}"
+                ("EPC class today", bd["epc_before"]
                  + (" — benchmarking only (no letter class on non-residential Energieausweise)"
                     if bd["epc_benchmark_only"] else "")),
-                ("Primary energy kWh/(m²·a)", f"{bd['primary_eui_before']:,.0f} → {bd['primary_eui_after']:,.0f}"),
+                ("EPC after measures (with on-site PV credit)",
+                 f"{bd['epc_after']} — {bd['primary_eui_after']:,.0f} kWh/(m²·a) primary"),
+                ("EPC after measures (without PV credit)",
+                 f"{bd['epc_after_no_pv']} — {bd['primary_eui_after_no_pv']:,.0f} kWh/(m²·a) primary"
+                 " · envelope and systems alone; use for financing and due diligence"
+                 + (" (existing PV self-use estimated and added back)"
+                    if bd.get("existing_pv_estimated") else "")),
+                ("Primary energy today kWh/(m²·a)", f"{bd['primary_eui_before']:,.0f}"),
                 ("EPBD MEPS exposure", bd["meps"]),
                 ("Wärmeplan", f"{wp.municipality or 'Municipality not in table'} — "
                               f"plan status: {wp.plan_status}; GEG §71 in effect: "
@@ -373,14 +380,17 @@ def generate_decarb_workbook(
             "Building", "Type", "PLZ", "DIN Zone", "Area (m²)", "Year Built",
             "Heating System", "Electricity (kWh)", "Heating Fuel (kWh)",
             "Final kWh/(m²·a)", "Climate-adj. Final", "Primary kWh/(m²·a)",
-            "GEG Ref. Primary", "EPC Class", "Scope 1 (t)", "Scope 2 (t)",
+            "GEG Ref. Primary", "EPC Class", "EPC After (with PV credit)",
+            "EPC After (without PV credit)", "Scope 1 (t)", "Scope 2 (t)",
             f"Annual Cost ({cur})", f"of which CO₂ levy ({cur})",
         ]
         _write_header_row(ws2, 1, bp_cols)
         from src.de.constants import BUILDING_TYPE_DE
+        bd_by_name = {d["building"]: d for d in ld.get("buildings", [])}
         for i, (bld, norm) in enumerate(
             zip(roadmap.portfolio.buildings, roadmap.normalized_buildings), start=2
         ):
+            bdx = bd_by_name.get(bld.name, {})
             vals = [
                 bld.name,
                 BUILDING_TYPE_DE.get(bld.building_type, bld.building_type.value),
@@ -391,12 +401,13 @@ def generate_decarb_workbook(
                 norm.geg_reference_primary_kwh_m2 or "n/a",
                 f"{norm.epc_class} ({norm.epc_rating})"
                 + (" — benchmark only" if norm.epc_benchmark_only else ""),
+                bdx.get("epc_after", ""), bdx.get("epc_after_no_pv", ""),
                 round(norm.scope1_tons, 1), round(norm.scope2_tons, 1),
                 _fmt(norm.total_energy_cost), _fmt(norm.co2_levy_eur),
             ]
             for c, v in enumerate(vals, start=1):
                 ws2.cell(i, c, v)
-        for c, w in enumerate([24, 16, 8, 9, 10, 9, 34, 15, 15, 12, 12, 14, 12, 24, 11, 11, 16, 18], start=1):
+        for c, w in enumerate([24, 16, 8, 9, 10, 9, 34, 15, 15, 12, 12, 14, 12, 24, 14, 16, 11, 11, 16, 18], start=1):
             ws2.column_dimensions[get_column_letter(c)].width = w
     bp_cols = [
         "Building", "Type", "Climate Zone", "State",

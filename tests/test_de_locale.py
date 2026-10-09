@@ -394,3 +394,36 @@ class TestEpcBenchmarkNote:
     def test_residential_has_official_class(self):
         n = normalize_german_building(munich(building_type=BuildingType.MULTIFAMILY), 2025)
         assert n.epc_benchmark_only is False
+
+
+class TestEpcWithAndWithoutPv:
+    def details(self, **kw):
+        b_kw = {k: v for k, v in kw.items() if k != "include_renewables"}
+        rm = run_german_analysis(
+            portfolio(munich(**b_kw), include_renewables=kw.get("include_renewables", True)),
+            as_of=AS_OF)
+        return rm, rm.locale_details["buildings"][0]
+
+    def test_no_pv_value_is_never_better(self, roadmap):
+        d = roadmap.locale_details["buildings"][0]
+        assert d["primary_eui_after_no_pv"] > d["primary_eui_after"]
+        assert d["epc_after"] == "A+" and d["epc_after_no_pv"] == "A"
+
+    def test_identical_without_renewables(self):
+        _, d = self.details(include_renewables=False)
+        assert d["primary_eui_after"] == d["primary_eui_after_no_pv"]
+        assert not d["existing_pv_estimated"]
+
+    def test_existing_pv_added_back(self):
+        _, d = self.details(has_pv=True, include_renewables=False)
+        assert d["existing_pv_estimated"]
+        assert d["primary_eui_after_no_pv"] > d["primary_eui_after"]
+
+    def test_existing_pv_not_double_counted_with_battery(self):
+        from src.de.engine import existing_pv_self_use_kwh
+        rm, d = self.details(has_pv=True)
+        b = rm.portfolio.buildings[0]
+        battery = sum(a.energy_delta_kwh.get("electricity", 0) for a in rm.all_ecms
+                      if a.ecm.ecm_id == _id("R03"))
+        gap_kwh = (d["primary_eui_after_no_pv"] - d["primary_eui_after"]) * b.area_m2 / 1.8
+        assert gap_kwh == pytest.approx(existing_pv_self_use_kwh(b) + battery, rel=0.01)

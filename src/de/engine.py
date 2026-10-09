@@ -328,7 +328,8 @@ class BuildingState:
     end_use: dict[str, dict[str, float]]
     pv_kwp: float = 0.0
     pv_gen_kwh: float = 0.0
-    pv_self_kwh: float = 0.0
+    pv_self_kwh: float = 0.0     # all on-site PV self-use (existing + new), for the caps
+    pv_credit_kwh: float = 0.0   # self-use credited by roadmap measures (new PV + battery)
     applied_pct: dict[str, float] = field(default_factory=dict)
     # overlap group → remaining-heating factor its members have left (1.0 = untouched)
     group_factor: dict[str, float] = field(default_factory=dict)
@@ -491,6 +492,7 @@ def apply_measure(
             state.pv_kwp += kwp
             state.pv_gen_kwh += gen
             state.pv_self_kwh += self_use
+            state.pv_credit_kwh += self_use
             delta["electricity"] = delta.get("electricity", 0.0) + self_use
             export = gen - self_use
             feed_in = EEG_FEED_IN_EUR_PER_KWH
@@ -504,6 +506,7 @@ def apply_measure(
             extra = state.pv_gen_kwh * (PV_SELF_CONSUMPTION_WITH_BATTERY - PV_SELF_CONSUMPTION)
             extra = min(extra, state.self_use_headroom(PV_MAX_SELF_SUFFICIENCY_WITH_BATTERY))
             state.pv_self_kwh += extra
+            state.pv_credit_kwh += extra
             delta["electricity"] = delta.get("electricity", 0.0) + extra
             export = -extra                       # shifted from export to self-use
             feed_in = EEG_FEED_IN_EUR_PER_KWH
@@ -529,6 +532,15 @@ def scope_split_tons(delta_kwh: dict[str, float], b: GermanBuilding) -> tuple[fl
         else:
             s2 += t
     return s1, s2
+
+
+def existing_pv_self_use_kwh(b: GermanBuilding) -> float:
+    """Estimated self-use of a building's existing PV (already netted out of its
+    metered electricity). Roof-sized like R01; capped by the self-sufficiency limit."""
+    if not b.has_pv:
+        return 0.0
+    gen = _geometry(b)["footprint"] * PV_KWP_PER_M2_ROOF * PV_YIELD_KWH_PER_KWP
+    return min(gen * PV_SELF_CONSUMPTION, b.electricity_kwh * PV_MAX_SELF_SUFFICIENCY)
 
 
 def initial_state(end_use_kwh: dict[str, dict[str, float]]) -> BuildingState:

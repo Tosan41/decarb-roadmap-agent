@@ -16,7 +16,8 @@ from src.de.constants import (
 )
 from src.de.ecm_database import load_german_ecm_database
 from src.de.engine import (
-    apply_measure, initial_state, schedule, scope_split_tons, select_measures,
+    apply_measure, existing_pv_self_use_kwh, initial_state, schedule, scope_split_tons,
+    select_measures,
 )
 from src.de.financial import calculate_subsidy, compute_metrics
 from src.de.models import GermanAppliedECM, GermanBuilding
@@ -104,11 +105,22 @@ def _analyze_building(
             if abs(a.annual_co2_savings_tons) >= MIN_CO2_SAVINGS_T or a.ecm.ecm_id in needed]
     dropped = [a.ecm.ecm_id[7:] for a in applied if a not in kept]
 
-    # EPC and emissions after the full roadmap
-    after_totals = carrier_totals(state.end_use)
-    after_totals["electricity"] = after_totals.get("electricity", 0.0) - state.pv_self_kwh
-    primary_after = sum(k * PRIMARY_ENERGY_FACTORS[c] for c, k in after_totals.items()) / b.area_m2
+    # EPC after the full roadmap, with and without on-site PV credit.
+    # end_use holds consumption (PV is never deducted there). Metered baseline
+    # electricity is already net of any existing PV, so "without PV credit" adds
+    # that self-use back as an estimate.
+    load_totals = carrier_totals(state.end_use)
+
+    def _primary(elec_adjust: float) -> float:
+        totals = dict(load_totals)
+        totals["electricity"] = totals.get("electricity", 0.0) + elec_adjust
+        return sum(k * PRIMARY_ENERGY_FACTORS[c] for c, k in totals.items()) / b.area_m2
+
+    existing_pv = existing_pv_self_use_kwh(b)
+    primary_after = _primary(-state.pv_credit_kwh)
+    primary_after_no_pv = _primary(existing_pv)
     epc_after, _ = epc_class(primary_after)
+    epc_after_no_pv, _ = epc_class(primary_after_no_pv)
 
     wp = check_waermeplan(b.plz, b.municipality_population_class, as_of)
     gen_year = years.get(sel.heat_generator) if sel.heat_generator else None
@@ -130,6 +142,9 @@ def _analyze_building(
         "epc_after": epc_after,
         "primary_eui_before": norm.primary_eui_kwh_m2,
         "primary_eui_after": round(primary_after, 1),
+        "epc_after_no_pv": epc_after_no_pv,
+        "primary_eui_after_no_pv": round(primary_after_no_pv, 1),
+        "existing_pv_estimated": existing_pv > 0,
         "meps": meps_exposure(norm.epc_class),
         "beg_total_eur": sum(a.beg_subsidy_eur for a in kept),
         "isfp_total_eur": sum(a.isfp_bonus_eur for a in kept),

@@ -1417,8 +1417,11 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                 _txt(ax, MARGIN, y, "EPBD — MINIMUM ENERGY PERFORMANCE STANDARDS (MEPS)",
                      size=8, color=_ACCENT, weight="bold"); y -= 0.30
                 epbd = (f"EPC class {bd['epc_before']} today ({bd['primary_eui_before']:,.0f} kWh/m² "
-                        f"primary) → {bd['epc_after']} after the roadmap "
-                        f"({bd['primary_eui_after']:,.0f} kWh/m², incl. credit for self-used PV). "
+                        f"primary). After the roadmap: {bd['epc_after']} with on-site PV credit "
+                        f"({bd['primary_eui_after']:,.0f} kWh/m²) and {bd['epc_after_no_pv']} without "
+                        f"PV credit ({bd['primary_eui_after_no_pv']:,.0f} kWh/m²) — the value "
+                        "without PV credit reflects envelope and systems alone and is the one to "
+                        "use for financing and due diligence. "
                         f"{bd['meps']} MEPS: worst-performing 16% of non-residential buildings by "
                         "2030, 26% by 2033; zero-emission standard for new buildings from 2030."
                         + (" EPC classes are for benchmarking only — German non-residential "
@@ -1454,8 +1457,8 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
             meps_n = sum(1 for d in bds if d["epc_before"] in ("F", "G", "H"))
             _SHORT_GEN = {"H05": "H₂-ready boiler", "H06": "Heat pump", "H07": "Hybrid HP",
                           "H08": "District heating"}
-            cols = [MARGIN, MARGIN + 2.45, MARGIN + 2.95, MARGIN + 3.80, MARGIN + 5.55, MARGIN + 6.45]
-            heads = ["Building", "Zone", "EPC", "Heating measure", "GEG §71", "BEG"]
+            cols = [MARGIN, MARGIN + 2.15, MARGIN + 2.60, MARGIN + 3.80, MARGIN + 5.55, MARGIN + 6.45]
+            heads = ["Building", "Zone", "EPC (PV/no PV)", "Heating measure", "GEG §71", "BEG"]
 
             def _page_header(fig_ax, cont: bool):
                 _rect(fig_ax, 0, H - 0.65, W, 0.65, _NAVY); _rect(fig_ax, 0, H - 0.69, W, 0.04, _ACCENT)
@@ -1502,7 +1505,9 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                         ("EPBD — MEPS",
                          f"{meps_n} of {len(bds)} buildings are likely in a MEPS band (EPC F–H): "
                          "worst-performing 16% of non-residential stock by 2030, 26% by 2033. EPC "
-                         "classes on non-residential buildings are for benchmarking only."),
+                         "classes on non-residential buildings are for benchmarking only. After-"
+                         "measures classes are shown with / without on-site PV credit; use the "
+                         "value without PV credit for financing and due diligence."),
                     ]
                     for label, body in summary:
                         _txt(ax, MARGIN, y, label, size=8, color=_ACCENT, weight="bold"); y -= 0.28
@@ -1518,10 +1523,10 @@ def _generate_exec_memo(roadmap, output_path: str) -> str:
                     g = gens.get((d["building"], d["heat_generator"]))
                     wp = d["waermeplan"]
                     vals = [
-                        d["building"][:30],
+                        d["building"][:28],
                         str(next(n.din_zone for n, b in zip(rm.normalized_buildings, port.buildings)
                                  if b.name == d["building"])),
-                        f"{d['epc_before']} → {d['epc_after']}",
+                        f"{d['epc_before']} → {d['epc_after']} / {d['epc_after_no_pv']}",
                         (f"{g.ecm.ecm_id[7:]} {_SHORT_GEN.get(g.ecm.ecm_id[7:], g.ecm.name)} "
                          f"({g.implementation_year})"
                          if g else "— (already compliant)" if d["heat_generator"] is None
@@ -2421,7 +2426,7 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
             "shown building by building on the roadmap."
         )
     else:
-        st.markdown(de_ui.epc_benchmark_html(_norm), unsafe_allow_html=True)
+        st.markdown(de_ui.epc_benchmark_html(_norm, _bd0), unsafe_allow_html=True)
     _age = date.today().year - _bld0.year_built
     if not _multi: _interp(
         f"<b>What this means:</b> A {_age}-year-old {de_ui.BUILDING_TYPE_DE.get(_bld0.building_type, _bld0.building_type.value)} "
@@ -2693,7 +2698,8 @@ elif _step == 3:
                                       de_ui.regulatory_panels(_rm, _lp.money)):
                     _gen = _bd["heat_generator"]
                     with st.expander(
-                        f"{_bd['building']}  ·  EPC {_bd['epc_before']} → {_bd['epc_after']}  ·  "
+                        f"{_bd['building']}  ·  EPC {_bd['epc_before']} → {_bd['epc_after']} "
+                        f"with PV / {_bd['epc_after_no_pv']} without  ·  "
                         + (f"{_gen[7:]} in {_bd['heat_generator_year']}" if _gen else "no heating change")
                         + f"  ·  BEG {_lp.money(_bd['beg_total_eur'])}"
                     ):
