@@ -106,36 +106,15 @@ def _bool(s: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def load_portfolio_csv(path: str, default_budget: BudgetTier) -> list[BuildingProfile]:
-    buildings = []
-    with open(path, newline="") as f:
-        reader = csv.DictReader(f)
-        for i, row in enumerate(reader, start=2):
-            try:
-                buildings.append(BuildingProfile(
-                    name=row["name"],
-                    building_type=_parse_type(row["type"]),
-                    climate_zone=_parse_cz(row["climate_zone"]),
-                    state=row["state"],
-                    city=row.get("city", row["state"]),
-                    zip_code=row["zip"],
-                    gross_area_sf=float(row["area_sf"]),
-                    num_floors=int(row["floors"]) if row.get("floors") else 1,
-                    year_built=int(row["year_built"]) if row.get("year_built") else 1990,
-                    electricity_kwh=float(row["elec_kwh"]) if row.get("elec_kwh") else 0,
-                    natural_gas_therms=float(row["gas_therms"]) if row.get("gas_therms") else 0,
-                    electricity_rate=float(row["elec_rate"]) if row.get("elec_rate") else 0.12,
-                    gas_rate=float(row["gas_rate"]) if row.get("gas_rate") else 1.10,
-                    peak_demand_kw=float(row["demand_kw"]) if row.get("demand_kw") else None,
-                    demand_charge=float(row["demand_charge"]) if row.get("demand_charge") else 0,
-                    hvac_type=row.get("hvac_type"),
-                    hvac_age_years=int(row["hvac_age"]) if row.get("hvac_age") else None,
-                    lighting_type=row.get("lighting"),
-                    has_bms=_bool(row.get("has_bms", "false")),
-                    budget_tier=default_budget,
-                ))
-            except Exception as e:
-                print(f"  [WARN] Row {i} skipped: {e}", file=sys.stderr)
-    return buildings
+    """Load a US portfolio CSV. Rows with problems are skipped and every problem is
+    printed (row, column, reason); see src/portfolio_csv.py."""
+    from src.portfolio_csv import load_portfolio_file
+    result = load_portfolio_file(path, default_budget)
+    for w in result.warnings:
+        print(f"  [WARN] {w}", file=sys.stderr)
+    for e in result.errors:
+        print(f"  [WARN] {e} — row skipped", file=sys.stderr)
+    return result.buildings
 
 
 # ---------------------------------------------------------------------------

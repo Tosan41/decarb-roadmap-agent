@@ -59,6 +59,7 @@ STATE_TO_SUBREGION: dict[str, str] = {
     "Utah": "RMPA", "Vermont": "NEWE", "Virginia": "SRVC",
     "Washington": "NWPP", "West Virginia": "RFCW", "Wisconsin": "MROE",
     "Wyoming": "RMPA",
+    "District of Columbia": "RFCE",
 }
 
 

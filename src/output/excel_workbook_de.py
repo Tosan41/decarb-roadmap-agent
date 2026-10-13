@@ -559,7 +559,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                        f"(TARGET_YEAR-BASE_YEAR))")
         tr[f"G{i}"] = f"='Executive Summary'!$B$4*MAX(0,1-0.042*(A{i}-BASE_YEAR))"
         tr[f"H{i}"] = f"=1-D{i}/'Executive Summary'!$B$4"
-        tr[f"I{i}"] = f"={bp_cost}-({phase_sumifs('annual', f'A{i}')})"
+        tr[f"I{i}"] = f"=MAX(0,{bp_cost}-({phase_sumifs('annual', f'A{i}')}))"
         tr[f"J{i}"] = f"={phase_sumifs('net', f'A{i}')}"
         for c in "BCDEFG":
             tr[f"{c}{i}"].number_format = "#,##0.0"

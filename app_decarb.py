@@ -20,6 +20,7 @@ from src.models import (
 from src.orchestrator import run_decarb_analysis
 from src.roadmap_builder import calculate_sbti_targets, sbti_required_targets
 from src.locale_profile import profile_for
+from src.portfolio_csv import _STATES as _US_STATES_NORM
 from src.output import palette as _PAL
 from app_de_ui import DE_DEFAULTS
 import app_de_ui as de_ui
@@ -1073,6 +1074,8 @@ _DEFAULTS: dict = {
     "show_help":        False,
     "roadmap":          None,
     "csv_buildings":    None,
+    # Persisted so Step 2's "Analyze" knows a CSV was uploaded on Step 1
+    "input_mode":       "Manual entry — single building",
     "_last_zip":        "",
     # Step 1 — building identity (matches widget keys + defaults)
     "bld_name":         "HQ Office",
@@ -1225,7 +1228,6 @@ elif _step == 0:
     _mode = st.radio(
         "How would you like to enter data?",
         ["Manual entry — single building", "Portfolio CSV — multiple buildings"],
-        index=0,
         horizontal=True,
         key="input_mode",
         label_visibility="collapsed",
@@ -1509,13 +1511,15 @@ elif _step == 0:
         st.markdown(
             '<div class="vrd-col-note">'
             "<b>Required columns:</b> "
-            "<code>name</code>, <code>type</code>, <code>climate_zone</code>, "
-            "<code>state</code>, <code>zip</code>, <code>area_sf</code>, "
-            "<code>elec_kwh</code>, <code>gas_therms</code><br>"
+            "<code>name</code>, <code>type</code>, <code>state</code>, <code>zip</code>, "
+            "<code>area_sf</code>, <code>elec_kwh</code><br>"
             "<b>Optional (improve accuracy):</b> "
-            "<code>elec_rate</code>, <code>gas_rate</code>, <code>demand_kw</code>, "
-            "<code>hvac_type</code>, <code>hvac_age</code>, <code>lighting</code>, "
-            "<code>has_bms</code>"
+            "<code>gas_therms</code>, <code>climate_zone</code> (otherwise detected from the ZIP), "
+            "<code>city</code>, <code>floors</code>, <code>year_built</code>, <code>elec_rate</code>, "
+            "<code>gas_rate</code>, <code>demand_kw</code>, <code>demand_charge</code>, "
+            "<code>hvac_type</code>, <code>hvac_age</code>, <code>lighting</code>, <code>has_bms</code><br>"
+            "<b>Values:</b> state as full name or code (PA); <code>hvac_type</code> = chiller · boiler · "
+            "RTU · heat pump · VRF · other; <code>lighting</code> = fluorescent · mixed · LED · HID"
             "</div>",
             unsafe_allow_html=True,
         )
@@ -1528,13 +1532,26 @@ elif _step == 0:
         )
 
         if _uploaded:
-            with tempfile.NamedTemporaryFile(mode="wb", suffix=".csv", delete=False) as _tmp:
-                _tmp.write(_uploaded.read())
-                _tmp_path = _tmp.name
-            try:
-                _blds = load_portfolio_csv(_tmp_path, BudgetTier.MODERATE)
+            from src.portfolio_csv import parse_portfolio_csv
+            _res = parse_portfolio_csv(_uploaded.getvalue(), BudgetTier.MODERATE)
+            if _res.errors:
+                S.csv_buildings = None
+                st.error(f"{len(_res.errors)} problem(s) in {_uploaded.name} — fix them and "
+                         "re-upload. Nothing was imported.")
+                from html import escape as _esc
+                st.markdown(
+                    '<div class="vrd-gap-close">'
+                    + "<br>".join(_esc(str(_e)) for _e in _res.errors[:40])
+                    + (f"<br>… and {len(_res.errors) - 40} more" if len(_res.errors) > 40 else "")
+                    + "</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                _blds = _res.buildings
                 S.csv_buildings = _blds
                 st.success(f"✓ Loaded {len(_blds)} building(s) from {_uploaded.name}")
+                for _w in _res.warnings:
+                    st.warning(_w)
                 st.dataframe(
                     [
                         {
@@ -1542,6 +1559,7 @@ elif _step == 0:
                             "Type":    b.building_type.value,
                             "Area":    f"{b.gross_area_sf:,.0f} sf",
                             "State":   b.state,
+                            "ZIP":     b.zip_code,
                             "CZ":      b.climate_zone.value,
                             "Elec":    f"{b.electricity_kwh:,.0f} kWh",
                             "Gas":     f"{b.natural_gas_therms:,.0f} therms",
@@ -1551,10 +1569,6 @@ elif _step == 0:
                     width="stretch",
                     hide_index=True,
                 )
-            except Exception as _exc:
-                st.error(f"Could not parse CSV: {_exc}")
-            finally:
-                os.unlink(_tmp_path)
         elif S.csv_buildings:
             st.info(
                 f"✓ {len(S.csv_buildings)} building(s) loaded. "
@@ -1571,8 +1585,12 @@ elif _step == 0:
             key="btn_next_1",
             width="stretch",
         ):
+            from src.portfolio_csv import _STATES as _US_STATES
             if _portfolio_mode and not S.csv_buildings:
                 st.error("Please upload a portfolio CSV before continuing.")
+            elif not _portfolio_mode and S.get("bld_state", "").strip().lower() not in _US_STATES:
+                st.error(f"'{S.get('bld_state', '')}' is not a US state — enter the full name or "
+                         "two-letter code (e.g. Pennsylvania or PA). It sets the eGRID emission factor.")
             else:
                 S.step = 1
                 st.rerun()
@@ -1818,7 +1836,8 @@ elif _step == 1:
                         name             = S.get("bld_name", "Building 1"),
                         building_type    = _parse_type(_type_key),
                         climate_zone     = _parse_cz(_cz_key),
-                        state            = S.get("bld_state", "Pennsylvania"),
+                        state            = _US_STATES_NORM.get(S.get("bld_state", "").strip().lower(),
+                                                               S.get("bld_state", "Pennsylvania")),
                         city             = S.get("bld_city", ""),
                         zip_code         = S.get("bld_zip", "00000"),
                         gross_area_sf    = float(S.get("bld_area", 50_000)),
@@ -1967,6 +1986,12 @@ elif _step == 2:
 
     _norm = _rm.normalized_buildings[0] if _rm.normalized_buildings else None
     _bld0 = _rm.portfolio.buildings[0]
+    _multi_us = len(_rm.portfolio.buildings) > 1
+    # Portfolio end-use mix: sum of each building's breakdown (absolute kBtu)
+    _eu_all: dict = {}
+    for _n in _rm.normalized_buildings:
+        for _k, _v in _n.estimated_end_use_breakdown.items():
+            _eu_all[_k] = _eu_all.get(_k, 0.0) + _v
 
     _card_header(
         "Energy baseline",
@@ -1974,8 +1999,33 @@ elif _step == 2:
         "with Scope 1 and Scope 2 emissions breakdown.",
     )
 
+    # ── Portfolio table (several buildings) ───────────────────────────
+    if _multi_us:
+        _section(f"Portfolio — {len(_rm.portfolio.buildings)} buildings")
+        st.dataframe([
+            {
+                "Building": b.name,
+                "Type": b.building_type.value,
+                "Climate zone": b.climate_zone.value.split(" —")[0],
+                "Site EUI (kBtu/sf)": n.site_eui,
+                "CBECS median": n.cbecs_median_eui,
+                "vs median": f"{n.eui_vs_median_pct:+.0f}%",
+                "tCO₂e": round(n.total_co2_tons),
+                "Energy cost": f"${n.total_energy_cost:,.0f}",
+            }
+            for b, n in zip(_rm.portfolio.buildings, _rm.normalized_buildings)
+        ], width="stretch", hide_index=True)
+        _above = [b.name for b, n in zip(_rm.portfolio.buildings, _rm.normalized_buildings)
+                  if n.eui_vs_median_pct > 25]
+        _interp(
+            f"<b>What this means:</b> {len(_above)} of {len(_rm.portfolio.buildings)} buildings use "
+            "more than 25% above the CBECS 2018 median for their type"
+            + (f" ({', '.join(_above)}) — the strongest candidates for early investment." if _above else ".")
+            + " Each building is matched to measures for its own type and climate zone."
+        )
+
     # ── EUI benchmark widget ──────────────────────────────────────────
-    if _norm:
+    if _norm and not _multi_us:
         _bench(_norm.site_eui, _norm.cbecs_median_eui, _norm.eui_vs_median_pct)
 
         # Interpretation paragraph
@@ -2029,6 +2079,9 @@ elif _step == 2:
         (
             str(len(_rm.all_ecms)),
             "Applicable ECMs identified",
+            (f"{len(_rm.portfolio.buildings)} buildings · "
+             f"{len({b.climate_zone for b in _rm.portfolio.buildings})} climate zone(s)")
+            if _multi_us else
             f"Filtered from 250+ measures for "
             f"{_bld0.building_type.value}, "
             f"{_bld0.climate_zone.value[:2]}",
@@ -2045,7 +2098,7 @@ elif _step == 2:
             "<b>Categories under 5% are merged into Other</b> to keep the bar readable."
         )
 
-        _eu_fig, _merged_cats = _end_use_bar(_eu_fractions(_norm.estimated_end_use_breakdown))
+        _eu_fig, _merged_cats = _end_use_bar(_eu_fractions(_eu_all))
         st.plotly_chart(
             _eu_fig,
             width="stretch",
@@ -2060,14 +2113,17 @@ elif _step == 2:
             )
 
         # Interpretation of the biggest end-use
-        _bd = _eu_fractions(_norm.estimated_end_use_breakdown)
+        _bd = _eu_fractions(_eu_all)
         _top_cat = max(_bd, key=_bd.get)
         _top_pct = round(_bd[_top_cat] * 100)
         _top_name = _EU_DISPLAY.get(_top_cat, _top_cat.replace("_", " "))
         _interp(
             f"<b>What this means:</b> {_top_name} is your largest end-use at ~{_top_pct}% "
-            f"of site energy — typical for a {_bld0.building_type.value.lower()} in "
-            f"climate zone {_bld0.climate_zone.value[:2]}. "
+            "of site energy"
+            + (" across the portfolio. " if _multi_us else
+               f" — typical for a {_bld0.building_type.value.lower()} in "
+               f"climate zone {_bld0.climate_zone.value[:2]}. ")
+            + 
             "The ECM database prioritizes measures targeting your largest end-uses first, "
             "which is why the Phase 1 quick wins focus on the highest-consumption categories."
         )
