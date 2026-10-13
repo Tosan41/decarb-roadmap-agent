@@ -401,7 +401,7 @@ def generate_decarb_workbook(
     mac_cols = [
         "Rank", "ECM ID", "Name", "Domain", "Building",
         f"MAC ({cur}/tCO₂e)", "CO₂ Savings (t/yr)", "Bar Left (cumulative)",
-        "Phase", "Installed Cost", "Net Cost",
+        "Phase", "Installed Cost", "Net Cost", "Chart label",
     ]
     _write_header_row(ws6, 1, mac_cols)
 
@@ -423,8 +423,10 @@ def generate_decarb_workbook(
         ws6.cell(r, 9, row_d["phase"])
         ws6.cell(r, 10, _fmt(e.installed_cost) if e else "")
         ws6.cell(r, 11, _fmt(e.net_cost_after_incentives) if e else "")
+        from src.output.excel_charts import short_label
+        ws6.cell(r, 12, short_label(row_d["name"]))
 
-    for c, w in enumerate([6, 10, 36, 14, 18, 14, 16, 18, 7, 14, 14], start=1):
+    for c, w in enumerate([6, 10, 36, 14, 18, 14, 16, 18, 7, 14, 14, 36], start=1):
         ws6.column_dimensions[get_column_letter(c)].width = w
 
     # -----------------------------------------------------------------------
@@ -566,7 +568,7 @@ def generate_decarb_workbook(
     # Native chart sheets referencing the MAC and trajectory data
     from src.output.excel_charts import add_glide_chartsheet, add_mac_chartsheet
     if mac_data:
-        add_mac_chartsheet(wb, ws6, 1, 1 + len(mac_data), name_col=3, mac_col=6,
+        add_mac_chartsheet(wb, ws6, 1, 1 + len(mac_data), name_col=12, mac_col=6,
                            negative=[d["mac"] < 0 for d in mac_data], currency=cur)
     add_glide_chartsheet(wb, ws7, 1, 1 + len(years), year_col=1, series=[
         (2, P.TEAL, "solid"), (8, P.TERRACOTTA, "dash"), (9, P.NAVY, "sysDash"), (7, P.FAINT, "sysDot")])

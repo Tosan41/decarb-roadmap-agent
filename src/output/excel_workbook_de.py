@@ -29,7 +29,7 @@ from src.de.regulatory import METHODOLOGY_REFERENCES
 from src.mac_curve import mac_curve_data
 from src.models import DecarbRoadmap
 from src.output import palette as P
-from src.output.excel_charts import add_glide_chartsheet, add_mac_chartsheet
+from src.output.excel_charts import add_glide_chartsheet, add_mac_chartsheet, short_label
 from src.roadmap_builder import sbti_required_targets
 
 ASSUMP = "Assumptions & Methodology"
@@ -571,7 +571,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
 
     # ── MAC Curve Data (references) ────────────────────────────────────
     _write_header_row(ws_mac, 1, ["Rank", "Measure", "Building", "MAC (€/tCO₂e)", "CO₂ savings (t/yr)",
-                                  "Cumulative CO₂ (t/yr)", "Phase", "Net cost"])
+                                  "Cumulative CO₂ (t/yr)", "Phase", "Net cost", "Chart label"])
+    multi = len(port.buildings) > 1
     order = sorted((e for e in rm.all_ecms if e.annual_co2_savings_tons > 0), key=lambda e: e.mac)
     for i, e in enumerate(order, start=2):
         tab, r = locs[id(e)]
@@ -584,9 +585,11 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ws_mac[f"F{i}"] = f"=E{i}" if i == 2 else f"=F{i - 1}+E{i}"
         ws_mac[f"G{i}"] = ref("phase")
         ws_mac[f"H{i}"] = ref("net")
+        label = f"{e.ecm.ecm_id[7:]} {e.ecm.name}" + (f" · {e.building.name}" if multi else "")
+        ws_mac[f"I{i}"] = short_label(label)
         ws_mac[f"D{i}"].number_format = ws_mac[f"H{i}"].number_format = EUR
         ws_mac[f"E{i}"].number_format = ws_mac[f"F{i}"].number_format = T2
-    for col, w in zip("ABCDEFGH", [6, 40, 20, 14, 14, 16, 7, 12]):
+    for col, w in zip("ABCDEFGHI", [6, 40, 20, 14, 14, 16, 7, 12, 36]):
         ws_mac.column_dimensions[col].width = w
     ws_mac.cell(len(order) + 3, 1, "Rows are ordered by MAC at generation time; values update live "
                                    "but the order does not re-sort when inputs change.").font = Font(italic=True)
@@ -674,7 +677,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
 
     # ── Charts (native, referencing the data sheets) ───────────────────
     if order:
-        add_mac_chartsheet(wb, ws_mac, 1, 1 + len(order), name_col=2, mac_col=4,
+        add_mac_chartsheet(wb, ws_mac, 1, 1 + len(order), name_col=9, mac_col=4,
                            negative=[e.mac < 0 for e in order], currency="€")
     add_glide_chartsheet(wb, tr, 1, last_tr, year_col=1, series=[
         (4, P.TEAL, "solid"), (6, P.TERRACOTTA, "dash"), (7, P.NAVY, "sysDash"), (5, P.FAINT, "sysDot")])
