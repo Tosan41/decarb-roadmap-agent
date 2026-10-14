@@ -338,6 +338,7 @@ def build_roadmap(
     portfolio: PortfolioInput,
     all_applied_ecms: list[AppliedECM],
     normalized_buildings: list[NormalizedEnergy],
+    apply_interactions: bool = True,
 ) -> DecarbRoadmap:
     """Build the phased decarbonization roadmap.
 
@@ -356,11 +357,10 @@ def build_roadmap(
     baseline_cost   = sum(n.total_energy_cost for n in normalized_buildings)
 
     # --- Step 2: Interaction effects ---
-    adjusted = apply_interaction_effects(
-        all_applied_ecms,
-        discount_rate=portfolio.discount_rate,
-        base_year=portfolio.base_year,
-    )
+    # Engines that already account for interactions (US and DE) pass False
+    adjusted = (apply_interaction_effects(all_applied_ecms, discount_rate=portfolio.discount_rate,
+                                          base_year=portfolio.base_year)
+                if apply_interactions else list(all_applied_ecms))
 
     # --- Step 3: Group into phases ---
     phase_ecms: dict[int, list[AppliedECM]] = {1: [], 2: [], 3: []}

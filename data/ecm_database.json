@@ -55,7 +55,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.8,
       "climate_adjustments": {},
       "cost_per_unit": 2.75,
       "cost_unit": "sf",
@@ -78,7 +78,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Most common first ECM. Verify existing fixture type."
+      "notes": "Most common first ECM. Verify existing fixture type.",
+      "segment": "interior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-002",
@@ -115,10 +121,10 @@
       "savings_pct_high": 60,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.08,
       "climate_adjustments": {},
       "cost_per_unit": 3.5,
-      "cost_unit": "fixture",
+      "cost_unit": "sf",
       "cost_tier": "Low",
       "regional_cost_factor": 1.0,
       "useful_life_years": 15,
@@ -138,7 +144,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Fixture count \u2248 1 per 500 sf of parking area."
+      "notes": "Fixture count \u2248 1 per 500 sf of parking area.",
+      "segment": "exterior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.08
+      ]
     },
     {
       "ecm_id": "LTG-003",
@@ -164,7 +179,7 @@
       "savings_pct_high": 70,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.8,
       "climate_adjustments": {},
       "cost_per_unit": 300,
       "cost_unit": "fixture",
@@ -187,7 +202,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Massive savings for 24/7 operations. 1 fixture \u2248 400W HID \u2192 150W LED."
+      "notes": "Massive savings for 24/7 operations. 1 fixture \u2248 400W HID \u2192 150W LED.",
+      "segment": "interior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.8
+      ]
     },
     {
       "ecm_id": "LTG-004",
@@ -212,7 +236,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {
         "CZ_1A": 1.2,
         "CZ_2A": 1.2,
@@ -244,7 +268,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Applies to daylit perimeter zones only (~30% of floor area typical)."
+      "notes": "Applies to daylit perimeter zones only (~30% of floor area typical).",
+      "segment": "perimeter",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": [
+        "floor",
+        0.3
+      ]
     },
     {
       "ecm_id": "LTG-005",
@@ -276,7 +309,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.8,
       "climate_adjustments": {},
       "cost_per_unit": 225,
       "cost_unit": "fixture",
@@ -299,7 +332,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Vacancy (manual-on) saves more than occupancy (auto-on)."
+      "notes": "Vacancy (manual-on) saves more than occupancy (auto-on).",
+      "segment": "interior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        2.0
+      ]
     },
     {
       "ecm_id": "LTG-006",
@@ -324,10 +366,10 @@
       "savings_pct_high": 60,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 3.0,
-      "cost_unit": "fixture",
+      "cost_unit": "sf",
       "cost_tier": "Low",
       "regional_cost_factor": 1.0,
       "useful_life_years": 15,
@@ -347,7 +389,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "garage",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.1
+      ]
     },
     {
       "ecm_id": "LTG-007",
@@ -383,10 +434,10 @@
       "savings_pct_high": 15,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.08,
       "climate_adjustments": {},
       "cost_per_unit": 0.75,
-      "cost_unit": "fixture",
+      "cost_unit": "sf",
       "cost_tier": "Low",
       "regional_cost_factor": 1.0,
       "useful_life_years": 12,
@@ -406,7 +457,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Quick win, often <1 year payback."
+      "notes": "Quick win, often <1 year payback.",
+      "segment": "exterior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": [
+        "floor",
+        0.08
+      ]
     },
     {
       "ecm_id": "LTG-008",
@@ -452,7 +512,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Requires occupant engagement and ergonomic review."
+      "notes": "Requires occupant engagement and ergonomic review.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-009",
@@ -503,7 +569,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enables granular scheduling, demand response, and analytics."
+      "notes": "Enables granular scheduling, demand response, and analytics.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-010",
@@ -527,7 +599,7 @@
       "savings_pct_high": 60,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 50,
       "cost_unit": "fixture",
@@ -539,8 +611,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": true,
       "typical_rebate_per_unit": 15.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "display_case_led",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 15,
@@ -550,7 +622,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Also reduces refrigeration load (less heat from lamps)."
+      "notes": "Also reduces refrigeration load (less heat from lamps).",
+      "segment": "display_case",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.05
+      ]
     },
     {
       "ecm_id": "LTG-011",
@@ -586,7 +667,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.04,
       "climate_adjustments": {},
       "cost_per_unit": 175,
       "cost_unit": "fixture",
@@ -609,7 +690,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Very short payback. Lights often left on 24/7 in these spaces."
+      "notes": "Very short payback. Lights often left on 24/7 in these spaces.",
+      "segment": "stairwell",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": [
+        "floor",
+        0.04
+      ]
     },
     {
       "ecm_id": "LTG-012",
@@ -645,7 +735,7 @@
       "savings_pct_high": 85,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.02,
       "climate_adjustments": {},
       "cost_per_unit": 35,
       "cost_unit": "fixture",
@@ -668,7 +758,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Immediate payback. 40W incandescent \u2192 2W LED."
+      "notes": "Immediate payback. 40W incandescent \u2192 2W LED.",
+      "segment": "exit",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.02
+      ]
     },
     {
       "ecm_id": "LTG-013",
@@ -694,7 +793,7 @@
       "savings_pct_high": 65,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.04,
       "climate_adjustments": {},
       "cost_per_unit": 250,
       "cost_unit": "fixture",
@@ -717,7 +816,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "stairwell",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.04
+      ]
     },
     {
       "ecm_id": "LTG-014",
@@ -742,10 +850,10 @@
       "savings_pct_high": 70,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.08,
       "climate_adjustments": {},
       "cost_per_unit": 4.0,
-      "cost_unit": "fixture",
+      "cost_unit": "sf",
       "cost_tier": "Low",
       "regional_cost_factor": 1.0,
       "useful_life_years": 20,
@@ -765,7 +873,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "exterior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.08
+      ]
     },
     {
       "ecm_id": "LTG-015",
@@ -813,7 +930,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Low-cost complement to LED retrofit."
+      "notes": "Low-cost complement to LED retrofit.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-016",
@@ -864,7 +987,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Ongoing SaaS fee typically $0.10-0.30/sf/yr."
+      "notes": "Ongoing SaaS fee typically $0.10-0.30/sf/yr.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-017",
@@ -890,7 +1019,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 800,
       "cost_unit": "each",
@@ -913,7 +1042,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best for single-story buildings or top floors."
+      "notes": "Best for single-story buildings or top floors.",
+      "segment": "perimeter",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "LTG-018",
@@ -949,7 +1087,7 @@
       "savings_pct_high": 75,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.02,
       "climate_adjustments": {},
       "cost_per_unit": 120,
       "cost_unit": "fixture",
@@ -972,7 +1110,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "exit",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.02
+      ]
     },
     {
       "ecm_id": "LTG-019",
@@ -996,7 +1143,7 @@
       "savings_pct_high": 15,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.8,
       "climate_adjustments": {},
       "cost_per_unit": 8.0,
       "cost_unit": "sf",
@@ -1021,7 +1168,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Primary benefit is occupant wellbeing; energy savings are secondary."
+      "notes": "Primary benefit is occupant wellbeing; energy savings are secondary.",
+      "segment": "interior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "lighting_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-020",
@@ -1046,7 +1199,7 @@
       "savings_pct_high": 65,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.02,
       "climate_adjustments": {},
       "cost_per_unit": 4.0,
       "cost_unit": "sf",
@@ -1069,7 +1222,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "decorative",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.02
+      ]
     },
     {
       "ecm_id": "LTG-021",
@@ -1094,7 +1256,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.8,
       "climate_adjustments": {},
       "cost_per_unit": 6.0,
       "cost_unit": "sf",
@@ -1117,7 +1279,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "interior",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "LTG-022",
@@ -1140,7 +1308,7 @@
       "savings_pct_high": 70,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Lighting",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 250,
       "cost_unit": "fixture",
@@ -1163,7 +1331,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "gym",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.15
+      ]
     },
     {
       "ecm_id": "HVC-001",
@@ -1212,7 +1389,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Evaluate at end of useful life (20-25 yr). Coordinate with HVC-003, HVC-004."
+      "notes": "Evaluate at end of useful life (20-25 yr). Coordinate with HVC-003, HVC-004.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-002",
@@ -1261,7 +1447,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Check SEER/IEER vs ASHRAE 90.1 code baseline."
+      "notes": "Check SEER/IEER vs ASHRAE 90.1 code baseline.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-003",
@@ -1311,7 +1506,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Rule of thumb: pump energy \u221d (speed)\u00b3. 20% speed reduction = 49% energy reduction."
+      "notes": "Rule of thumb: pump energy \u221d (speed)\u00b3. 20% speed reduction = 49% energy reduction.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "hp",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-004",
@@ -1359,7 +1563,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Each 1\u00b0F reset saves ~2% chiller energy. Requires BAS."
+      "notes": "Each 1\u00b0F reset saves ~2% chiller energy. Requires BAS.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-005",
@@ -1405,7 +1618,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-006",
@@ -1460,7 +1682,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Best in climates with many free-cooling hours. Verify economizer is functional."
+      "notes": "Best in climates with many free-cooling hours. Verify economizer is functional.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "HVC-007",
@@ -1508,7 +1739,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Most effective in variable-occupancy spaces (conference rooms, auditoriums)."
+      "notes": "Most effective in variable-occupancy spaces (conference rooms, auditoriums).",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-008",
@@ -1564,7 +1801,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Higher savings in extreme climates where OA conditioning load is large."
+      "notes": "Higher savings in extreme climates where OA conditioning load is large.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-009",
@@ -1614,7 +1857,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Requires low return water temperature (<130\u00b0F) to achieve condensing operation."
+      "notes": "Requires low return water temperature (<130\u00b0F) to achieve condensing operation.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-010",
@@ -1666,7 +1915,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Quick win. Often overlooked. Re-tune every 2-3 years."
+      "notes": "Quick win. Often overlooked. Re-tune every 2-3 years.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "heating_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-011",
@@ -1724,7 +1982,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Cold-climate HP models (Mitsubishi Hyper Heat, Bosch IDS) work to -13\u00b0F."
+      "notes": "Cold-climate HP models (Mitsubishi Hyper Heat, Bosch IDS) work to -13\u00b0F.",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.34
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-012",
@@ -1771,7 +2043,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Effective in all climate zones. Bore field cost varies with geology."
+      "notes": "Effective in all climate zones. Bore field cost varies with geology.",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.2429
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-013",
@@ -1807,8 +2093,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "vrf",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 60,
@@ -1818,7 +2104,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best for buildings with simultaneous heating/cooling zones. Heat recovery VRF is most efficient."
+      "notes": "Best for buildings with simultaneous heating/cooling zones. Heat recovery VRF is most efficient.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-014",
@@ -1854,8 +2149,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": true,
       "typical_rebate_per_unit": 500.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "hpwh",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 58,
@@ -1865,7 +2160,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Replaces gas DHW. Best in spaces with waste heat available (e.g., laundry)."
+      "notes": "Replaces gas DHW. Best in spaces with waste heat available (e.g., laundry).",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "water_heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.2667
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.04
+      ]
     },
     {
       "ecm_id": "HVC-015",
@@ -1888,7 +2197,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Heating",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 10000,
       "cost_unit": "each",
@@ -1911,7 +2220,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-016",
@@ -1955,7 +2273,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Implement before any cooling plant upgrades."
+      "notes": "Implement before any cooling plant upgrades.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-017",
@@ -2005,7 +2329,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "PUE improvement of 0.2-0.4 typical in cool climates."
+      "notes": "PUE improvement of 0.2-0.4 typical in cool climates.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-018",
@@ -2049,7 +2382,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Immediate low-cost action. Part of data center best practices."
+      "notes": "Immediate low-cost action. Part of data center best practices.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-019",
@@ -2093,7 +2435,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-020",
@@ -2115,7 +2466,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "DHW",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 15000,
       "cost_unit": "each",
@@ -2138,7 +2489,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Pool covers reduce evaporation losses by 70%."
+      "notes": "Pool covers reduce evaporation losses by 70%.",
+      "segment": "pool",
+      "model": "convert",
+      "conversion": {
+        "end_use": "water_heating",
+        "segment": "pool",
+        "share": 0.3,
+        "elec_per_fuel": 0.2
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-021",
@@ -2172,8 +2537,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "vav_conversion",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 60,
@@ -2183,7 +2548,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Major retrofit. High savings in buildings with CV dual-duct systems."
+      "notes": "Major retrofit. High savings in buildings with CV dual-duct systems.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-022",
@@ -2207,7 +2578,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 30000,
       "cost_unit": "each",
@@ -2219,8 +2590,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "chiller_plant",
-      "interaction_type": "diminishing",
+      "interaction_group": "cooling_tower",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 30,
@@ -2230,7 +2601,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_rejection",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-023",
@@ -2278,7 +2658,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Often cost-effective when done with other HVAC work."
+      "notes": "Often cost-effective when done with other HVAC work.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-024",
@@ -2337,7 +2723,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-025",
@@ -2387,7 +2779,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Can be implemented in BAS as a sequence of operations change."
+      "notes": "Can be implemented in BAS as a sequence of operations change.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-026",
@@ -2436,7 +2837,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Trim-and-respond or direct zone feedback. Up to 30% fan energy savings."
+      "notes": "Trim-and-respond or direct zone feedback. Up to 30% fan energy savings.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-027",
@@ -2474,8 +2884,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "chiller_plant",
-      "interaction_type": "diminishing",
+      "interaction_group": "chiller_sequencing",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [
         "CTL-001"
@@ -2487,7 +2897,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-028",
@@ -2535,7 +2954,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best economics where TOU rates or demand charges are high. Pairs with solar PV."
+      "notes": "Best economics where TOU rates or demand charges are high. Pairs with solar PV.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        0.3
+      ]
     },
     {
       "ecm_id": "HVC-029",
@@ -2583,7 +3011,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enables downsizing of space conditioning equipment. Improves humidity control."
+      "notes": "Enables downsizing of space conditioning equipment. Improves humidity control.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-030",
@@ -2630,7 +3064,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Lower delta-T operation allows heat pump or low-grade heat sources."
+      "notes": "Lower delta-T operation allows heat pump or low-grade heat sources.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-031",
@@ -2684,7 +3124,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Only effective in dry climates (WB depression \u226515\u00b0F)."
+      "notes": "Only effective in dry climates (WB depression \u226515\u00b0F).",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-032",
@@ -2720,8 +3166,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "vrf",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 62,
@@ -2731,7 +3177,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "HVC-033",
@@ -2778,7 +3233,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        2.0
+      ]
     },
     {
       "ecm_id": "HVC-034",
@@ -2827,7 +3291,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Quick win. Dirty coils can increase energy use 10-20%."
+      "notes": "Quick win. Dirty coils can increase energy use 10-20%.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        0.04
+      ]
     },
     {
       "ecm_id": "HVC-035",
@@ -2874,7 +3347,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-036",
@@ -2931,7 +3413,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Most effective in climates with large diurnal temperature swings."
+      "notes": "Most effective in climates with large diurnal temperature swings.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-037",
@@ -2981,7 +3472,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-038",
@@ -3005,7 +3502,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 1200,
       "cost_unit": "ton",
@@ -3028,7 +3525,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "server_room",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        0.05
+      ]
     },
     {
       "ecm_id": "HVC-039",
@@ -3087,7 +3593,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Refrigerant leaks reduce capacity, increasing runtime. Also avoids HFC emissions."
+      "notes": "Refrigerant leaks reduce capacity, increasing runtime. Also avoids HFC emissions.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-040",
@@ -3116,7 +3631,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 2500,
       "cost_unit": "each",
@@ -3139,7 +3654,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "humidity",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.05
+      ]
     },
     {
       "ecm_id": "HVC-041",
@@ -3164,7 +3688,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 25000,
       "cost_unit": "each",
@@ -3176,8 +3700,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "chiller_plant",
-      "interaction_type": "diminishing",
+      "interaction_group": "cooling_tower",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 30,
@@ -3187,7 +3711,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_rejection",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "HVC-042",
@@ -3223,8 +3756,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "ddc_upgrade",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 42,
@@ -3234,7 +3767,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enables advanced sequences and commissioning. Major improvement in older buildings."
+      "notes": "Enables advanced sequences and commissioning. Major improvement in older buildings.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-043",
@@ -3283,7 +3822,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Often done via RTU controller replacement or BAS integration."
+      "notes": "Often done via RTU controller replacement or BAS integration.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "HVC-044",
@@ -3318,8 +3866,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "vav_conversion",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 80,
@@ -3329,7 +3877,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Best for full gut-renovation projects or new fit-outs."
+      "notes": "Best for full gut-renovation projects or new fit-outs.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "HVC-045",
@@ -3368,8 +3922,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "hw_reset",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [
         "CTL-001"
@@ -3381,7 +3935,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Each 10\u00b0F reduction in HWS temp saves ~3-5% boiler fuel."
+      "notes": "Each 10\u00b0F reduction in HWS temp saves ~3-5% boiler fuel.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "heating_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ENV-001",
@@ -3434,8 +3997,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "roof_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 35,
@@ -3445,7 +4008,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Best done at time of roof replacement. Prerequisite for HVAC right-sizing."
+      "notes": "Best done at time of roof replacement. Prerequisite for HVAC right-sizing.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "roof",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-002",
@@ -3486,8 +4058,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "wall_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 40,
@@ -3497,7 +4069,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "High savings in cold climates. Major renovation trigger."
+      "notes": "High savings in cold climates. Major renovation trigger.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-003",
@@ -3540,8 +4121,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "window_upgrade",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 75,
@@ -3551,7 +4132,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Long payback unless existing windows are single-pane or severely degraded."
+      "notes": "Long payback unless existing windows are single-pane or severely degraded.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-004",
@@ -3604,7 +4194,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Most effective on south and west facades in hot climates."
+      "notes": "Most effective on south and west facades in hot climates.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-005",
@@ -3652,8 +4251,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "air_sealing",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 28,
@@ -3663,7 +4262,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Blower door test identifies major leakage. Quick win for pre-1980 buildings."
+      "notes": "Blower door test identifies major leakage. Quick win for pre-1980 buildings.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "envelope",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-006",
@@ -3722,7 +4330,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Minimal benefit (or slight penalty) in cold climates. Best in CZ 1-3."
+      "notes": "Minimal benefit (or slight penalty) in cold climates. Best in CZ 1-3.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "roof",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-007",
@@ -3768,7 +4385,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Primary value is co-benefits: stormwater, urban heat island, biodiversity, aesthetics."
+      "notes": "Primary value is co-benefits: stormwater, urban heat island, biodiversity, aesthetics.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "roof",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-008",
@@ -3822,7 +4448,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Most effective in cold climates with high door-opening frequency."
+      "notes": "Most effective in cold climates with high door-opening frequency.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        50000
+      ]
     },
     {
       "ecm_id": "ENV-009",
@@ -3868,7 +4503,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "ENV-010",
@@ -3905,8 +4549,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "air_sealing",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 35,
@@ -3916,7 +4560,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Goes beyond weatherstripping to a full system approach."
+      "notes": "Goes beyond weatherstripping to a full system approach.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-011",
@@ -3963,7 +4616,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Premium product. Payback 15-25 years on energy alone; value includes glare/comfort."
+      "notes": "Premium product. Payback 15-25 years on energy alone; value includes glare/comfort.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-012",
@@ -4015,7 +4677,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-013",
@@ -4066,7 +4737,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Significant in high-rise concrete construction. Also addresses condensation risk."
+      "notes": "Significant in high-rise concrete construction. Also addresses condensation risk.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-014",
@@ -4120,7 +4800,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "foundation",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-015",
@@ -4174,7 +4863,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-016",
@@ -4216,8 +4914,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "window_upgrade",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 35,
@@ -4227,7 +4925,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-017",
@@ -4264,8 +4971,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "roof_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 33,
@@ -4275,7 +4982,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "roof",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-018",
@@ -4329,7 +5045,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "window",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-019",
@@ -4377,8 +5102,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "air_sealing",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 26,
@@ -4388,7 +5113,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Blower door guides sealing priorities for best ROI."
+      "notes": "Blower door guides sealing priorities for best ROI.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "envelope",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-020",
@@ -4424,8 +5158,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "wall_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 75,
@@ -4435,7 +5169,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best opportunity during re-cladding for aesthetic upgrade."
+      "notes": "Best opportunity during re-cladding for aesthetic upgrade.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-021",
@@ -4483,8 +5226,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "roof_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 32,
@@ -4494,7 +5237,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Low incremental cost when done at time of roof replacement."
+      "notes": "Low incremental cost when done at time of roof replacement.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "roof",
+        1.0
+      ]
     },
     {
       "ecm_id": "ENV-022",
@@ -4529,8 +5281,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "wall_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 82,
@@ -4540,7 +5292,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "For major renovations only. Approaches passive house performance."
+      "notes": "For major renovations only. Approaches passive house performance.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "wall",
+        1.0
+      ]
     },
     {
       "ecm_id": "CTL-001",
@@ -4592,7 +5353,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Enabling measure for most other controls ECMs."
+      "notes": "Enabling measure for most other controls ECMs.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-002",
@@ -4642,7 +5409,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Typically <1 year payback. Often done via BAS reprogramming."
+      "notes": "Typically <1 year payback. Often done via BAS reprogramming.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-003",
@@ -4693,7 +5469,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "SaaS platforms (BrainBox AI, Turntide, Gridium). Ongoing subscription cost."
+      "notes": "SaaS platforms (BrainBox AI, Turntide, Gridium). Ongoing subscription cost.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-004",
@@ -4743,7 +5525,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "FDD identifies savings opportunities; savings are realized through follow-up repairs."
+      "notes": "FDD identifies savings opportunities; savings are realized through follow-up repairs.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-005",
@@ -4804,7 +5592,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "One of the highest-ROI controls measures. Often <6 month payback."
+      "notes": "One of the highest-ROI controls measures. Often <6 month payback.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-006",
@@ -4867,7 +5664,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Savings depend heavily on demand charge rate ($/kW). Best at >$10/kW."
+      "notes": "Savings depend heavily on demand charge rate ($/kW). Best at >$10/kW.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-007",
@@ -4888,7 +5694,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 350,
       "cost_unit": "each",
@@ -4911,7 +5717,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "guest_rooms",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        2.0
+      ]
     },
     {
       "ecm_id": "CTL-008",
@@ -4955,7 +5770,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-009",
@@ -5002,7 +5823,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enables fine-grained zone control without wired retrofit cost."
+      "notes": "Enables fine-grained zone control without wired retrofit cost.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        1.0
+      ]
     },
     {
       "ecm_id": "CTL-010",
@@ -5052,7 +5882,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Primary value is avoided downtime; energy savings from avoiding degraded operation."
+      "notes": "Primary value is avoided downtime; energy savings from avoiding degraded operation.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-011",
@@ -5111,7 +5947,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Visibility drives behavioral and operational changes."
+      "notes": "Visibility drives behavioral and operational changes.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-012",
@@ -5170,7 +6012,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-013",
@@ -5219,7 +6067,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "heating_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-014",
@@ -5269,7 +6126,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-015",
@@ -5330,7 +6193,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enables utility demand response payments in addition to demand charge reduction."
+      "notes": "Enables utility demand response payments in addition to demand charge reduction.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-016",
@@ -5367,8 +6239,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "chiller_sequencing",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [
         "CTL-001"
@@ -5380,7 +6252,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-017",
@@ -5416,8 +6297,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "ddc_upgrade",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 42,
@@ -5427,7 +6308,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        1.0
+      ]
     },
     {
       "ecm_id": "CTL-018",
@@ -5466,8 +6356,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "hw_reset",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [
         "CTL-001"
@@ -5479,7 +6369,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "heating_controls",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CTL-019",
@@ -5529,7 +6428,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Re-commissioning typically yields 5-15% savings in buildings with BAS drift."
+      "notes": "Re-commissioning typically yields 5-15% savings in buildings with BAS drift.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "hvac_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CTL-020",
@@ -5575,7 +6480,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PLG-001",
@@ -5598,7 +6509,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 37,
       "cost_unit": "each",
@@ -5621,7 +6532,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "office_equipment",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        5.0
+      ]
     },
     {
       "ecm_id": "PLG-002",
@@ -5667,7 +6587,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PLG-003",
@@ -5689,7 +6615,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "IT loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 0,
       "cost_unit": "each",
@@ -5712,7 +6638,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Virtualization ratio of 10:1 typical. Reduces server count and cooling load."
+      "notes": "Virtualization ratio of 10:1 typical. Reduces server count and cooling load.",
+      "segment": "computers",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PLG-004",
@@ -5733,7 +6668,7 @@
       "savings_pct_high": 5,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "UPS/electrical",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 350,
       "cost_unit": "kVA",
@@ -5756,7 +6691,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "ups",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PLG-005",
@@ -5779,7 +6720,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.02,
       "climate_adjustments": {},
       "cost_per_unit": 75,
       "cost_unit": "each",
@@ -5802,7 +6743,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "vending",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.04
+      ]
     },
     {
       "ecm_id": "PLG-006",
@@ -5861,7 +6811,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "No capital cost at time of purchase if applied to replacement cycle."
+      "notes": "No capital cost at time of purchase if applied to replacement cycle.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PLG-007",
@@ -5884,7 +6840,7 @@
       "savings_pct_high": 15,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 45,
       "cost_unit": "each",
@@ -5907,7 +6863,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "office_equipment",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        5.0
+      ]
     },
     {
       "ecm_id": "PLG-008",
@@ -5930,7 +6895,7 @@
       "savings_pct_high": 18,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 85,
       "cost_unit": "each",
@@ -5953,7 +6918,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "office_equipment",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        5.0
+      ]
     },
     {
       "ecm_id": "PLG-009",
@@ -5976,7 +6950,7 @@
       "savings_pct_high": 15,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 0.5,
       "cost_unit": "sf",
@@ -5999,7 +6973,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Zero capital cost. Can be implemented via IT Group Policy."
+      "notes": "Zero capital cost. Can be implemented via IT Group Policy.",
+      "segment": "computers",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PLG-010",
@@ -6023,7 +7003,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 3500,
       "cost_unit": "each",
@@ -6046,7 +7026,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "kitchen",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        1.0
+      ]
     },
     {
       "ecm_id": "PLG-011",
@@ -6069,7 +7058,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 55,
       "cost_unit": "each",
@@ -6092,7 +7081,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "break_room",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "PLG-012",
@@ -6116,7 +7114,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.02,
       "climate_adjustments": {},
       "cost_per_unit": 90,
       "cost_unit": "each",
@@ -6139,7 +7137,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "vending",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.04
+      ]
     },
     {
       "ecm_id": "PLG-013",
@@ -6161,7 +7168,7 @@
       "savings_pct_high": 15,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 0,
       "cost_unit": "each",
@@ -6184,7 +7191,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Requires clinical workflow review. Savings are behavioral."
+      "notes": "Requires clinical workflow review. Savings are behavioral.",
+      "segment": "medical",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PLG-014",
@@ -6208,7 +7224,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Plug loads",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.03,
       "climate_adjustments": {},
       "cost_per_unit": 120,
       "cost_unit": "each",
@@ -6231,7 +7247,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "displays",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "plug_controls",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "PLG-015",
@@ -6253,7 +7278,7 @@
       "savings_pct_high": 6,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "UPS/electrical",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 250,
       "cost_unit": "kVA",
@@ -6276,7 +7301,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "ups",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REN-001",
@@ -6335,7 +7366,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "IRA 30% ITC. Net metering rules vary by state and utility."
+      "notes": "IRA 30% ITC. Net metering rules vary by state and utility.",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-002",
@@ -6383,7 +7423,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Higher cost than rooftop (~$0.75-1.00/Wdc premium) but valuable for EV charging."
+      "notes": "Higher cost than rooftop (~$0.75-1.00/Wdc premium) but valuable for EV charging.",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-003",
@@ -6442,7 +7491,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best economics with high demand charges (>$12/kW). Pairs well with solar."
+      "notes": "Best economics with high demand charges (>$12/kW). Pairs well with solar.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Battery storage shifts energy and cuts demand charges; it does not save energy",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REN-004",
@@ -6501,7 +7556,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Addresses Scope 2 market-based emissions. No capital. See Impact PPA Agent."
+      "notes": "Addresses Scope 2 market-based emissions. No capital. See Impact PPA Agent.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REN-005",
@@ -6543,8 +7607,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "solar_dhw",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 72,
@@ -6554,7 +7618,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.01
+      ]
     },
     {
       "ecm_id": "REN-006",
@@ -6590,8 +7663,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "wind",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 85,
@@ -6601,7 +7674,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Site-specific wind assessment required. Rarely cost-effective in urban areas."
+      "notes": "Site-specific wind assessment required. Rarely cost-effective in urban areas.",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-007",
@@ -6648,7 +7730,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "No energy savings. Strategic infrastructure for fleet electrification."
+      "notes": "No energy savings. Strategic infrastructure for fleet electrification.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REN-008",
@@ -6694,7 +7785,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "High $/Wdc due to architectural integration. Dual-use as envelope."
+      "notes": "High $/Wdc due to architectural integration. Dual-use as envelope.",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-009",
@@ -6753,7 +7853,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "No capital cost. Typically 5-10% discount on subscribed generation."
+      "notes": "No capital cost. Typically 5-10% discount on subscribed generation.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REN-010",
@@ -6812,7 +7921,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Addresses Scope 2 market-based emissions. Lowest cost RE option."
+      "notes": "Addresses Scope 2 market-based emissions. Lowest cost RE option.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REN-011",
@@ -6859,7 +7977,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Gas microturbine CHP increases on-site combustion (Scope 1)",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REN-012",
@@ -6906,7 +8030,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Primary value is resilience. Energy savings from optimized dispatch."
+      "notes": "Primary value is resilience. Energy savings from optimized dispatch.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REN-013",
@@ -6941,8 +8071,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "wind",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 86,
@@ -6952,7 +8082,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Feasibility highly site-dependent. Rarely cost-effective in urban environments."
+      "notes": "Feasibility highly site-dependent. Rarely cost-effective in urban environments.",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-014",
@@ -6998,7 +8137,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Hydrogen supply not modelled \u2014 assess separately",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REN-015",
@@ -7039,8 +8184,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "solar_dhw",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 70,
@@ -7050,7 +8195,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.01
+      ]
     },
     {
       "ecm_id": "REN-016",
@@ -7096,7 +8250,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Additional benefit: reduces evaporation. Higher performance (cooler panels)."
+      "notes": "Additional benefit: reduces evaporation. Higher performance (cooler panels).",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-017",
@@ -7142,7 +8305,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "generate",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "output",
+        1.0
+      ]
     },
     {
       "ecm_id": "REN-018",
@@ -7189,7 +8361,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PRC-001",
@@ -7210,7 +8388,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 200000,
       "cost_unit": "each",
@@ -7233,7 +8411,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-002",
@@ -7277,7 +8464,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-003",
@@ -7321,7 +8517,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Requires high-temperature waste stream (>200\u00b0C). Site-specific."
+      "notes": "Requires high-temperature waste stream (>200\u00b0C). Site-specific.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PRC-004",
@@ -7342,7 +8544,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 150,
       "cost_unit": "kW",
@@ -7354,8 +8556,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "process_heat",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 78,
@@ -7365,7 +8567,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Economics depend on local electricity vs gas price ratio. Feasibility is process-specific."
+      "notes": "Economics depend on local electricity vs gas price ratio. Feasibility is process-specific.",
+      "segment": "process",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "process",
+        "share": 0.5,
+        "elec_per_fuel": 0.8421
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PRC-005",
@@ -7409,7 +8622,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "No capital cost. Operational change only."
+      "notes": "No capital cost. Operational change only.",
+      "segment": "process",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-006",
@@ -7431,7 +8653,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 30000,
       "cost_unit": "each",
@@ -7454,7 +8676,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "laundry",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-007",
@@ -7475,7 +8706,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 0,
       "cost_unit": "each",
@@ -7498,7 +8729,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "plug_refrigeration",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-008",
@@ -7542,7 +8782,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Quick win. Inspect annually."
+      "notes": "Quick win. Inspect annually.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-009",
@@ -7586,7 +8835,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-010",
@@ -7607,7 +8865,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 35000,
       "cost_unit": "each",
@@ -7630,7 +8888,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-011",
@@ -7651,7 +8918,7 @@
       "savings_pct_high": 80,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 10000,
       "cost_unit": "each",
@@ -7663,8 +8930,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "air_to_blowers",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 25,
@@ -7674,7 +8941,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Compressed air is ~8x more expensive than equivalent blower power."
+      "notes": "Compressed air is ~8x more expensive than equivalent blower power.",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-012",
@@ -7695,7 +8971,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 600,
       "cost_unit": "kW",
@@ -7707,8 +8983,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "process_heat",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 70,
@@ -7718,7 +8994,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "process",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "process",
+        "share": 0.3,
+        "elec_per_fuel": 0.2667
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "PRC-013",
@@ -7739,7 +9026,7 @@
       "savings_pct_high": 18,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 25000,
       "cost_unit": "each",
@@ -7762,7 +9049,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-014",
@@ -7783,7 +9079,7 @@
       "savings_pct_high": 60,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 80000,
       "cost_unit": "each",
@@ -7806,7 +9102,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-015",
@@ -7840,8 +9145,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "condensate",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 32,
@@ -7851,7 +9156,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-016",
@@ -7874,7 +9188,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 20000,
       "cost_unit": "each",
@@ -7897,7 +9211,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-017",
@@ -7942,7 +9265,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Requires process engineering analysis. Highly site-specific."
+      "notes": "Requires process engineering analysis. Highly site-specific.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "PRC-018",
@@ -7963,7 +9295,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 15000,
       "cost_unit": "each",
@@ -7986,7 +9318,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-001",
@@ -8041,7 +9382,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Reduces both water cost and water heating energy."
+      "notes": "Reduces both water cost and water heating energy.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        2.0
+      ]
     },
     {
       "ecm_id": "WTR-002",
@@ -8066,7 +9416,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -8089,7 +9439,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_rejection",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Water-saving measure; energy effect negligible",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-003",
@@ -8124,8 +9483,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "condensate",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 30,
@@ -8135,7 +9494,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-004",
@@ -8181,7 +9549,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-005",
@@ -8227,7 +9604,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Savings depend on cooling tower size and local rainfall."
+      "notes": "Savings depend on cooling tower size and local rainfall.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Water-saving measure; energy effect negligible",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-006",
@@ -8286,7 +9672,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "WTR-007",
@@ -8322,8 +9714,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "hpwh",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 40,
@@ -8333,7 +9725,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-008",
@@ -8356,7 +9757,7 @@
       "savings_pct_high": 35,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 8000,
       "cost_unit": "each",
@@ -8379,7 +9780,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "laundry",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-009",
@@ -8402,7 +9812,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "DHW",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 1200,
       "cost_unit": "each",
@@ -8425,7 +9835,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "WTR-010",
@@ -8484,7 +9903,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Metering for leak detection; energy effect not modelled",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-011",
@@ -8508,7 +9936,7 @@
       "savings_pct_high": 35,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -8531,7 +9959,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "kitchen",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-012",
@@ -8556,7 +9993,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "HVAC",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 8000,
       "cost_unit": "each",
@@ -8579,7 +10016,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_rejection",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Water-saving measure; energy effect negligible",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-013",
@@ -8625,7 +10071,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-014",
@@ -8666,8 +10121,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "solar_dhw",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 50,
@@ -8677,7 +10132,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "floor",
+        0.01
+      ]
     },
     {
       "ecm_id": "WTR-015",
@@ -8701,7 +10165,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Other",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.03,
       "climate_adjustments": {},
       "cost_per_unit": 3500,
       "cost_unit": "each",
@@ -8724,7 +10188,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Reduces water cost; indirect reduction in pumping energy."
+      "notes": "Reduces water cost; indirect reduction in pumping energy.",
+      "segment": "irrigation",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "WTR-016",
@@ -8771,7 +10244,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Water-saving measure; energy effect negligible",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-001",
@@ -8794,7 +10276,7 @@
       "savings_pct_high": 8,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 1250,
       "cost_unit": "each",
@@ -8817,7 +10299,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Best economics at time of motor failure. Premature replacement rarely justified."
+      "notes": "Best economics at time of motor failure. Premature replacement rarely justified.",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "MTR-002",
@@ -8864,7 +10355,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "hp",
+        0.3
+      ]
     },
     {
       "ecm_id": "MTR-003",
@@ -8889,7 +10389,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 125000,
       "cost_unit": "each",
@@ -8912,7 +10412,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Regenerative drives can return up to 30% of energy to grid."
+      "notes": "Regenerative drives can return up to 30% of energy to grid.",
+      "segment": "elevators",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.02
+      ]
     },
     {
       "ecm_id": "MTR-004",
@@ -8934,7 +10443,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 10000,
       "cost_unit": "each",
@@ -8957,7 +10466,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "escalators",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-005",
@@ -8979,7 +10497,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 30000,
       "cost_unit": "each",
@@ -9002,7 +10520,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "conveyors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-006",
@@ -9023,7 +10550,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.6,
       "climate_adjustments": {},
       "cost_per_unit": 1500000,
       "cost_unit": "each",
@@ -9046,7 +10573,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "traction",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-007",
@@ -9068,7 +10604,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 1500,
       "cost_unit": "each",
@@ -9091,7 +10627,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Motors running below 50% load have poor power factor and efficiency."
+      "notes": "Motors running below 50% load have poor power factor and efficiency.",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "MTR-008",
@@ -9136,7 +10681,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Only applicable where utility charges for reactive demand."
+      "notes": "Only applicable where utility charges for reactive demand.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Power-factor correction cuts kVA charges, not kWh",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-009",
@@ -9158,7 +10712,7 @@
       "savings_pct_high": 6,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 1200,
       "cost_unit": "each",
@@ -9181,7 +10735,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Energy savings modest; main benefit is demand reduction and motor longevity."
+      "notes": "Energy savings modest; main benefit is demand reduction and motor longevity.",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.1
+      ]
     },
     {
       "ecm_id": "MTR-010",
@@ -9203,7 +10766,7 @@
       "savings_pct_high": 6,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 350,
       "cost_unit": "each",
@@ -9226,7 +10789,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "2-4% efficiency gain. Very short payback."
+      "notes": "2-4% efficiency gain. Very short payback.",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.5
+      ]
     },
     {
       "ecm_id": "MTR-011",
@@ -9250,7 +10822,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 3500,
       "cost_unit": "each",
@@ -9273,7 +10845,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "More energy-efficient than throttling with control valves."
+      "notes": "More energy-efficient than throttling with control valves.",
+      "segment": "pumps",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.05
+      ]
     },
     {
       "ecm_id": "MTR-012",
@@ -9297,7 +10878,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 5000,
       "cost_unit": "each",
@@ -9320,7 +10901,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "fans",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.05
+      ]
     },
     {
       "ecm_id": "MTR-013",
@@ -9344,7 +10934,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 3500,
       "cost_unit": "each",
@@ -9367,7 +10957,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "pumps",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "MTR-014",
@@ -9388,7 +10987,7 @@
       "savings_pct_high": 8,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 8000,
       "cost_unit": "each",
@@ -9411,7 +11010,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.05
+      ]
     },
     {
       "ecm_id": "MTR-015",
@@ -9432,7 +11040,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Motors",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -9455,7 +11063,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "motors",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.05
+      ]
     },
     {
       "ecm_id": "REF-001",
@@ -9477,7 +11094,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 5500,
       "cost_unit": "each",
@@ -9500,7 +11117,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "display_cases",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        1.5
+      ]
     },
     {
       "ecm_id": "REF-002",
@@ -9524,7 +11150,7 @@
       "savings_pct_high": 35,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 350,
       "cost_unit": "each",
@@ -9547,7 +11173,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "walk_ins",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        1.0
+      ]
     },
     {
       "ecm_id": "REF-003",
@@ -9569,7 +11204,7 @@
       "savings_pct_high": 70,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 200,
       "cost_unit": "each",
@@ -9592,7 +11227,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "display_cases",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        1.5
+      ]
     },
     {
       "ecm_id": "REF-004",
@@ -9638,7 +11282,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-005",
@@ -9661,7 +11314,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 300,
       "cost_unit": "each",
@@ -9684,7 +11337,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "walk_ins",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "REF-006",
@@ -9729,7 +11391,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Primary benefit: HFC elimination. Energy savings secondary."
+      "notes": "Primary benefit: HFC elimination. Energy savings secondary.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-007",
@@ -9751,7 +11422,7 @@
       "savings_pct_high": 60,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 55,
       "cost_unit": "fixture",
@@ -9763,8 +11434,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": true,
       "typical_rebate_per_unit": 15.0,
-      "interaction_group": "ref_cases",
-      "interaction_type": "additive",
+      "interaction_group": "display_case_led",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 15,
@@ -9774,7 +11445,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Also reduces refrigeration load: less heat from lamps. Stack with REF-001."
+      "notes": "Also reduces refrigeration load: less heat from lamps. Stack with REF-001.",
+      "segment": "display_cases",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "REF-008",
@@ -9820,7 +11497,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-009",
@@ -9842,7 +11528,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.4,
       "climate_adjustments": {},
       "cost_per_unit": 180,
       "cost_unit": "each",
@@ -9865,7 +11551,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "display_cases",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        1.0
+      ]
     },
     {
       "ecm_id": "REF-010",
@@ -9888,7 +11583,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Refrigeration",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.15,
       "climate_adjustments": {},
       "cost_per_unit": 3500,
       "cost_unit": "each",
@@ -9911,7 +11606,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "defrost",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.2
+      ]
     },
     {
       "ecm_id": "REF-011",
@@ -9956,7 +11660,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-012",
@@ -10001,7 +11714,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Primary driver is phasedown of HFCs under AIM Act."
+      "notes": "Primary driver is phasedown of HFCs under AIM Act.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-013",
@@ -10047,7 +11769,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "REF-014",
@@ -10095,7 +11826,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Dirty condensers raise head pressure 10-20%."
+      "notes": "Dirty condensers raise head pressure 10-20%.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-001",
@@ -10116,7 +11856,7 @@
       "savings_pct_high": 25,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 12500,
       "cost_unit": "each",
@@ -10128,8 +11868,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "leak_program",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 18,
@@ -10139,7 +11879,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Re-survey every 1-2 years. 15-30% of compressor capacity typically lost to leaks."
+      "notes": "Re-survey every 1-2 years. 15-30% of compressor capacity typically lost to leaks.",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-002",
@@ -10160,7 +11909,7 @@
       "savings_pct_high": 30,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 32000,
       "cost_unit": "each",
@@ -10183,7 +11932,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-003",
@@ -10204,7 +11962,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -10227,7 +11985,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-004",
@@ -10248,7 +12015,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 30000,
       "cost_unit": "each",
@@ -10271,7 +12038,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-005",
@@ -10292,7 +12068,7 @@
       "savings_pct_high": 80,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -10304,8 +12080,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "air_to_blowers",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 28,
@@ -10315,7 +12091,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Blower pressure typically <10 psig vs 100+ psig for compressed air."
+      "notes": "Blower pressure typically <10 psig vs 100+ psig for compressed air.",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-006",
@@ -10336,7 +12121,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Heating",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 15000,
       "cost_unit": "each",
@@ -10359,7 +12144,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Up to 90% of compressor input power is recoverable as heat."
+      "notes": "Up to 90% of compressor input power is recoverable as heat.",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-007",
@@ -10380,7 +12174,7 @@
       "savings_pct_high": 50,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.05,
       "climate_adjustments": {},
       "cost_per_unit": 8000,
       "cost_unit": "each",
@@ -10403,7 +12197,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "compressed_air_dryers",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-008",
@@ -10424,7 +12227,7 @@
       "savings_pct_high": 20,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 18000,
       "cost_unit": "each",
@@ -10447,7 +12250,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-009",
@@ -10491,7 +12303,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "1\u00b0F reduction in inlet air = 0.5% compressor efficiency gain."
+      "notes": "1\u00b0F reduction in inlet air = 0.5% compressor efficiency gain.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CMP-010",
@@ -10512,7 +12333,7 @@
       "savings_pct_high": 12,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Compressed air",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 5000,
       "cost_unit": "each",
@@ -10524,8 +12345,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "leak_program",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 18,
@@ -10535,7 +12356,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Ongoing program beyond initial survey. Best practice for sustained savings."
+      "notes": "Ongoing program beyond initial survey. Best practice for sustained savings.",
+      "segment": "compressed_air",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "CHP-001",
@@ -10582,7 +12412,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Best for 24/7 facilities with large thermal load. Thermal-to-electric ratio matters."
+      "notes": "Best for 24/7 facilities with large thermal load. Thermal-to-electric ratio matters.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Gas-fired CHP increases on-site combustion (Scope 1) to displace grid power",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-002",
@@ -10627,7 +12463,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Gas-fired fuel-cell CHP increases on-site combustion (Scope 1)",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-003",
@@ -10671,7 +12513,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Only applicable to facilities with significant organic waste streams."
+      "notes": "Only applicable to facilities with significant organic waste streams.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Biogas CHP needs a site-specific biogas supply \u2014 assess separately",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-004",
@@ -10718,7 +12566,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Gas-fired trigeneration increases on-site combustion (Scope 1)",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-005",
@@ -10765,7 +12619,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Gas-fired CHP increases on-site combustion (Scope 1)",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-006",
@@ -10810,7 +12670,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Requires existing high-pressure steam system. >5 MW typical."
+      "notes": "Requires existing high-pressure steam system. >5 MW typical.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Steam-turbine CHP burns additional fuel on site",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-007",
@@ -10856,7 +12722,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Biomass CHP needs a site-specific biomass supply \u2014 assess separately",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "CHP-008",
@@ -10902,7 +12774,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Hydrogen supply not modelled \u2014 assess separately",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "STM-001",
@@ -10948,7 +12826,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "15-30% of traps typically failed. Re-survey every 1-2 years."
+      "notes": "15-30% of traps typically failed. Re-survey every 1-2 years.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-002",
@@ -10983,8 +12870,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "steam_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 22,
@@ -10994,7 +12881,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "STM-003",
@@ -11028,8 +12921,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "condensate",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 28,
@@ -11039,7 +12932,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-004",
@@ -11060,7 +12962,7 @@
       "savings_pct_high": 10,
       "savings_fuel": "NATURAL_GAS",
       "affected_end_use": "Steam",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.1,
       "climate_adjustments": {},
       "cost_per_unit": 25000,
       "cost_unit": "each",
@@ -11083,7 +12985,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "heat_recovery",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-005",
@@ -11128,7 +13039,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-006",
@@ -11173,7 +13093,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-007",
@@ -11218,7 +13147,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-008",
@@ -11263,7 +13201,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-009",
@@ -11298,8 +13245,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "steam_insulation",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 22,
@@ -11309,7 +13256,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "STM-010",
@@ -11354,7 +13307,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-011",
@@ -11398,7 +13360,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "STM-012",
@@ -11444,7 +13415,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "1% excess O\u2082 reduction saves ~0.4% fuel."
+      "notes": "1% excess O\u2082 reduction saves ~0.4% fuel.",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-001",
@@ -11492,7 +13472,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Cross-reference with HVC-011. IRA 30% ITC (commercial Sec. 48)."
+      "notes": "Cross-reference with HVC-011. IRA 30% ITC (commercial Sec. 48).",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.34
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "ELC-002",
@@ -11528,8 +13522,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": true,
       "typical_rebate_per_unit": 500.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "hpwh",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 60,
@@ -11539,7 +13533,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "high",
       "last_updated": "2026-06-01",
-      "notes": "Cross-reference with HVC-014."
+      "notes": "Cross-reference with HVC-014.",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "water_heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.2667
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "per_1000sf",
+        0.04
+      ]
     },
     {
       "ecm_id": "ELC-003",
@@ -11563,7 +13571,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 12000,
       "cost_unit": "each",
@@ -11575,8 +13583,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "induction",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 55,
@@ -11586,7 +13594,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Induction 2-3\u00d7 more efficient than gas. Improves kitchen air quality."
+      "notes": "Induction 2-3\u00d7 more efficient than gas. Improves kitchen air quality.",
+      "segment": "cooking",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "cooking",
+        "share": 0.5,
+        "elec_per_fuel": 0.3765
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-004",
@@ -11632,7 +13654,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "TCO analysis required. Includes charger infrastructure costs."
+      "notes": "TCO analysis required. Includes charger infrastructure costs.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Fleet fuel is mobile combustion outside the building energy baseline",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-005",
@@ -11653,7 +13684,7 @@
       "savings_pct_high": 40,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 200,
       "cost_unit": "kW",
@@ -11665,8 +13696,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "process_heat",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 75,
@@ -11676,7 +13707,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": "Only economic where electricity is cheap relative to gas (<3:1 ratio)."
+      "notes": "Only economic where electricity is cheap relative to gas (<3:1 ratio).",
+      "segment": "process",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "process",
+        "share": 0.5,
+        "elec_per_fuel": 0.8081
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "ELC-006",
@@ -11723,7 +13765,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "Enabling infrastructure. Energy savings realized when fleet is electrified."
+      "notes": "Enabling infrastructure. Energy savings realized when fleet is electrified.",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Fleet infrastructure \u2014 outside the building energy baseline",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-007",
@@ -11768,7 +13819,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Forklift fuel is outside the building energy baseline",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-008",
@@ -11790,7 +13850,7 @@
       "savings_pct_high": 38,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 250,
       "cost_unit": "kW",
@@ -11802,8 +13862,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "process_heat",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 75,
@@ -11813,7 +13873,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "process",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "process",
+        "share": 0.5,
+        "elec_per_fuel": 0.8081
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "ELC-009",
@@ -11837,7 +13908,7 @@
       "savings_pct_high": 45,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.5,
       "climate_adjustments": {},
       "cost_per_unit": 10000,
       "cost_unit": "each",
@@ -11849,8 +13920,8 @@
       "ira_credit_pct": 0.0,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "induction",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 55,
@@ -11860,7 +13931,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "cooking",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "cooking",
+        "share": 0.5,
+        "elec_per_fuel": 0.3765
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-010",
@@ -11906,7 +13991,13 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Electric heat trace adds electric load; not an efficiency or electrification measure",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "ELC-011",
@@ -11953,7 +14044,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.2429
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "tons",
+        1.0
+      ]
     },
     {
       "ecm_id": "ELC-012",
@@ -11999,7 +14104,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "exclude",
+      "conversion": null,
+      "exclusion_reason": "Outdoor radiant heating adds load; not an efficiency or electrification measure",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-013",
@@ -12022,7 +14136,7 @@
       "savings_pct_high": 65,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.2,
       "climate_adjustments": {},
       "cost_per_unit": 15000,
       "cost_unit": "each",
@@ -12045,7 +14159,21 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": "COP of 3-5 vs direct electric resistance."
+      "notes": "COP of 3-5 vs direct electric resistance.",
+      "segment": "laundry",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "laundry",
+        "share": 0.2,
+        "elec_per_fuel": 0.25
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-014",
@@ -12066,7 +14194,7 @@
       "savings_pct_high": 55,
       "savings_fuel": "ELECTRICITY",
       "affected_end_use": "Process",
-      "pct_of_end_use": 1.0,
+      "pct_of_end_use": 0.3,
       "climate_adjustments": {},
       "cost_per_unit": 400,
       "cost_unit": "kW",
@@ -12078,8 +14206,8 @@
       "ira_credit_pct": 0.3,
       "common_utility_rebate": false,
       "typical_rebate_per_unit": 0.0,
-      "interaction_group": "",
-      "interaction_type": "none",
+      "interaction_group": "process_heat",
+      "interaction_type": "exclusive",
       "interaction_factor": 1.0,
       "prerequisite_ecms": [],
       "sequence_priority": 72,
@@ -12089,7 +14217,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "process",
+      "model": "convert",
+      "conversion": {
+        "end_use": "other",
+        "segment": "process",
+        "share": 0.3,
+        "elec_per_fuel": 0.2667
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     },
     {
       "ecm_id": "ELC-015",
@@ -12133,7 +14272,16 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "medium",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "reduce",
+      "conversion": null,
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": [
+        "site",
+        100000
+      ]
     },
     {
       "ecm_id": "ELC-016",
@@ -12177,7 +14325,18 @@
       "data_source": "DOE/ASHRAE/CBECS",
       "confidence_level": "low",
       "last_updated": "2026-06-01",
-      "notes": ""
+      "notes": "",
+      "segment": "",
+      "model": "convert",
+      "conversion": {
+        "end_use": "heating",
+        "segment": "",
+        "share": 1.0,
+        "elec_per_fuel": 0.2833
+      },
+      "exclusion_reason": "",
+      "overlap_family": "",
+      "quantity_basis": null
     }
   ]
 }

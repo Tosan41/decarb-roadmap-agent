@@ -134,6 +134,12 @@ def _parse_record(m: dict) -> ECMRecord:
         scope_impact=_derive_scope_impact(
             m["domain"], _ft_from_name(m["savings_fuel"]), m["name"]
         ),
+        segment=m.get("segment", ""),
+        model=m.get("model", "reduce"),
+        conversion=m.get("conversion"),
+        exclusion_reason=m.get("exclusion_reason", ""),
+        overlap_family=m.get("overlap_family", ""),
+        quantity_basis=m.get("quantity_basis"),
     )
 
 
@@ -170,6 +176,10 @@ def filter_ecms(
     applicable = []
 
     for ecm in ecm_database:
+        # 0. Measures not credited as building decarbonization (see exclusion_reason)
+        if ecm.model == "exclude":
+            continue
+
         # 1. Building type
         if building.building_type not in ecm.applicable_building_types:
             continue
@@ -211,7 +221,8 @@ def filter_ecms(
         # 7. Domain exclusions
         if not include_renewables and ecm.domain == "Renewables":
             continue
-        if not include_electrification and ecm.domain == "Electrification":
+        if not include_electrification and (ecm.domain == "Electrification"
+                                            or ecm.model == "convert"):
             continue
 
         applicable.append(ecm)

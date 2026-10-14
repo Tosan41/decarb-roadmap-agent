@@ -8,6 +8,8 @@ recalculate_financials    Re-derive metrics after interaction adjustments.
 """
 
 from __future__ import annotations
+
+import math
 from src.models import (
     ECMRecord, BuildingProfile, NormalizedEnergy, PortfolioInput,
     AppliedECM, FuelType, ScopeImpact,
@@ -67,11 +69,44 @@ def _get_end_use_fraction(
 # Cost unit → quantity mapping
 # ---------------------------------------------------------------------------
 
+FLOOR_HEIGHT_FT = 13.0     # floor-to-floor
+WINDOW_WALL_RATIO = 0.30
+SF_PER_TON = 400.0
+SF_PER_HP = 300.0
+
+
+def envelope_areas(building: BuildingProfile) -> dict[str, float]:
+    """Roof, wall and window areas (sf) for a square footprint — a planning estimate."""
+    floors = max(1, building.num_floors or 1)
+    footprint = building.gross_area_sf / floors
+    perimeter = 4.0 * math.sqrt(footprint)
+    gross_wall = perimeter * FLOOR_HEIGHT_FT * floors
+    return {"floor": building.gross_area_sf, "roof": footprint,
+            "wall": gross_wall * (1 - WINDOW_WALL_RATIO), "window": gross_wall * WINDOW_WALL_RATIO,
+            "envelope": gross_wall + footprint, "foundation": perimeter * 4.0}
+
+
 def _unit_quantity(ecm: ECMRecord, building: BuildingProfile) -> float:
     """Map a cost_unit code to the estimated building quantity."""
     u = ecm.cost_unit
     area = building.gross_area_sf
     kw   = building.peak_demand_kw or 0.0
+
+    if ecm.quantity_basis:
+        basis, f = ecm.quantity_basis
+        geo = envelope_areas(building)
+        if basis in geo:
+            # area basis; fixture-priced measures at ~1 fixture per 100 sf of that area
+            return geo[basis] * f / (100.0 if u == "fixture" else 1.0)
+        if basis == "per_1000sf":
+            return max(1.0, round(area / 1000.0 * f))
+        if basis == "site":
+            return float(max(1, math.ceil(area / f)))
+        if basis == "tons":
+            return area / SF_PER_TON * f
+        if basis == "hp":
+            return area / SF_PER_HP * f
+        # "output": sized by the engine from delivered energy (src/us_engine.py)
 
     if u == "sf":
         return area
@@ -165,9 +200,9 @@ def _compute_metrics(
     lifetime_co2 = co2_savings_tons * useful_life_years
     mac = (net_cost - net_annual_savings * useful_life_years) / max(lifetime_co2, 0.1)
 
-    if payback <= 3:
+    if round(payback, 1) <= 3:   # phase follows the reported (rounded) payback
         phase = 1
-    elif payback <= 7:
+    elif round(payback, 1) <= 7:
         phase = 2
     else:
         phase = 3
@@ -289,6 +324,7 @@ def calculate_ecm_financials(
         scope2_co2_savings_tons=round(scope2_co2, 2),
         installed_cost=round(installed_cost),
         net_cost_after_incentives=round(net_cost),
+        quantity=units,
         **metrics,
     )
 

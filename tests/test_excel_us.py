@@ -59,12 +59,12 @@ class TestStructure:
         assert len(wb.worksheets) == 10
         assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]
         for name in ("KBTU_PER_KWH", "EF_GAS_THERM", "DISCOUNT_RATE", "BLD_ELEC_RATE",
-                     "BLD_CO2_PER_KBTU", "BLD_S1_SHARE"):
+                     "BLD_GRID_EF"):
             assert name in wb.defined_names
 
     def test_derived_values_are_formulas(self, path):
         ws = load_workbook(path)[PHASE_TABS[1]]
-        for key in ("kwh", "annual", "co2", "s1", "cost", "net", "payback", "npv", "irr", "mac"):
+        for key in ("kbtu", "annual", "co2", "s1", "cost", "net", "payback", "npv", "irr", "mac"):
             assert str(ws[f"{C[key]}2"].value).startswith("="), key
         assert "RATE(" not in str(ws[f"{C['irr']}2"].value)        # Newton helper, not RATE
         assert "confirm with contractor quote" in ws[f"{C['ref']}2"].value
@@ -93,10 +93,13 @@ class TestValues:
         assert float(val(es, "B19")) == pytest.approx(roadmap.total_net_cost, abs=5)
         assert float(val(es, "B21")) == pytest.approx(roadmap.portfolio_npv, rel=0.003)
 
-    def test_electricity_rate_change_flows_through(self, calc):
+    def test_electricity_rate_change_flows_through(self, roadmap, calc):
+        # The workbook is a sensitivity on the selected measures: a new rate reprices
+        # their kWh (the measure selection itself is a model output)
         xl, val, idx = calc
         key = idx["BUILDING PROFILES'!K2"]                       # electricity rate input
         sol = xl.calculate(inputs={key: 0.20})
-        fresh = run_decarb_analysis(PortfolioInput(client_name="HQ", buildings=[hq(electricity_rate=0.20)]))
+        kwh = sum(e.elec_kwh_saved for e in roadmap.all_ecms)
         k = idx["EXECUTIVE SUMMARY'!B20"]
-        assert float(sol[k].value[0][0]) == pytest.approx(fresh.total_annual_savings, rel=0.003)
+        assert float(sol[k].value[0][0]) == pytest.approx(
+            roadmap.total_annual_savings + kwh * (0.20 - 0.12), rel=0.003)

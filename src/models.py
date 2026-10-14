@@ -274,6 +274,14 @@ class ECMRecord:
 
     scope_impact: "ScopeImpact | None" = None  # auto-derived if None
 
+    # Energy-accounting model (US; see data/generate_ecm_db.py and src/us_engine.py)
+    segment: str = ""                 # niche part of the end use ("" = whole end use)
+    model: str = "reduce"             # reduce | convert | generate | exclude
+    conversion: Optional[dict] = None  # convert: end_use, segment, share, elec_per_fuel
+    exclusion_reason: str = ""
+    overlap_family: str = ""          # controls family whose combined cut is capped
+    quantity_basis: Optional[list] = None  # [basis, factor] — see financial_engine._unit_quantity
+
     code_baseline: str = ""
     exceeds_code: bool = True
     ipmvp_option: str = ""
@@ -313,6 +321,9 @@ class AppliedECM:
     interaction_adjusted: bool = False
     pre_interaction_savings_pct: float = 0.0
     interaction_note: str = ""
+    elec_kwh_saved: float = 0.0      # interactive, negative = added (electrification)
+    gas_therms_saved: float = 0.0
+    quantity: float = 0.0            # priced quantity (cost_unit) — shown in the workbook
 
 
 # ---------------------------------------------------------------------------

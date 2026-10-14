@@ -1734,6 +1734,233 @@ E("ELC-016","Agricultural/greenhouse electrification",
 ]
 
 # ============================================================
+# ENERGY-ACCOUNTING ASSUMPTIONS (added 2026-10)
+# ------------------------------------------------------------
+# Until now every measure claimed 100% of its end use (pct_of_end_use = 1.0)
+# and savings were summed against the untouched baseline, so a portfolio could
+# "save" several times its own energy. The tables below make each measure's
+# scope explicit; src/us_engine.py applies measures in order to the remaining
+# energy of each end use, fuel and segment. All values are engineering
+# assumptions (Veridis), to be refined with audit data.
+# ============================================================
+
+# Sub-domain → (segment, share of the end use the measure can touch).
+# Whole-system measures keep share 1.0 and act on every segment of the end use.
+SEGMENTS = {
+    # Lighting
+    "Interior lighting": ("interior", 0.80), "High-bay lighting": ("interior", 0.80),
+    "Laboratory lighting": ("interior", 0.80), "Exterior lighting": ("exterior", 0.08),
+    "Exterior controls": ("exterior", 0.08), "Garage lighting": ("garage", 0.10),
+    "Display case lighting": ("display_case", 0.05), "Exit/emergency lighting": ("exit", 0.02),
+    "Stairwell lighting": ("stairwell", 0.04), "Decorative lighting": ("decorative", 0.02),
+    "Sports/gym lighting": ("gym", 0.15), "Daylighting controls": ("perimeter", 0.30),
+    "Daylighting": ("perimeter", 0.30), "Human-centric lighting": ("interior", 0.80),
+    # HVAC (electric pool = cooling + electric heating)
+    "Server room cooling": ("server_room", 0.05), "Cooling tower": ("heat_rejection", 0.15),
+    "Humidity control": ("humidity", 0.05), "Guest room controls": ("guest_rooms", 0.50),
+    # Gas heating
+    "Heat recovery": ("heat_recovery", 0.10),
+    # Plug loads
+    "Vending": ("vending", 0.02), "Break room": ("break_room", 0.05), "Displays": ("displays", 0.03),
+    "Medical equipment": ("medical", 0.30), "IT equipment": ("computers", 0.40),
+    "Office equipment": ("office_equipment", 0.50), "Kitchen equipment": ("kitchen", 0.40),
+    "Refrigeration": ("plug_refrigeration", 0.05), "UPS systems": ("ups", 0.10),
+    # Other electric loads (motors, process, refrigeration, compressed air)
+    "Elevators": ("elevators", 0.30), "Escalators": ("escalators", 0.05),
+    "Conveyors": ("conveyors", 0.30), "Traction power": ("traction", 0.60),
+    "Pumps": ("pumps", 0.20), "Fans": ("fans", 0.20), "Motor upgrades": ("motors", 0.40),
+    "Motor controls": ("motors", 0.40), "Power transmission": ("motors", 0.40),
+    "Industrial motors": ("motors", 0.40), "Laundry": ("laundry", 0.20),
+    "Kitchen": ("kitchen", 0.20), "Cooking": ("cooking", 0.50), "Site irrigation": ("irrigation", 0.03),
+    "Display cases": ("display_cases", 0.40), "Walk-in coolers": ("walk_ins", 0.30),
+    "Defrost": ("defrost", 0.15),
+    "Compressed air": ("compressed_air", 0.30), "Leak management": ("compressed_air", 0.30),
+    "Compressors": ("compressed_air", 0.30), "Controls": ("compressed_air", 0.30),
+    "System design": ("compressed_air", 0.30), "Dryers": ("compressed_air_dryers", 0.05),
+}
+# Measure-specific overrides where the sub-domain is too broad
+SEGMENT_OVERRIDES = {
+    "LTG-011": ("stairwell", 0.04),          # stairwell & utility-room controls
+    "LTG-005": ("interior", 0.80),
+    "PLG-012": ("vending", 0.02),            # drink-fridge setback
+    "PRC-005": ("process", 1.0),
+}
+
+# Measures that convert a fuel load to electricity: (end use converted, segment,
+# share, electricity kBtu added per fuel kBtu removed = old efficiency / new COP)
+CONVERSIONS = {
+    "HVC-011": ("heating", "", 1.0, 0.85 / 2.5),     # ASHP, seasonal COP 2.5 vs 85% boiler
+    "ELC-001": ("heating", "", 1.0, 0.85 / 2.5),
+    "HVC-012": ("heating", "", 1.0, 0.85 / 3.5),     # GSHP, COP 3.5
+    "ELC-011": ("heating", "", 1.0, 0.85 / 3.5),
+    "HVC-014": ("water_heating", "", 1.0, 0.80 / 3.0),   # HPWH, COP 3.0 vs 80% gas heater
+    "ELC-002": ("water_heating", "", 1.0, 0.80 / 3.0),
+    "HVC-020": ("water_heating", "pool", 0.30, 0.80 / 4.0),
+    "ELC-003": ("other", "cooking", 0.50, 0.32 / 0.85),  # induction vs gas range
+    "ELC-009": ("other", "cooking", 0.50, 0.32 / 0.85),
+    "ELC-013": ("other", "laundry", 0.20, 0.75 / 3.0),   # heat pump dryer
+    "PRC-004": ("other", "process", 0.50, 0.80 / 0.95),
+    "ELC-005": ("other", "process", 0.50, 0.80 / 0.99),
+    "ELC-008": ("other", "process", 0.50, 0.80 / 0.99),
+    "PRC-012": ("other", "process", 0.30, 0.80 / 3.0),
+    "ELC-014": ("other", "process", 0.30, 0.80 / 3.0),
+    "ELC-016": ("heating", "", 1.0, 0.85 / 3.0),
+}
+
+# On-site generation: share of post-efficiency grid electricity offset
+GENERATION = {"REN-001", "REN-002", "REN-006", "REN-008", "REN-013", "REN-016", "REN-017"}
+
+# Not credited as building decarbonization measures in this model
+EXCLUSIONS = {
+    "CHP-001": "Gas-fired CHP increases on-site combustion (Scope 1) to displace grid power",
+    "CHP-002": "Gas-fired fuel-cell CHP increases on-site combustion (Scope 1)",
+    "CHP-004": "Gas-fired trigeneration increases on-site combustion (Scope 1)",
+    "CHP-005": "Gas-fired CHP increases on-site combustion (Scope 1)",
+    "CHP-006": "Steam-turbine CHP burns additional fuel on site",
+    "REN-011": "Gas microturbine CHP increases on-site combustion (Scope 1)",
+    "CHP-003": "Biogas CHP needs a site-specific biogas supply — assess separately",
+    "CHP-007": "Biomass CHP needs a site-specific biomass supply — assess separately",
+    "CHP-008": "Hydrogen supply not modelled — assess separately",
+    "REN-014": "Hydrogen supply not modelled — assess separately",
+    "REN-003": "Battery storage shifts energy and cuts demand charges; it does not save energy",
+    "ELC-004": "Fleet fuel is mobile combustion outside the building energy baseline",
+    "ELC-006": "Fleet infrastructure — outside the building energy baseline",
+    "ELC-007": "Forklift fuel is outside the building energy baseline",
+    "ELC-010": "Electric heat trace adds electric load; not an efficiency or electrification measure",
+    "ELC-012": "Outdoor radiant heating adds load; not an efficiency or electrification measure",
+    "MTR-008": "Power-factor correction cuts kVA charges, not kWh",
+    "WTR-002": "Water-saving measure; energy effect negligible",
+    "WTR-005": "Water-saving measure; energy effect negligible",
+    "WTR-012": "Water-saving measure; energy effect negligible",
+    "WTR-016": "Water-saving measure; energy effect negligible",
+    "WTR-010": "Metering for leak detection; energy effect not modelled",
+}
+
+# Alternatives that duplicate each other — only the best one per building is kept
+EXCLUSIVE = {
+    "heat_pump_type": ["HVC-011", "HVC-012", "ELC-001", "ELC-011"],
+    "hpwh": ["HVC-014", "ELC-002", "WTR-007"],
+    "induction": ["ELC-003", "ELC-009"],
+    "process_heat": ["PRC-004", "ELC-005", "ELC-008", "PRC-012", "ELC-014"],
+    "hw_reset": ["HVC-045", "CTL-018"],
+    "cooling_tower": ["HVC-022", "HVC-041"],
+    "chiller_sequencing": ["HVC-027", "CTL-016"],
+    "ddc_upgrade": ["HVC-042", "CTL-017"],
+    "display_case_led": ["LTG-010", "REF-007"],
+    "condensate": ["PRC-015", "WTR-003", "STM-003"],
+    "steam_insulation": ["STM-002", "STM-009"],
+    "air_to_blowers": ["CMP-005", "PRC-011"],
+    "leak_program": ["CMP-001", "CMP-010"],
+    "solar_dhw": ["REN-005", "REN-015", "WTR-014"],
+    "wind": ["REN-006", "REN-013"],
+    "roof_insulation": ["ENV-001", "ENV-017", "ENV-021"],
+    "wall_insulation": ["ENV-002", "ENV-020", "ENV-022"],
+    "window_upgrade": ["ENV-003", "ENV-016"],
+    "air_sealing": ["ENV-005", "ENV-010", "ENV-019"],
+    "vav_conversion": ["HVC-021", "HVC-044"],
+    "vrf": ["HVC-013", "HVC-032"],
+}
+
+# Controls/operations families: their combined cut of an end use is capped
+# (src/us_engine.py OVERLAP_CAPS) because they target the same waste.
+OVERLAP = {
+    "hvac_controls": ["HVC-004", "HVC-005", "HVC-025", "HVC-026", "HVC-027", "HVC-033",
+                      "HVC-035", "HVC-036", "HVC-042", "HVC-043", "CTL-001", "CTL-002",
+                      "CTL-003", "CTL-004", "CTL-005", "CTL-006", "CTL-009", "CTL-010",
+                      "CTL-011", "CTL-014", "CTL-015", "CTL-016", "CTL-017", "CTL-019",
+                      "HVC-034", "HVC-039"],
+    "lighting_controls": ["LTG-004", "LTG-005", "LTG-007", "LTG-009", "LTG-011", "LTG-015",
+                          "LTG-016", "LTG-019"],
+    "plug_controls": ["PLG-001", "PLG-002", "PLG-006", "PLG-007", "PLG-008", "PLG-009",
+                      "PLG-011", "PLG-014", "CTL-012", "CTL-020"],
+    "heating_controls": ["HVC-010", "HVC-045", "CTL-018", "CTL-013"],
+}
+
+
+# Cost quantity basis (src/financial_engine._unit_quantity). Previously "each"
+# meant one unit per building (smart power strips for a whole office: $37) and
+# every "sf" measure was priced on floor area (window film on 150,000 sf).
+#   floor/roof/wall/window/envelope/foundation: area × factor
+#   per_1000sf: devices per 1,000 sf of floor area
+#   site: one system per <factor> sf (at least one)
+#   tons: cooling capacity at 400 sf/ton × factor;  hp: 300 sf/hp × factor
+#   output: sized from the energy the measure delivers (on-site generation)
+QUANTITY = {
+    # Envelope
+    "ENV-001": ("roof", 1.0), "ENV-006": ("roof", 1.0), "ENV-007": ("roof", 1.0),
+    "ENV-017": ("roof", 1.0), "ENV-021": ("roof", 1.0),
+    "ENV-002": ("wall", 1.0), "ENV-015": ("wall", 1.0), "ENV-020": ("wall", 1.0),
+    "ENV-022": ("wall", 1.0), "ENV-013": ("wall", 1.0), "ENV-010": ("wall", 1.0),
+    "ENV-003": ("window", 1.0), "ENV-004": ("window", 1.0), "ENV-011": ("window", 1.0),
+    "ENV-016": ("window", 1.0), "ENV-012": ("window", 1.0), "ENV-018": ("window", 1.0),
+    "ENV-005": ("envelope", 1.0), "ENV-019": ("envelope", 1.0), "ENV-014": ("foundation", 1.0),
+    "ENV-008": ("site", 50_000), "ENV-009": ("per_1000sf", 0.1),
+    # Lighting — niche areas priced on their own share of floor area
+    "LTG-004": ("floor", 0.30), "LTG-020": ("floor", 0.02), "LTG-017": ("per_1000sf", 0.2),
+    "LTG-002": ("floor", 0.08), "LTG-006": ("floor", 0.10), "LTG-007": ("floor", 0.08),
+    "LTG-010": ("floor", 0.05), "LTG-011": ("floor", 0.04), "LTG-012": ("floor", 0.02),
+    "LTG-013": ("floor", 0.04), "LTG-014": ("floor", 0.08), "LTG-018": ("floor", 0.02),
+    "LTG-022": ("floor", 0.15), "LTG-003": ("floor", 0.8), "LTG-005": ("per_1000sf", 2.0),
+    # HVAC devices and systems
+    "HVC-006": ("per_1000sf", 0.1), "HVC-033": ("per_1000sf", 2.0), "HVC-034": ("per_1000sf", 0.04),
+    "HVC-040": ("per_1000sf", 0.05), "HVC-043": ("per_1000sf", 0.1), "HVC-014": ("per_1000sf", 0.04),
+    "ELC-002": ("per_1000sf", 0.04), "CTL-007": ("per_1000sf", 2.0), "CTL-009": ("per_1000sf", 1.0),
+    "CTL-017": ("per_1000sf", 1.0),
+    "HVC-001": ("tons", 1.0), "HVC-002": ("tons", 1.0), "HVC-011": ("tons", 1.0),
+    "HVC-012": ("tons", 1.0), "HVC-013": ("tons", 1.0), "HVC-028": ("tons", 0.3),
+    "HVC-032": ("tons", 1.0), "HVC-038": ("tons", 0.05), "ELC-001": ("tons", 1.0),
+    "ELC-011": ("tons", 1.0), "HVC-003": ("hp", 1.0), "MTR-002": ("hp", 0.3),
+    # Plug loads and fixtures
+    "PLG-001": ("per_1000sf", 5.0), "PLG-007": ("per_1000sf", 5.0), "PLG-008": ("per_1000sf", 5.0),
+    "PLG-005": ("per_1000sf", 0.04), "PLG-012": ("per_1000sf", 0.04), "PLG-011": ("per_1000sf", 0.1),
+    "PLG-014": ("per_1000sf", 0.1), "PLG-010": ("per_1000sf", 1.0), "WTR-001": ("per_1000sf", 2.0),
+    "WTR-009": ("per_1000sf", 0.2),
+    # Motors and refrigeration devices
+    "MTR-001": ("per_1000sf", 0.2), "MTR-007": ("per_1000sf", 0.2), "MTR-009": ("per_1000sf", 0.1),
+    "MTR-010": ("per_1000sf", 0.5), "MTR-011": ("per_1000sf", 0.05), "MTR-012": ("per_1000sf", 0.05),
+    "MTR-014": ("per_1000sf", 0.05), "MTR-015": ("per_1000sf", 0.05), "MTR-003": ("per_1000sf", 0.02),
+    "REF-001": ("per_1000sf", 1.5), "REF-002": ("per_1000sf", 1.0), "REF-003": ("per_1000sf", 1.5),
+    "REF-005": ("per_1000sf", 0.2), "REF-009": ("per_1000sf", 1.0), "REF-010": ("per_1000sf", 0.2),
+    # Solar thermal collectors (~1 sf of collector per 100 sf of floor)
+    "REN-005": ("floor", 0.01), "REN-015": ("floor", 0.01), "WTR-014": ("floor", 0.01),
+    # On-site generation sized from delivered energy
+    **{eid: ("output", 1.0) for eid in GENERATION},
+}
+# Unit costs of a few dollars per "fixture" are per sf of lit area — relabel
+UNIT_FIXES = {"LTG-002": "sf", "LTG-006": "sf", "LTG-007": "sf", "LTG-014": "sf"}
+# Remaining "each" measures are plant/system-level: one per 100,000 sf (at least one)
+DEFAULT_EACH = ("site", 100_000)
+
+
+def apply_accounting_assumptions(measures: list[dict]) -> None:
+    excl_group = {eid: g for g, ids in EXCLUSIVE.items() for eid in ids}
+    family = {eid: f for f, ids in OVERLAP.items() for eid in ids}
+    for m in measures:
+        eid = m["ecm_id"]
+        seg, share = SEGMENT_OVERRIDES.get(eid) or SEGMENTS.get(m["sub_domain"], ("", 1.0))
+        m["segment"], m["pct_of_end_use"] = seg, share
+        m["model"], m["conversion"], m["exclusion_reason"] = "reduce", None, ""
+        if eid in CONVERSIONS:
+            use, cseg, cshare, ratio = CONVERSIONS[eid]
+            m["model"] = "convert"
+            m["conversion"] = {"end_use": use, "segment": cseg, "share": cshare,
+                               "elec_per_fuel": round(ratio, 4)}
+            m["segment"], m["pct_of_end_use"] = cseg, cshare
+        elif eid in GENERATION:
+            m["model"] = "generate"
+        elif eid in EXCLUSIONS:
+            m["model"], m["exclusion_reason"] = "exclude", EXCLUSIONS[eid]
+        if eid in excl_group:
+            m["interaction_group"], m["interaction_type"] = excl_group[eid], "exclusive"
+        m["overlap_family"] = family.get(eid, "")
+        m["cost_unit"] = UNIT_FIXES.get(eid, m["cost_unit"])
+        basis = QUANTITY.get(eid) or (DEFAULT_EACH if m["cost_unit"] == "each" else None)
+        m["quantity_basis"] = list(basis) if basis else None
+
+
+apply_accounting_assumptions(MEASURES)
+
+# ============================================================
 # Write output
 # ============================================================
 DOMAINS = [

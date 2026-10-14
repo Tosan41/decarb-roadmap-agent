@@ -580,6 +580,15 @@ def _next_steps(rm, lp, today: date) -> list[str]:
 
 def generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
                        as_of: Optional[date] = None) -> str:
+    import matplotlib
+    # Two "$" in one line (e.g. "$3.7M gross → $3.3M net") would otherwise be
+    # rendered as mathtext and the dollar signs swallowed
+    with matplotlib.rc_context({"text.parse_math": False}):
+        return _generate_exec_memo(roadmap, output_path, as_of)
+
+
+def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
+                        as_of: Optional[date] = None) -> str:
     from matplotlib.backends.backend_pdf import PdfPages
     from src.mac_curve import generate_mac_curve
     from src.output.glide_path import generate_glide_path

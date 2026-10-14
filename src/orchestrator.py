@@ -10,7 +10,7 @@ from src.egrid import STATE_TO_SUBREGION, EGRID_SUBREGIONS
 from src.weather import get_climate_normals
 from src.normalization import normalize_building
 from src.ecm_database import load_ecm_database, filter_ecms
-from src.financial_engine import calculate_ecm_financials
+from src.us_engine import analyse_building
 from src.roadmap_builder import build_roadmap
 
 
@@ -23,8 +23,9 @@ def run_decarb_analysis(
     Steps:
       1. Normalize energy data for each building using eGRID emission factor
          and climate-zone weather normals.
-      2. Filter the ECM database and calculate financials for each building.
-      3. Build the phased roadmap (interactions, glide path, gap analysis).
+      2. Filter the ECM database; apply measures with interactive, fuel-consistent
+         energy accounting (src/us_engine.py).
+      3. Build the phased roadmap (glide path, targets, gap analysis).
 
     The EU-Germany locale (portfolio.locale == Locale.DE) runs the parallel
     German data layer in src/de/ instead.
@@ -51,9 +52,9 @@ def run_decarb_analysis(
             include_renewables=portfolio.include_renewables,
             include_electrification=portfolio.include_electrification,
         )
-        for ecm in applicable:
-            applied = calculate_ecm_financials(ecm, building, normalized, portfolio)
-            if applied.annual_co2_savings_tons > 0.1 and applied.annual_cost_savings > 0:
-                all_applied.append(applied)
+        subregion = egrid_subregion or STATE_TO_SUBREGION.get(building.state, "RFCW")
+        # Interactive, fuel-consistent savings (src/us_engine.py)
+        all_applied.extend(analyse_building(
+            building, normalized, applicable, portfolio, EGRID_SUBREGIONS[subregion]["ef"]))
 
-    return build_roadmap(portfolio, all_applied, normalized_buildings)
+    return build_roadmap(portfolio, all_applied, normalized_buildings, apply_interactions=False)

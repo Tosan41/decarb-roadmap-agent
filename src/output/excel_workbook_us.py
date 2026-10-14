@@ -64,10 +64,11 @@ def _input(cell, fmt: str | None = None) -> None:
 COLS = [
     ("id", "ECM ID", 10, "t"), ("name", "Measure", 34, "t"), ("domain", "Domain", 14, "t"),
     ("bld", "Building", 18, "t"), ("scope", "Scope", 10, "t"), ("year", "Impl. Year", 9, "t"),
-    ("phase", "Phase", 6, "t"), ("fuel", "Fuel saved", 12, "in"), ("enduse", "End use", 12, "t"),
+    ("phase", "Phase", 6, "t"), ("enduse", "End use", 12, "t"),
     ("demand", "Demand-charge eligible", 9, "in"),
-    ("kbtu", "kBtu saved/yr (after interactions)", 14, "in"),
-    ("kwh", "kWh saved", 12, "f"), ("therms", "Therms saved", 11, "f"),
+    ("kwh", "kWh saved/yr (after interactions; negative = added)", 14, "in"),
+    ("therms", "Therms saved/yr (after interactions)", 12, "in"),
+    ("kbtu", "kBtu saved/yr", 13, "f"),
     ("energy", "Energy $ savings", 12, "f"), ("demand_usd", "Demand $ savings", 12, "f"),
     ("annual", "Annual $ savings", 12, "f"),
     ("co2", "CO₂ savings (t/yr)", 10, "f"), ("s1", "Scope 1 (t)", 9, "f"), ("s2", "Scope 2 (t)", 9, "f"),
@@ -90,19 +91,15 @@ def _row_formulas(r: int) -> dict[str, str]:
     c = {k: f"${v}{r}" for k, v in C.items()}
     b = lambda name: f"INDEX({name},{c['brow']})"
     return {
-        "kwh": f'=IF({c["fuel"]}="ELECTRICITY",{c["kbtu"]}/KBTU_PER_KWH,0)',
-        "therms": f'=IF({c["fuel"]}="NATURAL_GAS",{c["kbtu"]}/KBTU_PER_THERM,0)',
-        "energy": (f'=IF({c["fuel"]}="ELECTRICITY",{c["kwh"]}*{b("BLD_ELEC_RATE")},'
-                   f'IF({c["fuel"]}="NATURAL_GAS",{c["therms"]}*{b("BLD_GAS_RATE")},'
-                   f'{c["kbtu"]}*OTHER_FUEL_RATE))'),
-        "demand_usd": (f'=IF(AND({c["fuel"]}="ELECTRICITY",{c["demand"]}="Yes"),'
-                       f'{c["kwh"]}/(8760*DEMAND_LOAD_FACTOR)*{b("BLD_DEMAND_CHARGE")}*12,0)'),
+        "kbtu": f"={c['kwh']}*KBTU_PER_KWH+{c['therms']}*KBTU_PER_THERM",
+        "energy": f"={c['kwh']}*{b('BLD_ELEC_RATE')}+{c['therms']}*{b('BLD_GAS_RATE')}",
+        "demand_usd": (f'=IF({c["demand"]}="Yes",'
+                       f'MAX(0,{c["kwh"]})/(8760*DEMAND_LOAD_FACTOR)*{b("BLD_DEMAND_CHARGE")}*12,0)'),
         "annual": f"={c['energy']}+{c['demand_usd']}",
-        "co2": f"={c['kbtu']}*{b('BLD_CO2_PER_KBTU')}",
-        "s1": (f'=IF({c["scope"]}="Scope 1",{c["co2"]},IF({c["scope"]}="Scope 2",0,'
-               f'IF({c["scope"]}="Scope 1 → 2",{c["co2"]},{c["co2"]}*{b("BLD_S1_SHARE")})))'),
-        "s2": (f'=IF({c["scope"]}="Scope 1",0,IF({c["scope"]}="Scope 2",{c["co2"]},'
-               f'IF({c["scope"]}="Scope 1 → 2",0,{c["co2"]}*(1-{b("BLD_S1_SHARE")}))))'),
+        # Fuel-specific: gas → Scope 1, grid electricity → Scope 2 (added kWh count against)
+        "s1": f"={c['therms']}*EF_GAS_THERM",
+        "s2": f"={c['kwh']}/1000*{b('BLD_GRID_EF')}",
+        "co2": f"={c['s1']}+{c['s2']}",
         "cost": f"={c['unit_cost']}*{c['qty']}*{c['region']}",
         "ira": f'=IF({c["ira_flag"]}="Yes",{c["cost"]}*{c["ira_pct"]},0)',
         "rebate": f'=IF({c["reb_flag"]}="Yes",{c["reb_unit"]}*{c["qty"]},0)',
@@ -173,7 +170,6 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("EF_GAS_THERM", "Natural gas emission factor", 0.00531, "tCO₂e/therm", "EPA GHG emission factors"),
         ("DEMAND_LOAD_FACTOR", "Load factor for demand savings", 0.3, "",
          "Veridis assumption: kW reduction = kWh saved / (8,760 h × load factor)"),
-        ("OTHER_FUEL_RATE", "Other fuels — $ per kBtu saved", 0.00002, "$/kBtu", "Veridis assumption (fallback)"),
         ("DISCOUNT_RATE", "Discount rate", port.discount_rate, "", "Portfolio input (Veridis default 6%)"),
         ("BASE_YEAR", "Base year", port.base_year, "year", "Portfolio input"),
         ("TARGET_YEAR", "Target year", port.target_year, "year", "Portfolio input"),
@@ -195,13 +191,26 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("Benchmark", "ASHRAE 90.1-2022 / CBECS 2018 median site EUI by building type"),
         ("Emission factors", "EPA eGRID 2022 subregion factor per building (Building Profiles); "
                              "natural gas 0.00531 tCO₂e/therm"),
-        ("Savings", "Mid-range savings % of the affected end use, climate-adjusted; diminishing-"
-                    "returns interactions applied (kBtu column is after interactions)"),
-        ("CO₂ per measure", "kBtu saved × building CO₂ intensity (tCO₂e per kBtu); scope split by "
-                            "measure type and the building's gas/electric share"),
-        ("Costs", "ECM database v1.0 unit costs (RSMeans-based) × estimated quantity × regional factor"),
+        ("Energy accounting", "Baseline split into end use × fuel (CBECS shares matched to metered gas "
+                              "and electricity). Measures act in order (efficiency → electrification "
+                              "→ on-site generation; cost-effective first) on the energy remaining "
+                              "after earlier measures; niche measures (exit signs, stairwells, "
+                              "server rooms…) act only on their share of the end use; controls "
+                              "families are capped. Total savings can never exceed the baseline."),
+        ("Electrification", "Heat pumps remove the gas load they replace and add electricity at the "
+                            "seasonal COP (ASHP 2.5, GSHP 3.5, HPWH 3.0; lower in cold climates) — "
+                            "kWh saved is negative"),
+        ("Measure screening", "Kept if it saves ≥ 0.1 tCO₂e/yr after interactions and pays back "
+                              "within its useful life (electrification exempt — it is a Scope 1 "
+                              "lever); gas CHP, storage, fleet and water-only measures not credited"),
+        ("CO₂ per measure", "Fuel-specific: therms × 0.00531 tCO₂e (Scope 1) + kWh × the building's "
+                            "eGRID factor (Scope 2)"),
+        ("Costs", "ECM database v1.0 unit costs (RSMeans-based) × estimated quantity × regional factor. "
+                  "Quantities: roof/wall/window areas from floor area and floors (square footprint, "
+                  "13 ft floors, 30% glazing); devices per 1,000 sf; plant measures one per 100,000 sf; "
+                  "PV sized from delivered kWh (1,300 kWh/kWdc)"),
         ("Incentives", "IRA ITC % on installed cost where eligible; utility rebate per unit"),
-        ("Financials", "Constant annual savings: NPV over useful life, IRR via RATE (capped at 500%), "
+        ("Financials", "Constant annual savings: NPV over useful life, IRR by Newton iteration (capped at 500%), "
                        "payback = net cost / net annual savings; MAC = (net cost − lifetime net "
                        "savings) / lifetime CO₂ (undiscounted)"),
         ("Phase & year", "Model output (by payback at generation); not recalculated when inputs change"),
@@ -248,7 +257,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ws_bp.cell(i, 23, f"=H{i}*K{i}+I{i}*L{i}+M{i}*N{i}*12").number_format = USD
     nb = len(port.buildings) + 1
     for col, nm in (("A", "BLD_NAMES"), ("K", "BLD_ELEC_RATE"), ("L", "BLD_GAS_RATE"),
-                    ("N", "BLD_DEMAND_CHARGE"), ("S", "BLD_CO2_PER_KBTU"), ("T", "BLD_S1_SHARE")):
+                    ("N", "BLD_DEMAND_CHARGE"), ("F", "BLD_GRID_EF")):
         _name(wb, nm, BP, f"${col}$2:${col}${nb}")
     for j, w in enumerate([22, 12, 18, 14, 10, 11, 11, 13, 11, 11, 10, 10, 10, 11, 11, 11, 11, 13, 13, 9, 9, 10, 14], start=1):
         ws_bp.column_dimensions[L(j)].width = w
@@ -262,15 +271,15 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                       key=lambda e: e.simple_payback_years)
         for i, e in enumerate(ecms):
             r = 2 + i
-            qty = _unit_quantity(e.ecm, e.building)
+            qty = e.quantity or _unit_quantity(e.ecm, e.building)
             vals = {
                 "id": e.ecm.ecm_id, "name": e.ecm.name, "domain": e.ecm.domain,
                 "bld": e.building.name,
                 "scope": e.ecm.scope_impact.value if e.ecm.scope_impact else "Scope 1 & 2",
                 "year": e.implementation_year, "phase": e.recommended_phase,
-                "fuel": e.ecm.savings_fuel.name, "enduse": e.ecm.affected_end_use,
+                "enduse": e.ecm.affected_end_use,
                 "demand": "Yes" if e.ecm.affected_end_use in DEMAND_END_USES else "No",
-                "kbtu": e.annual_energy_savings_kbtu,
+                "kwh": e.elec_kwh_saved, "therms": e.gas_therms_saved,
                 "unit_cost": e.ecm.cost_per_unit, "unit": e.ecm.cost_unit, "qty": qty,
                 "region": e.ecm.regional_cost_factor,
                 "ira_flag": "Yes" if e.ecm.ira_eligible else "No", "ira_pct": e.ecm.ira_credit_pct,
