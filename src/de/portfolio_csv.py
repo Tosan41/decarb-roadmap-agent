@@ -27,6 +27,7 @@ OPTIONAL = [
     "facade_insulated", "windows", "roof_insulated", "unheated_basement", "ventilation",
     "cooling", "cooling_age", "led", "automation", "pv", "solar_thermal", "isfp",
     "owner_occupied", "income_bonus", "hp_efficiency_bonus", "waermeplan", "population",
+    "units",
 ]
 
 _TYPES: dict[str, BuildingType] = {}
@@ -224,6 +225,9 @@ def parse_german_portfolio_csv(data: bytes | str, budget_tier: BudgetTier = Budg
             district_heating_available=r.flag("dh_available"),
             flow_temp_c=r.num("flow_temp", 70, lo=25, hi=95, integer=True),
             boiler_age_years=r.num("boiler_age", 20, lo=0, hi=80, integer=True),
+            # Wohnungen / Nutzungseinheiten — GModG §60b/§60c apply from 6; blank = unknown
+            num_units=(None if (u := r.num("units", -1, lo=1, hi=100_000, integer=True)) == -1
+                       else u),
             hydraulic_balancing_done=r.flag("hydraulic_balancing"),
             facade_insulated=r.flag("facade_insulated"),
             roof_insulated=r.flag("roof_insulated"),

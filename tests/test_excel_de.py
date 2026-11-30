@@ -159,7 +159,12 @@ class TestMemo:
         text = "\n".join(captured)
         assert len(images) == 2                                  # MAC curve + glide path
         assert text.count("[means]") >= 5                        # interpretation after each section
-        assert "[risk]" in text and "GEG §72" in text and "MEPS" in text
+        assert "[risk]" in text and "GModG" in text and "MEPS" in text
+        assert "former GEG §§71–73 are repealed" in text
+        # No text may present the repealed rules as live obligations
+        for stale in ("operating limit of GEG §72", "must meet the 65%", "GEG §71 is already in force",
+                      "GEG §71(9)"):
+            assert stale not in text, stale
         assert "BEFORE signing contracts" in text
         assert (tmp_path / "m.pdf").stat().st_size > 50_000
 

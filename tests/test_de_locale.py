@@ -125,17 +125,19 @@ class TestWaermeplan:
         r = check_waermeplan("80331", as_of=AS_OF)
         assert r.municipality == "München"
         assert r.deadline == date(2026, 6, 30)
-        assert r.geg71_effective == date(2026, 7, 1)
-        assert r.geg71_in_effect is True
+        assert r.plan_due_passed is True
+        # The heat plan no longer triggers a 65% rule (former GEG §71, repealed by the GModG)
+        assert not any("65%" in m for m in r.messages)
+        assert any("WPG §27" in m for m in r.messages)
 
-    def test_before_deadline_not_in_effect(self):
-        assert check_waermeplan("80331", as_of=date(2026, 3, 1)).geg71_in_effect is False
+    def test_before_deadline(self):
+        assert check_waermeplan("80331", as_of=date(2026, 3, 1)).plan_due_passed is False
 
     def test_unlisted_plz_needs_population_class(self):
         r = check_waermeplan("97072", as_of=AS_OF)
-        assert r.municipality is None and r.deadline is None and r.geg71_in_effect is None
+        assert r.municipality is None and r.deadline is None and r.plan_due_passed is None
         small = check_waermeplan("97072", population_class="up_to_100k", as_of=AS_OF)
-        assert small.deadline == date(2028, 6, 30) and small.geg71_in_effect is False
+        assert small.deadline == date(2028, 6, 30) and small.plan_due_passed is False
 
     def test_no_unverified_designation(self):
         r = check_waermeplan("10115", as_of=AS_OF)
@@ -338,8 +340,12 @@ class TestPipeline:
         d = roadmap.locale_details["buildings"][0]
         assert d["epc_before"] == "F"
         assert d["heat_generator"] == _id("H06")
-        assert any(step["ref"].startswith("GEG §71c") for step in d["geg71_path"])
-        assert d["waermeplan"].geg71_in_effect is True
+        path = d["heating_law_path"]
+        assert path[0]["ref"].startswith("GModG") and "repealed" in path[0]["text"]
+        assert any(s["ref"] == "GModG §42(2)" and "H06" in s["text"] for s in path)
+        assert any(s["ref"] == "GModG §60b" and s["year"] is None for s in path)   # units unknown
+        assert not any("GEG §71" in s["ref"] or "GEG §72" in s["ref"] for s in path)
+        assert d["waermeplan"].plan_due_passed is True
 
     def test_german_gap_closure(self):
         rm = run_german_analysis(portfolio(munich(), target_reduction_pct=100), as_of=AS_OF)

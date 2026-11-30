@@ -113,12 +113,15 @@ class TestPortfolioAnalysis:
         ld = roadmap.locale_details
         assert ld["beg_total_eur"] == sum(d["beg_total_eur"] for d in ld["buildings"])
 
-    def test_geg72_deadline_pulls_heat_pump_forward(self, roadmap):
+    def test_repealed_geg72_no_longer_pulls_heat_pump_forward(self, roadmap):
+        # GEG §72 (30-year boiler limit) was repealed by the GModG (29 Jul 2026): the
+        # heat generator follows its phase and ordering constraints, not the boiler's age
         wz = next(d for d in roadmap.locale_details["buildings"] if d["building"] == "Lager Würzburg")
-        h02 = next(a.implementation_year for a in roadmap.all_ecms
-                   if a.building.name == "Lager Würzburg" and a.ecm.ecm_id == "ECM-DE-H02")
-        assert wz["heat_generator_year"] == h02 + 1          # hard prerequisite still first
-        assert any("GEG §72" in n for n in wz["schedule_notes"])
+        gen = next(a for a in roadmap.all_ecms
+                   if a.building.name == "Lager Würzburg" and a.ecm.ecm_id == wz["heat_generator"])
+        assert gen.recommended_phase >= gen.ecm.phase
+        assert not any("legal deadline" in n for n in wz["schedule_notes"])
+        assert not wz["context"].deadlines
 
 
 class TestDeadlineScheduling:

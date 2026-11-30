@@ -86,6 +86,9 @@ class GermanBuilding:
     # Systems & condition
     flow_temp_c: int = 70               # design supply (Vorlauf) temperature
     boiler_age_years: int = 20
+    # Dwellings / independent units (Wohnungen / selbständige Nutzungseinheiten); decides
+    # whether GModG §60b/§60c apply (≥6). None = unknown.
+    num_units: Optional[int] = None
     hydraulic_balancing_done: bool = False
     facade_insulated: bool = False
     window_type: str = "double"         # single | double | triple
@@ -121,6 +124,8 @@ class GermanBuilding:
             raise ValueError(f"din_zone must be 1–15, got {self.din_zone}")
         if self.num_floors < 1:
             raise ValueError("num_floors must be at least 1")
+        if self.num_units is not None and self.num_units < 1:
+            raise ValueError("num_units must be at least 1 when given")
         if self.window_type not in ("single", "double", "triple"):
             raise ValueError(f"window_type must be single/double/triple, got {self.window_type!r}")
 

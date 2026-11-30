@@ -68,6 +68,7 @@ DE_DEFAULTS: dict = {
     "de_dh_avail":    False,
     "de_flow_temp":   70,
     "de_boiler_age":  25,
+    "de_units":       None,
     "de_hydraulic":   False,
     "de_facade":      False,
     "de_windows":     "Double glazing",
@@ -168,8 +169,7 @@ def preview_rows(buildings) -> list[dict]:
             "Heat kWh": f"{b.heating_fuel_kwh:,.0f}",
             "Elec kWh": f"{b.electricity_kwh:,.0f}",
             "Wärmeplan pathway": b.waermeplan_pathway.value,
-            "GEG §71 in force": ("yes" if wp.geg71_in_effect else
-                                 "no" if wp.geg71_in_effect is False else "set population"),
+            "Heat plan due": (f"{wp.deadline:%d %b %Y}" if wp.deadline else "set population"),
         })
     return rows
 
@@ -262,6 +262,10 @@ def render_building_form(S, section, fh) -> None:
                         key="de_flow_temp")
         fh("≤55 °C lets a full heat pump run efficiently; otherwise envelope work comes first.")
         st.number_input("Boiler age (years)", min_value=0, max_value=60, step=1, key="de_boiler_age")
+        st.number_input("Dwellings / units (Nutzungseinheiten)", min_value=1, step=1,
+                        key="de_units", placeholder="Optional")
+        fh("From 6 units, GModG §60b requires a dated heating inspection (pre-2009 systems by "
+           "30 Sep 2027).")
         st.checkbox("Hydraulic balancing done", key="de_hydraulic")
     with s2:
         st.selectbox("Windows", list(WINDOW_LABELS), key="de_windows")
@@ -371,6 +375,7 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         district_heating_available=bool(S.get("de_dh_avail")),
         flow_temp_c=int(S["de_flow_temp"]),
         boiler_age_years=int(S["de_boiler_age"]),
+        num_units=int(S["de_units"]) if S.get("de_units") is not None else None,
         hydraulic_balancing_done=bool(S.get("de_hydraulic")),
         facade_insulated=bool(S.get("de_facade")),
         window_type=WINDOW_LABELS[S["de_windows"]],
@@ -444,7 +449,7 @@ def epc_benchmark_html(norm, bd=None) -> str:
 
 
 def regulatory_panel_html(rm, money) -> str:
-    """Results-page panel: Wärmeplan, GEG §71 compliance path, EPC change, BEG."""
+    """Results-page panel: Wärmeplan, GModG heating-law path, EPC change, BEG."""
     return "".join(regulatory_panels(rm, money))
 
 
@@ -455,7 +460,7 @@ def regulatory_panels(rm, money) -> list[str]:
         wp = bd["waermeplan"]
         steps = "".join(
             f"<li><b>{s['year'] or '—'} · {escape(s['ref'])}</b> — {escape(s['text'])}</li>"
-            for s in bd["geg71_path"]
+            for s in bd["heating_law_path"]
         )
         notes = bd["selection_notes"] + bd["schedule_notes"]
         notes_html = ("<h4>Sequencing decisions</h4><ul>"
@@ -465,7 +470,7 @@ def regulatory_panels(rm, money) -> list[str]:
             f'<h4>Wärmeplan — {escape(wp.municipality or "municipality not in bundled table")}</h4>'
             + "<br>".join(escape(m) for m in wp.messages[1:])
             + f'<br>Pathway used: <b>{escape(bd["pathway"])}</b>'
-            f'<h4>GEG §71 compliance path</h4><ul>{steps}</ul>'
+            f'<h4>Heating law path (GModG, formerly GEG)</h4><ul>{steps}</ul>'
             '<h4>EPC and funding</h4>'
             f'EPC today <b>{bd["epc_before"]}</b> ({bd["primary_eui_before"]:,.0f} kWh/m² primary). '
             f'{escape(bd["meps"])}'

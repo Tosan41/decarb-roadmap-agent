@@ -162,12 +162,13 @@ MEASURES = [
         effects=[reduce("heating", r(10, 20)), reduce("dhw", r(10, 20))],
         sizing={"unit": "kw_heat", "cost_per_unit": 150, "min_cost": 8000},
         cost_low=8000, cost_high=25000, life=20, cost_tier="Medium", payback="5–8 years",
-        beg=0, geg="§71, §71(9), §72",
+        beg=0, geg="GModG §43 (green-fuel shares)",
         applicability=["non_condensing_boiler", "heat_generator"],
         phase_note="Bridge only — NOT a long-term solution.",
-        notes="Fossil systems no longer receive BEG since 2024. GEG §72 means transitional "
-              "only. New gas boilers must be H₂-ready. Recommended only in a hydrogen network "
-              "area or when no heat pump / district heating conversion is selected.",
+        notes="Fossil systems no longer receive BEG since 2024. A new gas boiler installed after "
+              "29 Jul 2026 must draw green fuel: 10% from 2029, 15% 2030, 30% 2035, 60% 2040 "
+              "(GModG §43). Recommended only in a hydrogen network area or when no heat pump / "
+              "district heating conversion is selected.",
         assumptions=["€150/kW heating capacity, min. €8,000 (spec range €8,000–25,000 for "
                      "typical sizes)."]),
     ecm("H06", "Heat pump conversion", "Wärmepumpe", H,
@@ -179,10 +180,10 @@ MEASURES = [
         sizing={"unit": "kw_heat", "cost_per_unit": 300, "min_cost": 15000},
         cost_low=15000, cost_high=50000, life=20, cost_tier="High",
         payback="8–15 yr before subsidy, 5–10 yr after", maintenance=0.015,
-        beg=30, beg_bonuses=["efficiency", "speed", "income"], geg="§71, §71c",
+        beg=30, beg_bonuses=["efficiency", "speed", "income"], geg="GModG §42(2) (no green-fuel quota)",
         applicability=["fossil_boiler", "heat_generator"],
         prerequisites=["H02"], ordered_after=["E01", "E02", "E03", "E04"],
-        notes="THE central Scope 1 measure. GEG §71 requires ≥65% renewable. Needs ≤55°C "
+        notes="THE central Scope 1 measure; carries no green-fuel quota (GModG §42). Needs ≤55°C "
               "Vorlauftemperatur — if not achievable, do envelope measures first (otherwise "
               "the agent recommends H07 hybrid). Sized on the heat load remaining after "
               "envelope measures.",
@@ -199,11 +200,12 @@ MEASURES = [
         sizing={"unit": "kw_heat", "cost_per_unit": 200, "min_cost": 12000},
         cost_low=12000, cost_high=25000, life=20, cost_tier="Medium", payback="6–10 years",
         maintenance=0.015, beg=30, beg_funded_share=0.70,
-        beg_bonuses=["efficiency", "speed", "income"], geg="§71, §71h",
+        beg_bonuses=["efficiency", "speed", "income"], geg="GModG §43(5) (hybrid)",
         applicability=["fossil_boiler", "heat_generator"],
         prerequisites=["H02"], ordered_after=["E01", "E02", "E03", "E04"],
-        notes="Meets GEG §71 if the heat pump covers ≥65% of annual demand. Good for "
-              "buildings that can't achieve low flow temperatures.",
+        notes="Meets GModG §43 if the heat pump delivers ≥30% of the peak boiler's output at "
+              "part-load point A (40% bivalent-alternative). Good for buildings that can't "
+              "achieve low flow temperatures.",
         assumptions=["Heat pump covers 70% of space heating; DHW stays on the boiler.",
                      "'Lower rate than full heat pump' modelled as the heat pump rate on the "
                      "heat pump share of cost (70%).",
@@ -215,11 +217,12 @@ MEASURES = [
                  {"type": "convert", "end_use": "dhw", "to": "district_heating", "coverage": 1.0}],
         sizing={"unit": "kw_heat", "cost_per_unit": 150, "min_cost": 5000},
         cost_low=5000, cost_high=30000, life=30, cost_tier="Medium",
-        beg=30, beg_bonuses=["speed", "income"], geg="§71, §71b",
+        beg=30, beg_bonuses=["speed", "income"], geg="GModG §42(2) (Hausübergabestation)",
         applicability=["fossil_boiler", "heat_generator"],
         ordered_after=["H02", "E01", "E02", "E03", "E04"],
         phase_note="Phase 2 or 3.",
-        notes="MUST check Wärmeplan — in a Fernwärme-Vorranggebiet this may be mandated. DH "
+        notes="MUST check Wärmeplan — a municipal connection mandate (Anschluss- und "
+              "Benutzungszwang) may apply; a WPG designation alone creates none. DH "
               "emission factor varies hugely (0.05–0.25 kg CO₂/kWh): always use the local "
               "factor. Purchased heat is Scope 2 under the GHG Protocol, so this moves "
               "emissions from Scope 1 to Scope 2.",
@@ -377,7 +380,7 @@ MEASURES = [
                   "scop": 2.7}],
         sizing={"unit": "dhw_unit", "cost_per_unit": 3750, "kwh_heat_per_unit": 4000},
         cost_low=2500, cost_high=5000, life=15, cost_tier="Low", payback="5–8 years",
-        beg=30, geg="§71c", applicability=["fossil_heat"],
+        beg=30, geg="GModG §42(2) (heat pump)", applicability=["fossil_heat"],
         excluded_by=["H06", "H08"],
         notes="Easy Scope 1 reduction. Independent of main heating conversion.",
         assumptions=["'BEG: yes, as heating system component' modelled at the 30% heat pump "
@@ -389,7 +392,7 @@ MEASURES = [
         effects=[reduce("dhw", r(40, 60))],
         sizing={"unit": "m2_collector_dhw", "cost_per_unit": 650},
         cost_low=500, cost_high=800, life=20, cost_tier="Medium", payback="8–15 years",
-        beg=25, geg="§71e", applicability=["non_electric_heat", "no_solar_thermal"],
+        beg=25, geg="GModG §43(3), §44 (Solar Keymark)", applicability=["non_electric_heat", "no_solar_thermal"],
         notes="More common in Germany than the US. Often combined with heat pump.",
         assumptions=["Collector yield 450 kWh/(m²·a) for DHW."]),
     ecm("W03", "DHW circulation optimization", "Zirkulationspumpenoptimierung", W,
@@ -410,7 +413,7 @@ MEASURES = [
         effects=[reduce("all", r(10, 20), group=CTRL)],
         sizing={"unit": "m2_floor", "cost_per_unit": 30},
         cost_low=20, cost_high=40, life=15, cost_tier="Medium", payback="5–8 years",
-        beg=15, isfp=True, geg="§71a (Gebäudeautomation)",
+        beg=15, isfp=True, geg="GModG §56 (Gebäudeautomatisierung; scope not verified)",
         applicability=["automation_below_b"],
         notes="EN 15232 classes: D (none) → C (basic) → B (advanced) → A (high). D to B can "
               "save 20–30% on heating."),
@@ -421,7 +424,7 @@ MEASURES = [
                   "incremental_over": "ECM-DE-A01", "overlap_group": CTRL}],
         sizing={"unit": "m2_floor", "cost_per_unit": 60},
         cost_low=40, cost_high=80, life=15, cost_tier="High", payback="7–12 years",
-        geg="§71a (Gebäudeautomation)", applicability=["automation_below_a"],
+        geg="GModG §56 (Gebäudeautomatisierung; scope not verified)", applicability=["automation_below_a"],
         prerequisites=["A01"],
         assumptions=["Spec's 20–35% is read as Class A vs the original Class D/C; after A01 "
                      "only the increment is credited: 1 − (1 − A02)/(1 − A01)."]),
@@ -431,7 +434,7 @@ MEASURES = [
         effects=[reduce("all", r(5, 10), group=CTRL)],
         sizing={"unit": "lump", "cost_per_unit": 10000, "m2_per_unit": 5000},
         cost_low=5000, cost_high=15000, life=10, cost_tier="Low", payback="2–4 years",
-        geg="§71a (Gebäudeautomation)",
+        geg="GModG §56 (Gebäudeautomatisierung; scope not verified)",
         notes="Prerequisite for ISO 50001. Makes Energieauditpflicht easier."),
 
     # ------------------------------------------------------------------ Kühlung
@@ -505,7 +508,7 @@ MEASURES = [
         effects=[reduce("heating", r(10, 25))],
         sizing={"unit": "m2_collector_heating", "cost_per_unit": 550},
         cost_low=400, cost_high=700, life=20, cost_tier="Medium",
-        beg=25, geg="§71e", applicability=["renewables", "non_electric_heat"],
+        beg=25, geg="GModG §43(3), §44 (Solar Keymark)", applicability=["renewables", "non_electric_heat"],
         assumptions=["Collector yield 350 kWh/(m²·a) for heating support."]),
 
     # ------------------------------------------------------------------ Stromverbraucher

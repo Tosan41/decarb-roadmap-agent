@@ -57,8 +57,8 @@ for ph in roadmap.phases:
     print(f"Phase {ph.phase_number} ({ph.start_year}–{ph.end_year}): {len(ph.ecms)} measures, "
           f"€{ph.total_installed_cost:,.0f} gross / €{ph.total_net_cost:,.0f} after BEG")
 print(f"BEG subsidies: €{details['beg_total_eur']:,.0f}")
-print("GEG §71 path:")
-for step in details["geg71_path"]:
+print("Heating law path (GModG):")
+for step in details["heating_law_path"]:
     print(f"  {step['year'] or '—'} · {step['ref']}: {step['text']}")
 
 fp = roadmap.funded_package

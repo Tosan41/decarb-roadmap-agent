@@ -22,7 +22,9 @@ def german_barriers_and_levers(
         barriers.append("Heating pathway depends on the municipal Wärmeplan designation")
         barriers.append("Installer capacity (Fachkräftemangel) for heat pump and envelope work")
         actions.append("Replace the remaining fossil heating per the Wärmeplan (heat pump or "
-                       "district heating) — GEG §72(4) ends fossil boiler operation after 2044")
+                       "district heating) — there is no legal end date since the GModG, but new "
+                       "gas/oil boilers carry rising green-fuel shares (§43) and a supplier quota "
+                       "towards climate-neutral fuels by 2045 is proposed (§42a)")
     if remaining_gap_pct > 10:
         barriers.append("Capital constraints: remaining measures exceed current budget; BEG "
                         "funding must be approved before contracts are signed")
@@ -75,9 +77,9 @@ def german_gap_closure(
     if s1 > 0:
         plan["scope1"] = [
             {"option": "Heat pump or district heating per Wärmeplan", "annual_cost": None,
-             "quality": "High", "note": f"{s1:.0f} tCO₂e/yr Scope 1 remaining — GEG §71 path"},
+             "quality": "High", "note": f"{s1:.0f} tCO₂e/yr Scope 1 remaining — no quota on heat pumps (GModG §42)"},
             {"option": "Biomethane supply contract", "annual_cost": round(s1 * 110),
-             "quality": "Medium", "note": "Counts toward GEG §71(9) gas shares; verify "
+             "quality": "Medium", "note": "Counts toward GModG §43 green-fuel shares; verify "
                                           "certification"},
             {"option": "Green hydrogen", "annual_cost": round(s1 * 250), "quality": "Medium",
              "note": "Only in a designated hydrogen network area"},

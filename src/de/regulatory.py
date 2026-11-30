@@ -1,6 +1,16 @@
 """
 German regulatory framing for deliverables (spec §2.1, §7 item 7):
-GEG §71 compliance path, EPBD MEPS exposure, and methodology references.
+heating-law path under the Gebäudemodernisierungsgesetz (GModG), dated
+obligations used by the scheduler and the budget view, EPBD MEPS exposure,
+and methodology references.
+
+Legal basis (primary sources read 30 Nov 2026 on gesetze-im-internet.de):
+the Gebäudeenergiegesetz is now titled "Gebäudemodernisierungsgesetz – GModG",
+last amended by Art. 4 of the law of 23 Jul 2026 (BGBl. 2026 I Nr. 226), title
+change effective 29 Jul 2026. GEG §§71–73 (65% renewable heating, 30-year boiler
+limit, 2044 fossil end date) are "(weggefallen)". New gas/oil/LPG heating in
+existing buildings now carries rising green-fuel shares (§43); heat pumps and
+district heating carry none (§42).
 """
 
 from __future__ import annotations
@@ -9,13 +19,26 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
-from src.de.models import GermanBuilding, HeatingSystem, NON_CONDENSING_BOILERS
+from src.de.models import FOSSIL_BOILERS, GermanBuilding, HeatingSystem
 from src.de.waermeplan import WaermeplanResult
 
-# GEG §72(4): no fossil-fuelled boiler operation after 31 Dec 2044.
-FOSSIL_HEATING_END_YEAR = 2045
-# GEG §72(1)–(3): constant-temperature boilers must be replaced after 30 years.
-BOILER_MAX_AGE_YEARS = 30
+GMODG_CITATION = "GModG, last amended by Art. 4 G v. 23.7.2026 (BGBl. 2026 I Nr. 226)"
+GMODG_EFFECTIVE = date(2026, 7, 29)
+# §43(1): minimum share of heat from biomethane / bio-oil / biogenic LPG / hydrogen for
+# gas-, oil- or LPG-fired systems newly installed in existing buildings after 29 Jul 2026
+GREEN_FUEL_SHARES = {2029: 10, 2030: 15, 2035: 30, 2040: 60}
+# §60b(1): inspection + optimisation of water-based heating (not heat pumps) in buildings
+# with ≥6 dwellings / independent units; pre-Oct-2009 systems by 30 Sep 2027, later
+# systems within one year after 15 years of operation.
+INSPECTION_MIN_UNITS = 6
+INSPECTION_LEGACY_DEADLINE = date(2027, 9, 30)
+INSPECTION_AFTER_YEARS = 15
+# Not a legal limit: typical service life of a gas/oil boiler (VDI 2067 order of
+# magnitude, Veridis assumption) — used only to flag breakdown risk.
+BOILER_TYPICAL_LIFE_YEARS = 20
+
+INSPECTION_ECM = "ECM-DE-H04"     # Heizungsprüfung und -optimierung
+
 
 @dataclass(frozen=True)
 class RegulatoryRule:
@@ -32,30 +55,86 @@ class RegulatoryRule:
     verified: str        # what was confirmed on the primary source, and what was not
 
 
+_GII = "https://www.gesetze-im-internet.de/geg/"
+_READ = " (read 30 Nov 2026)"
+
 REGULATORY_RULES: dict[str, RegulatoryRule] = {
     "GEG_72": RegulatoryRule(
         key="GEG_72",
-        name="GEG §72(1) — 30-year operating limit for constant-temperature boilers",
-        version="GEG 2024 → Gebäudemodernisierungsgesetz (GModG)",
+        name="Former GEG §72 — 30-year boiler limit and 2044 fossil end date",
+        version=GMODG_CITATION,
         jurisdiction="Germany (federal)",
-        effective="Repealed 2026 (secondary sources: 29 Jul 2026)",
-        status="REPEALED — marked '(weggefallen)' in the official consolidated text",
+        effective="Repealed with effect from 29 Jul 2026",
+        status="REPEALED — '§ 72 (weggefallen)'",
         in_force=False,
-        source="https://www.gesetze-im-internet.de/geg/__72.html (read 30 Nov 2026)",
-        verified=("Official text shows '§ 72 (weggefallen)' under the title GModG. Amending "
-                  "BGBl citation and exact effective date NOT confirmed on a primary source."),
+        source=f"{_GII}__72.html{_READ}",
+        verified=("§72 shown as '(weggefallen)'; amending law G v. 23.7.2026, BGBl. 2026 I Nr. 226 "
+                  "(Stand line of the consolidated text). No age limit or fixed end year for "
+                  "existing boilers found in §§42–46, 60b, 60c. §§110–111 (transitional rules) "
+                  "not read."),
     ),
     "GEG_71": RegulatoryRule(
         key="GEG_71",
-        name="GEG §71 — 65% renewable heating requirement",
-        version="GEG 2024 → Gebäudemodernisierungsgesetz (GModG)",
+        name="Former GEG §71–§71p — 65% renewable heating requirement",
+        version=GMODG_CITATION,
         jurisdiction="Germany (federal)",
-        effective="Repealed 2026 (secondary sources: 29 Jul 2026)",
-        status="REPEALED — marked '(weggefallen)' in the official consolidated text",
+        effective="Repealed with effect from 29 Jul 2026",
+        status="REPEALED — '§ 71 (weggefallen)'; §71a–§71k no longer published",
         in_force=False,
-        source="https://www.gesetze-im-internet.de/geg/__71.html (read 30 Nov 2026)",
-        verified=("Official text shows '§ 71 (weggefallen)'. The roadmap's §71 compliance path "
-                  "has not yet been updated — pending review."),
+        source=f"{_GII}__71.html{_READ}",
+        verified=("§71 '(weggefallen)'; §71a/b/e/h/k pages return 404 and are absent from the "
+                  "table of contents (inferred repealed)."),
+    ),
+    "GMODG_43": RegulatoryRule(
+        key="GMODG_43",
+        name="GModG §43 — green-fuel shares for new gas/oil/LPG heating in existing buildings",
+        version=GMODG_CITATION,
+        jurisdiction="Germany (federal)",
+        effective="Installations after 29 Jul 2026; shares from 1 Jan 2029",
+        status="In force — 10% from 2029, 15% 2030, 30% 2035, 60% 2040",
+        in_force=True,
+        source=f"{_GII}__43.html{_READ}",
+        verified=("Shares, eligible fuels (biomethane, bio-oil, biogenic LPG, hydrogen and "
+                  "derivatives), solar/heat-recovery alternatives 2029–2034 and the hybrid rule "
+                  "(§43(5): heat pump ≥30% of peak boiler output, 40% bivalent-alternative) read "
+                  "on the official page."),
+    ),
+    "GMODG_42A": RegulatoryRule(
+        key="GMODG_42A",
+        name="GModG §42a — green gas / green heating oil quota for fuel suppliers",
+        version=GMODG_CITATION,
+        jurisdiction="Germany (federal)",
+        effective="Separate law to be submitted by 1 Dec 2026",
+        status="PROPOSAL — quota law not yet confirmed; target fully climate-neutral fuels from 2045",
+        in_force=False,
+        source=f"{_GII}__42a.html{_READ}",
+        verified="§42a text read; the implementing quota law and its percentages are not known.",
+    ),
+    "GMODG_60B": RegulatoryRule(
+        key="GMODG_60B",
+        name="GModG §60b — inspection and optimisation of older heating systems",
+        version=GMODG_CITATION,
+        jurisdiction="Germany (federal)",
+        effective="In force since 1 Oct 2024",
+        status=("In force — water-based heating (not heat pumps) in buildings with ≥6 dwellings/"
+                "units; systems installed before 1 Oct 2009 by 30 Sep 2027"),
+        in_force=True,
+        source=f"{_GII}__60b.html{_READ}",
+        verified=("Scope, deadlines, content and §60b(7) exemptions (e.g. building automation "
+                  "under §56, energy-performance contracts) read on the official page. The "
+                  "exemptions are not modelled."),
+    ),
+    "WPG_4": RegulatoryRule(
+        key="WPG_4",
+        name="Wärmeplanungsgesetz §4 — municipal heat-plan deadlines",
+        version="WPG (consolidated text; last amendment date not confirmed)",
+        jurisdiction="Germany (federal → municipalities)",
+        effective=">100k inhabitants by 30 Jun 2026; others by 30 Jun 2028",
+        status=("In force — a designation creates no obligation for owners to use a heat "
+                "supply type (WPG §27(1))"),
+        in_force=True,
+        source="https://www.gesetze-im-internet.de/wpg/__4.html, __27.html" + _READ,
+        verified="Deadlines (§4(2)) and §27(1) read on the official pages.",
     ),
     "BEG_EM": RegulatoryRule(
         key="BEG_EM",
@@ -66,7 +145,7 @@ REGULATORY_RULES: dict[str, RegulatoryRule] = {
         status="In force — grant estimates only, eligibility to be verified",
         in_force=True,
         source=("https://www.bafa.de/DE/Energie/Effiziente_Gebaeude/Sanierung_Wohngebaeude/"
-                "Gebaeudehuelle/gebaeudehuelle_node.html (read 30 Nov 2026)"),
+                "Gebaeudehuelle/gebaeudehuelle_node.html" + _READ),
         verified=("15% base rate for envelope and heating optimisation confirmed on BAFA pages. "
                   "Heat pump 30% base read on BAFA page; a cut to 15% (+15% EU-origin bonus) is "
                   "announced for ~Q1 2027 (PROPOSAL, not modelled). Name/date of the current "
@@ -81,24 +160,29 @@ REGULATORY_RULES: dict[str, RegulatoryRule] = {
         status="In force — only on eligible cost above €30,000 (single-unit building)",
         in_force=True,
         source=("https://www.bafa.de/DE/Energie/Effiziente_Gebaeude/Sanierung_Wohngebaeude/"
-                "Heizungsoptimierung/heizungsoptimierung_node.html (read 30 Nov 2026)"),
+                "Heizungsoptimierung/heizungsoptimierung_node.html" + _READ),
         verified=("€30,000 minimum and 'amount above' rule confirmed on BAFA pages. Multi-unit "
                   "thresholds and calendar-year aggregation are not modelled (applied per measure)."),
     ),
 }
 
 
+def _green_fuel_text() -> str:
+    return ", ".join(f"{p}% from {y}" for y, p in GREEN_FUEL_SHARES.items())
+
+
 _GENERATOR_COMPLIANCE = {
-    "ECM-DE-H06": ("§71c", "an electric heat pump is deemed to meet the 65% renewable "
-                           "requirement on its own."),
-    "ECM-DE-H07": ("§71h", "a heat pump hybrid meets §71 when the heat pump covers the "
-                           "required share of annual heat demand (modelled at 70%)."),
-    "ECM-DE-H08": ("§71b", "connecting to a heat network is deemed compliant; the network "
-                           "operator carries the decarbonisation obligation."),
-    "ECM-DE-H05": ("§71(9), §71k", "a new gas boiler is only a bridge: before §71 applies it "
-                                   "must burn 15% biomethane/H₂ from 2029, 30% from 2035 and 60% "
-                                   "from 2040; afterwards only in a designated hydrogen network "
-                                   "area under §71k conditions."),
+    "ECM-DE-H06": ("§42(2)", "an electric heat pump is a permitted option and carries no "
+                             "green-fuel quota."),
+    "ECM-DE-H07": ("§43(5)", "a heat pump hybrid is deemed compliant when the heat pump delivers "
+                             "at least 30% of the peak boiler's output at part-load point A (40% "
+                             "for bivalent-alternative operation) — verify the sizing; the model "
+                             "assumes the heat pump covers 70% of annual heat."),
+    "ECM-DE-H08": ("§42(2)", "a district heating connection (Hausübergabestation) is a permitted "
+                             "option; no green-fuel quota applies to the owner."),
+    "ECM-DE-H05": ("§43(1)", "a new gas boiler installed after 29 Jul 2026 must draw a rising "
+                             f"share of its heat from biomethane, bio-oil or hydrogen "
+                             f"({_green_fuel_text()}) — a fuel-cost risk to price in."),
 }
 
 METHODOLOGY_REFERENCES = [
@@ -106,90 +190,150 @@ METHODOLOGY_REFERENCES = [
                     "reference climate (Potsdam) and climate zones."),
     ("EPC classes", "A+–H bands on primary energy per the locale spec. For non-residential "
                     "buildings these are for benchmarking only: German non-residential "
-                    "Energieausweise do not use letter classes (GEG Anlage 10 applies to "
-                    "residential buildings)."),
+                    "Energieausweise do not use letter classes."),
     ("DIN EN 15232 / ISO 52120-1", "Building automation efficiency classes A–D used for "
                                    "measures A01/A02."),
     ("DIN EN 16247-1", "Energy audit requirements. This roadmap is structured to satisfy "
                        "DIN EN 16247-1 for the Energieauditpflicht (EU EED Art. 8; companies "
                        ">250 employees or >€50M turnover, every 4 years, or ISO 50001)."),
-    ("GEG 2024", "Building Energy Act: §47/§48 envelope requirements, §60b/§60c heating "
-                 "optimisation, §71 65% renewable heating, §72 boiler phase-out, Anlage 4 "
-                 "primary energy factors."),
-    ("BEG EM", "Federal funding for individual measures (BAFA/KfW): 15% envelope & system "
-               "technology, +5% iSFP bonus, heat pumps 30% base + bonuses, max 70%."),
+    ("GModG (formerly GEG)", "Gebäudemodernisierungsgesetz, last amended 23 Jul 2026 (BGBl. 2026 "
+                             "I Nr. 226; in effect 29 Jul 2026): §§71–73 GEG (65% rule, 30-year "
+                             "boiler limit, 2044 end date) repealed; §43 green-fuel shares for new "
+                             "gas/oil heating (10% 2029 → 60% 2040); §60b/§60c heating inspection "
+                             "and hydraulic balancing (≥6 units)."),
+    ("BEG EM", "Federal funding for individual measures (BAFA/KfW), applications from 21 Jul "
+               "2026: 15% envelope & heating optimisation, +5% iSFP bonus only above €30,000 "
+               "eligible cost, heat pumps 30% base + bonuses, max 70%."),
     ("UBA emission factors", "Grid electricity 0.380, natural gas 0.201, heating oil 0.266 "
                              "kg CO₂/kWh; district heating uses the local network factor."),
     ("BEHG / ETS2", "National CO₂ price €55/t in 2026, escalated per year in the financial "
                     "model."),
     ("Wärmeplanungsgesetz", "Municipal heat plans: >100k inhabitants by 30 Jun 2026, others by "
-                            "30 Jun 2028; the designated pathway drives the heating measure."),
+                            "30 Jun 2028. A designation creates no obligation for owners (WPG "
+                            "§27); the roadmap uses it to choose the heating pathway."),
     ("EPBD recast", "MEPS: worst-performing 16% of non-residential buildings renovated by 2030, "
                     "26% by 2033."),
 ]
 
 
-def geg71_compliance_path(
+# ---------------------------------------------------------------------------
+# Dated obligations (used for scheduling and the budget view's urgency flag)
+# ---------------------------------------------------------------------------
+
+def boiler_install_year(b: GermanBuilding, as_of: date) -> int:
+    return as_of.year - b.boiler_age_years
+
+
+def inspection_applies(b: GermanBuilding) -> Optional[bool]:
+    """GModG §60b scope: water-based (non-heat-pump) heating, ≥6 dwellings/units.
+    None when the number of units is unknown."""
+    if b.heating_system not in FOSSIL_BOILERS | {HeatingSystem.WOOD_PELLETS}:
+        return False
+    if b.num_units is None:
+        return None
+    return b.num_units >= INSPECTION_MIN_UNITS
+
+
+def inspection_deadline(b: GermanBuilding, as_of: date) -> Optional[int]:
+    """Calendar year by which §60b inspection + optimisation is due (None if not applicable)."""
+    if not inspection_applies(b):
+        return None
+    installed = boiler_install_year(b, as_of)
+    if installed <= 2009:            # installed before 1 Oct 2009 (age-based, approximate)
+        due = INSPECTION_LEGACY_DEADLINE.year
+    else:
+        due = installed + INSPECTION_AFTER_YEARS + 1
+    return max(due, as_of.year)
+
+
+def legal_deadlines(b: GermanBuilding, selected: set[str], as_of: date) -> dict[str, dict]:
+    """ecm_id → {"year", "rule"} for measures with a dated legal obligation."""
+    out = {}
+    due = inspection_deadline(b, as_of)
+    if due is not None and INSPECTION_ECM in selected:
+        out[INSPECTION_ECM] = {"year": due, "rule": "GMODG_60B"}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Heating-law path
+# ---------------------------------------------------------------------------
+
+def heating_law_path(
     b: GermanBuilding,
     heat_generator: Optional[str],
     generator_year: Optional[int],
     wp: WaermeplanResult,
     as_of: Optional[date] = None,
 ) -> list[dict]:
-    """Ordered steps: what GEG §71/§72 require of this building and how the roadmap meets it."""
+    """Ordered steps: what the GModG requires of this building and how the roadmap meets it."""
     as_of = as_of or date.today()
-    steps: list[dict] = []
+    steps: list[dict] = [{
+        "year": GMODG_EFFECTIVE.year, "ref": "GModG (BGBl. 2026 I Nr. 226)",
+        "text": "Since 29 Jul 2026 the former GEG §§71–73 are repealed: no 65% renewable-heat "
+                "requirement, no 30-year boiler operating limit and no 2044 end date for fossil "
+                "boilers. The existing system may keep operating.",
+    }]
+    fossil = b.heating_system in FOSSIL_BOILERS
 
-    if wp.geg71_in_effect:
-        steps.append({"year": wp.geg71_effective.year, "ref": "GEG §71(8)",
-                      "text": f"65% renewable rule in force here since {wp.geg71_effective:%d %b %Y}: "
-                              "any newly installed heating system must comply."})
-    elif wp.geg71_effective:
-        steps.append({"year": wp.geg71_effective.year, "ref": "GEG §71(8)",
-                      "text": f"65% renewable rule applies from {wp.geg71_effective:%d %b %Y} "
-                              "(earlier if the municipality designates the area)."})
-    else:
-        steps.append({"year": None, "ref": "GEG §71(8)",
-                      "text": "Effective date depends on municipality size (1 Jul 2026 for "
-                              ">100k inhabitants, otherwise 1 Jul 2028)."})
+    if fossil:
+        installed = boiler_install_year(b, as_of)
+        if b.boiler_age_years >= BOILER_TYPICAL_LIFE_YEARS:
+            steps.append({"year": None, "ref": "Boiler age",
+                          "text": f"Boiler installed ~{installed} ({b.boiler_age_years} years) — "
+                                  f"beyond a typical {BOILER_TYPICAL_LIFE_YEARS}-year service life "
+                                  "(Veridis assumption, not a legal limit). Failure risk rises; "
+                                  "plan the replacement rather than wait for a breakdown."})
 
-    if b.heating_system in NON_CONDENSING_BOILERS:
-        installed = as_of.year - b.boiler_age_years
-        replace_by = installed + BOILER_MAX_AGE_YEARS
-        if replace_by <= as_of.year:
-            steps.append({"year": as_of.year, "ref": "GEG §72(1)",
-                          "text": f"Existing constant-temperature boiler (installed ~{installed}) "
-                                  "exceeds 30 years — operating ban applies unless it is a "
-                                  "low-temperature boiler. Replace now."})
-        else:
-            steps.append({"year": replace_by, "ref": "GEG §72(1)",
-                          "text": f"Existing boiler reaches 30 years in {replace_by}; a "
-                                  "constant-temperature boiler must be replaced by then."})
+    due = inspection_deadline(b, as_of)
+    applies = inspection_applies(b)
+    if due is not None:
+        steps.append({"year": due, "ref": "GModG §60b",
+                      "text": f"Heating inspection and optimisation due by {due} "
+                              + ("(30 Sep 2027 for systems installed before Oct 2009)"
+                                 if due == INSPECTION_LEGACY_DEADLINE.year else
+                                 "(within a year after 15 years of operation)")
+                              + "; the roadmap covers it with H04. Exemptions under §60b(7) "
+                                "(e.g. building automation per §56) are not checked."})
+    elif applies is None:
+        steps.append({"year": None, "ref": "GModG §60b",
+                      "text": "Inspection and optimisation duty applies if the building has 6 or "
+                              "more dwellings/units — enter the number of units to check."})
 
     if b.heating_system in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
                             HeatingSystem.WOOD_PELLETS):
-        steps.append({"year": None, "ref": "GEG §71",
-                      "text": f"Current system ({b.heating_system.value}) already meets the "
-                              "65% renewable requirement."})
+        steps.append({"year": None, "ref": "GModG §42",
+                      "text": f"Current system ({b.heating_system.value}) carries no green-fuel "
+                              "quota."})
     elif heat_generator in _GENERATOR_COMPLIANCE:
         ref, why = _GENERATOR_COMPLIANCE[heat_generator]
-        steps.append({"year": generator_year, "ref": f"GEG {ref}",
+        steps.append({"year": generator_year, "ref": f"GModG {ref}",
                       "text": f"Roadmap replaces the boiler with {heat_generator[7:]} in "
                               f"{generator_year}: {why}"})
     else:
-        steps.append({"year": None, "ref": "GEG §71",
-                      "text": "No heating replacement in this roadmap. When the boiler is "
-                              "replaced, the new system must meet §71 — plan the heat pump or "
-                              "district heating connection per the Wärmeplan."})
+        steps.append({"year": None, "ref": "GModG §43",
+                      "text": "No heating replacement in this roadmap. If the boiler is replaced "
+                              "with gas, oil or LPG, the new system must draw "
+                              f"{_green_fuel_text()} of its heat from green fuels; a heat pump or "
+                              "district heating carries no quota."})
 
-    if b.heating_system not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
-                                HeatingSystem.WOOD_PELLETS) and heat_generator in (None, "ECM-DE-H05", "ECM-DE-H07"):
-        steps.append({"year": FOSSIL_HEATING_END_YEAR, "ref": "GEG §72(4)",
-                      "text": "No fossil-fuelled boiler operation after 31 Dec 2044 — the "
-                              "remaining gas/oil share must be replaced before then."})
-    # Chronological; undated context steps keep their place at the front/back
-    return sorted(steps, key=lambda s: (s["year"] is None and steps.index(s) > 0,
-                                        s["year"] or 0))
+    if fossil and heat_generator in (None, "ECM-DE-H05", "ECM-DE-H07"):
+        steps.append({"year": None, "ref": "GModG §42a (proposal)",
+                      "text": "A green-gas / green-heating-oil quota for fuel suppliers is to be "
+                              "legislated (bill due by 1 Dec 2026), aiming at fully "
+                              "climate-neutral gas and oil from 2045 — expect rising fuel costs "
+                              "for the remaining fossil share."})
+
+    if wp.deadline:
+        steps.append({"year": wp.deadline.year, "ref": "WPG §4",
+                      "text": f"Municipal heat plan due {wp.deadline:%d %b %Y}"
+                              + (" (deadline passed)" if wp.plan_due_passed else "")
+                              + ". A designation creates no obligation to connect (WPG §27) — "
+                                "use it to choose the heating pathway."})
+    # Legal basis first, then undated context, then dated steps in calendar order
+    head, rest = steps[0], steps[1:]
+    return ([head] + [s for s in rest if not s["year"]]
+            + sorted((s for s in rest if s["year"]), key=lambda s: s["year"]))
 
 
 PV_CREDIT_LABEL = "with on-site PV credit"

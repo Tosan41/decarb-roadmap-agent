@@ -255,7 +255,7 @@ SOLAR_THERMAL_DHW_KWH_PER_M2 = 450
 HEAT_PUMP_SCOP_LOW_TEMP = 3.0        # ≤55 °C flow (VDI 4650 order of magnitude)
 HEAT_PUMP_SCOP_HIGH_TEMP = 2.5       # >55 °C flow (hybrid operation)
 DHW_HEAT_PUMP_SCOP = 2.7
-HYBRID_HEAT_PUMP_COVERAGE = 0.70     # GEG §71h needs ≥65% of annual heat demand
+HYBRID_HEAT_PUMP_COVERAGE = 0.70     # assumption; GModG §43(5): HP ≥30% of peak boiler output
 DISTRICT_HEATING_SUBSTATION_EFFICIENCY = 0.98
 # Heating controls/optimisation measures (H02, H04, H09, A01–A03, V03, F01) act on
 # the same inefficiency, so their combined cut of space heating is capped. The spec

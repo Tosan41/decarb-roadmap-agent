@@ -388,7 +388,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71, §71(9), §72",
+      "geg_reference": "GModG §43 (green-fuel shares)",
       "isfp_bonus": false,
       "applicability": [
         "non_condensing_boiler",
@@ -400,7 +400,7 @@
       "includes": [],
       "excluded_by": [],
       "sequence_priority": 40,
-      "notes": "Fossil systems no longer receive BEG since 2024. GEG §72 means transitional only. New gas boilers must be H₂-ready. Recommended only in a hydrogen network area or when no heat pump / district heating conversion is selected.",
+      "notes": "Fossil systems no longer receive BEG since 2024. A new gas boiler installed after 29 Jul 2026 must draw green fuel: 10% from 2029, 15% 2030, 30% 2035, 60% 2040 (GModG §43). Recommended only in a hydrogen network area or when no heat pump / district heating conversion is selected.",
       "assumptions": [
         "€150/kW heating capacity, min. €8,000 (spec range €8,000–25,000 for typical sizes)."
       ],
@@ -470,7 +470,7 @@
       ],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71, §71c",
+      "geg_reference": "GModG §42(2) (no green-fuel quota)",
       "isfp_bonus": false,
       "applicability": [
         "fossil_boiler",
@@ -489,7 +489,7 @@
       "includes": [],
       "excluded_by": [],
       "sequence_priority": 60,
-      "notes": "THE central Scope 1 measure. GEG §71 requires ≥65% renewable. Needs ≤55°C Vorlauftemperatur — if not achievable, do envelope measures first (otherwise the agent recommends H07 hybrid). Sized on the heat load remaining after envelope measures.",
+      "notes": "THE central Scope 1 measure; carries no green-fuel quota (GModG §42). Needs ≤55°C Vorlauftemperatur — if not achievable, do envelope measures first (otherwise the agent recommends H07 hybrid). Sized on the heat load remaining after envelope measures.",
       "assumptions": [
         "Energy modelled physically: SCOP 3.0 at ≤55°C flow (2.5 above), boiler efficiency 0.90. This gives ~70% final-energy savings vs the spec's 40–60% figure, which implies a SCOP of only ~1.6–2.2.",
         "Commercial cost €300/kW (spec €200–400/kW), min. €15,000.",
@@ -555,7 +555,7 @@
       ],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 0.7,
-      "geg_reference": "§71, §71h",
+      "geg_reference": "GModG §43(5) (hybrid)",
       "isfp_bonus": false,
       "applicability": [
         "fossil_boiler",
@@ -574,7 +574,7 @@
       "includes": [],
       "excluded_by": [],
       "sequence_priority": 58,
-      "notes": "Meets GEG §71 if the heat pump covers ≥65% of annual demand. Good for buildings that can't achieve low flow temperatures.",
+      "notes": "Meets GModG §43 if the heat pump delivers ≥30% of the peak boiler's output at part-load point A (40% bivalent-alternative). Good for buildings that can't achieve low flow temperatures.",
       "assumptions": [
         "Heat pump covers 70% of space heating; DHW stays on the boiler.",
         "'Lower rate than full heat pump' modelled as the heat pump rate on the heat pump share of cost (70%).",
@@ -645,7 +645,7 @@
       ],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71, §71b",
+      "geg_reference": "GModG §42(2) (Hausübergabestation)",
       "isfp_bonus": false,
       "applicability": [
         "fossil_boiler",
@@ -663,7 +663,7 @@
       "includes": [],
       "excluded_by": [],
       "sequence_priority": 59,
-      "notes": "MUST check Wärmeplan — in a Fernwärme-Vorranggebiet this may be mandated. DH emission factor varies hugely (0.05–0.25 kg CO₂/kWh): always use the local factor. Purchased heat is Scope 2 under the GHG Protocol, so this moves emissions from Scope 1 to Scope 2.",
+      "notes": "MUST check Wärmeplan — a municipal connection mandate (Anschluss- und Benutzungszwang) may apply; a WPG designation alone creates none. DH emission factor varies hugely (0.05–0.25 kg CO₂/kWh): always use the local factor. Purchased heat is Scope 2 under the GHG Protocol, so this moves emissions from Scope 1 to Scope 2.",
       "assumptions": [
         "Spec labels this Scope 1; it eliminates on-site combustion (Scope 1) but district heat is Scope 2, so it is tagged 1→2.",
         "Connection cost €150/kW, min. €5,000."
@@ -1703,7 +1703,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71c",
+      "geg_reference": "GModG §42(2) (heat pump)",
       "isfp_bonus": false,
       "applicability": [
         "fossil_heat"
@@ -1782,7 +1782,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71e",
+      "geg_reference": "GModG §43(3), §44 (Solar Keymark)",
       "isfp_bonus": false,
       "applicability": [
         "non_electric_heat",
@@ -1931,7 +1931,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71a (Gebäudeautomation)",
+      "geg_reference": "GModG §56 (Gebäudeautomatisierung; scope not verified)",
       "isfp_bonus": true,
       "applicability": [
         "automation_below_b"
@@ -2005,7 +2005,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71a (Gebäudeautomation)",
+      "geg_reference": "GModG §56 (Gebäudeautomatisierung; scope not verified)",
       "isfp_bonus": false,
       "applicability": [
         "automation_below_a"
@@ -2083,7 +2083,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71a (Gebäudeautomation)",
+      "geg_reference": "GModG §56 (Gebäudeautomatisierung; scope not verified)",
       "isfp_bonus": false,
       "applicability": [],
       "prerequisites": [],
@@ -2522,7 +2522,7 @@
       "beg_bonuses": [],
       "beg_rate_with_heat_pump": null,
       "beg_funded_share": 1.0,
-      "geg_reference": "§71e",
+      "geg_reference": "GModG §43(3), §44 (Solar Keymark)",
       "isfp_bonus": false,
       "applicability": [
         "renewables",

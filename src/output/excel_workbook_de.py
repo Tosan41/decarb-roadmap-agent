@@ -765,8 +765,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
              + (" (existing PV self-use estimated and added back)" if d.get("existing_pv_estimated") else "")),
             ("EPBD MEPS exposure", d["meps"]),
             ("Wärmeplan", f"{wp.municipality or 'Municipality not in table'} — plan status: "
-                          f"{wp.plan_status}; GEG §71 in effect: "
-                          f"{'yes' if wp.geg71_in_effect else 'no' if wp.geg71_in_effect is False else 'unknown'}"),
+                          f"{wp.plan_status}; due "
+                          + (f"{wp.deadline:%d %b %Y}" if wp.deadline else "unknown (set municipality size)")
+                          + " (WPG §4; no owner obligation from a designation, WPG §27)"),
             ("Heating measure", f"{gen.ecm.ecm_id[7:]} {gen.ecm.name} ({gen.implementation_year})" if gen else "none"),
         ]:
             es.cell(nr, 1, lab).font = Font(bold=True)
@@ -775,9 +776,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             if lab == "EPBD MEPS exposure" and d["epc_before"] in ("F", "G", "H"):
                 _highlight(es.cell(nr, 2))
             nr += 1
-        es.cell(nr, 1, "GEG §71 compliance path").font = Font(bold=True)
+        es.cell(nr, 1, "Heating law path (GModG, formerly GEG)").font = Font(bold=True)
         nr += 1
-        for s in d["geg71_path"]:
+        for s in d["heating_law_path"]:
             es.cell(nr, 1, f"{s['year'] or '—'} · {s['ref']}")
             es.cell(nr, 2, s["text"]).alignment = Alignment(wrap_text=True)
             es.merge_cells(start_row=nr, start_column=2, end_row=nr, end_column=6)

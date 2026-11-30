@@ -170,7 +170,8 @@ def _choose_heat_generator(
     elif pathway == WaermeplanPathway.HYDROGEN:
         choice = h05 if h05 in avail else None
         notes.append("Wärmeplan designates a hydrogen network area → H₂-ready condensing "
-                     "boiler (H05) as a bridge; GEG §71k conditions apply.")
+                     "boiler (H05) as a bridge; GModG §43 green-fuel shares apply "
+                     "(10% from 2029 rising to 60% from 2040).")
     else:
         choice = heat_pump_choice() if include_electrification else None
         if choice is None and b.district_heating_available and h08 in avail:
@@ -178,7 +179,8 @@ def _choose_heat_generator(
         if choice is None and h05 in avail:
             choice = h05
             notes.append("No heat pump or district heating option selected → H05 condensing "
-                         "boiler as a bridge only (GEG §72).")
+                         "boiler as a bridge only — GModG §43 green-fuel shares apply "
+                         "(10% from 2029 rising to 60% from 2040).")
         if pathway == WaermeplanPathway.UNKNOWN and choice in (h06, h07):
             notes.append("Wärmeplan pathway not confirmed — verify the municipal heat plan "
                          "before committing to the heat pump (spec §5.4).")
@@ -260,8 +262,8 @@ def schedule(
 ) -> tuple[dict[str, int], dict[str, int], list[str]]:
     """Return (implementation year, phase, notes) per ECM id.
 
-    deadlines: legal latest year for a measure (e.g. GEG §72 boiler operating
-    ban). A deadline overrides soft orderings (ordered_after) but never a hard
+    deadlines: legal latest year for a measure (e.g. GModG §60b heating
+    inspection). A deadline overrides soft orderings (ordered_after) but never a hard
     prerequisite.
     """
     deadlines = deadlines or {}
@@ -296,8 +298,8 @@ def schedule(
     for i in sorted({i for i, _ in deferred}):
         later = sorted(bf[7:] for j, bf in deferred if j == i and year[bf] >= year[i])
         if later:
-            notes.append(f"{i[7:]} brought forward to {year[i]} to meet its legal deadline "
-                         f"(GEG §72); {', '.join(later)} follow afterwards, so size {i[7:]} on "
+            notes.append(f"{i[7:]} brought forward to {year[i]} to meet its legal deadline; "
+                         f"{', '.join(later)} follow afterwards, so size {i[7:]} on "
                          "the current load and verify the flow temperature.")
 
     phase = {}

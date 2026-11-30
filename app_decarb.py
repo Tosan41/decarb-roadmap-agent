@@ -651,7 +651,7 @@ def _phase_interp(ph, roadmap) -> str:
                 f"even as electricity use rises. "
                 f"{len(elec_ecms)} electrification measure(s) account for "
                 f"<b>{elec_co2:.0f} tCO₂e/yr net reduction</b>. "
-                + ("Heat pumps receive 30–70% BEG funding and meet GEG §71 on their own."
+                + ("Heat pumps receive 30–70% BEG funding and carry no green-fuel quota under the GModG."
                    if roadmap.portfolio.locale == Locale.DE else
                    "Solar PV qualifies for the 30% IRA ITC.")
             )
@@ -2258,7 +2258,7 @@ elif _step == 3:
         if len(_rm.portfolio.buildings) == 1:
             st.markdown(de_ui.regulatory_panel_html(_rm, _lp.money), unsafe_allow_html=True)
         else:
-            _section("Wärmeplan & GEG §71 — by building")
+            _section("Wärmeplan & heating law (GModG) — by building")
             with st.container():
                 for _bd, _html in zip(_rm.locale_details["buildings"],
                                       de_ui.regulatory_panels(_rm, _lp.money)):

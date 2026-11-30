@@ -23,8 +23,7 @@ from src.de.engine import (
 from src.de.financial import calculate_subsidy, compute_metrics
 from src.de.models import GermanAppliedECM, GermanBuilding
 from src.de.normalization import KWH_TO_KBTU, carrier_totals, normalize_german_building
-from src.de.models import NON_CONDENSING_BOILERS
-from src.de.regulatory import BOILER_MAX_AGE_YEARS, geg71_compliance_path, meps_exposure
+from src.de.regulatory import heating_law_path, legal_deadlines, meps_exposure
 from src.de.waermeplan import check_waermeplan
 from src.models import DecarbRoadmap, PortfolioInput
 from src.roadmap_builder import build_roadmap
@@ -148,14 +147,13 @@ def _analyze_building(
 ) -> tuple[list[GermanAppliedECM], object, dict]:
     norm = normalize_german_building(b, portfolio.base_year)
     sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
-    deadlines = {}
-    if sel.heat_generator and b.heating_system in NON_CONDENSING_BOILERS:
-        # Former GEG §72(1): constant-temperature boilers may run at most 30 years.
-        # Repealed by the GModG (see REGULATORY_RULES) — still used for scheduling
-        # pending review; the budget view does not treat it as an urgent deadline.
-        deadlines[sel.heat_generator] = as_of.year - b.boiler_age_years + BOILER_MAX_AGE_YEARS
+    # Dated legal obligations under the GModG (e.g. §60b inspection). The former GEG §72
+    # 30-year boiler limit was repealed with effect from 29 Jul 2026 and no longer
+    # forces the heat generator forward.
+    legal = legal_deadlines(b, set(sel.selected), as_of)
     years, phases, sched_notes = schedule(sel.selected, portfolio.base_year,
-                                          portfolio.target_year, deadlines)
+                                          portfolio.target_year,
+                                          {i: d["year"] for i, d in legal.items()})
     selected_ids = set(sel.selected)
 
     ctx = BuildingContext(
@@ -163,7 +161,7 @@ def _analyze_building(
         standalone_mac=standalone_macs(sel.selected.values(), b, norm, sel.low_temp_achievable,
                                        years, portfolio, selected_ids),
         in_place=set(sel.in_place),
-        deadlines={i: {"year": y, "rule": "GEG_72"} for i, y in deadlines.items()},
+        deadlines=legal,
     )
     applied, state = run_sequence(list(sel.selected.values()), ctx, portfolio, selected_ids)
 
@@ -204,7 +202,7 @@ def _analyze_building(
         "low_temp_achievable": sel.low_temp_achievable,
         "pathway": b.waermeplan_pathway.value,
         "waermeplan": wp,
-        "geg71_path": geg71_compliance_path(b, sel.heat_generator, gen_year, wp, as_of),
+        "heating_law_path": heating_law_path(b, sel.heat_generator, gen_year, wp, as_of),
         "epc_before": norm.epc_class,
         "epc_benchmark_only": norm.epc_benchmark_only,
         "epc_after": epc_after,

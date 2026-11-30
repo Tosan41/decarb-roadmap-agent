@@ -397,7 +397,7 @@ class DecarbRoadmap:
     neutralization_schedule: dict = field(default_factory=dict)  # Category A neutralization milestones
     barriers_and_levers: dict = field(default_factory=dict)      # best-efforts documentation
 
-    # Locale-specific results (e.g. DE: Wärmeplan check, GEG §71 path, EPC before/after)
+    # Locale-specific results (e.g. DE: Wärmeplan check, GModG heating-law path, EPC before/after)
     locale_details: dict = field(default_factory=dict)
 
     # DE: budget-constrained view (src/de/budget.py FundedPackage); None without a budget

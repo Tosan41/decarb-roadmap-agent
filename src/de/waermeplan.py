@@ -1,21 +1,21 @@
 """
 Wärmeplan check (spec §2.1 Wärmeplanungsgesetz, §5.4).
 
-Given a PLZ, find the municipality, its statutory heat-plan deadline, whether
-the GEG §71 65%-renewable rule already applies there, and — when the
-bundled data holds a verified designation — the heating pathway.
+Given a PLZ, find the municipality, its statutory heat-plan deadline and —
+when the bundled data holds a verified designation — the heating pathway.
 
-Deadlines (WPG §4): municipalities >100,000 inhabitants by 2026-06-30, all
-others by 2028-06-30. For existing buildings GEG §71(8) makes the 65% rule
-binding the day after that deadline, or one month after the municipality
-formally designates an area, whichever is earlier.
+Deadlines (WPG §4(2)): municipalities >100,000 inhabitants by 2026-06-30, all
+others by 2028-06-30. Since the GModG (in effect 29 Jul 2026) the heat plan no
+longer triggers a 65% renewable-heat rule (former GEG §71(8), repealed), and a
+designation creates no obligation for owners (WPG §27(1)). The plan is used
+to choose the heating pathway.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
@@ -38,8 +38,7 @@ class WaermeplanResult:
     state: Optional[str]
     population_class: Optional[str]      # "over_100k" | "up_to_100k" | None (unknown)
     deadline: Optional[date]
-    geg71_effective: Optional[date]
-    geg71_in_effect: Optional[bool]
+    plan_due_passed: Optional[bool]      # statutory deadline has passed (None = size unknown)
     plan_status: str                     # "published" | "unverified" | "unknown"
     plan_url: Optional[str]
     designated_pathway: Optional[WaermeplanPathway]
@@ -77,8 +76,7 @@ def check_waermeplan(
 
     pop = population_class or (muni or {}).get("population_class")
     deadline = date.fromisoformat(data["deadlines"][pop]) if pop in data["deadlines"] else None
-    effective = deadline + timedelta(days=1) if deadline else None
-    in_effect = (as_of >= effective) if effective else None
+    due_passed = (as_of > deadline) if deadline else None
 
     status = (muni or {}).get("plan_status", "unknown")
     designated = None
@@ -100,17 +98,14 @@ def check_waermeplan(
             "Select the municipality size: >100,000 inhabitants must publish a Wärmeplan by "
             "30 Jun 2026, all others by 30 Jun 2028."
         )
-    elif in_effect:
-        msgs.append(
-            f"The statutory heat-plan deadline ({deadline:%d %b %Y}) has passed: GEG §71 "
-            f"(≥65% renewable heat) applies to new heating systems here since {effective:%d %b %Y}."
-        )
     else:
         msgs.append(
-            f"Heat-plan deadline: {deadline:%d %b %Y}. Until GEG §71 takes effect here "
-            f"({effective:%d %b %Y}, or earlier if the municipality designates the area), "
-            "newly installed gas/oil boilers must still meet the rising biomethane/hydrogen "
-            "shares of GEG §71(9) (15% from 2029, 30% from 2035, 60% from 2040)."
+            f"Heat-plan deadline (WPG §4): {deadline:%d %b %Y}"
+            + (" — passed; check whether the plan is published." if due_passed else ".")
+            + " A designation creates no obligation to connect (WPG §27). Under the GModG, "
+            "a newly installed gas/oil boiler must draw rising shares of green fuel (10% from "
+            "2029, 15% from 2030, 30% from 2035, 60% from 2040; §43); heat pumps and district "
+            "heating carry no quota."
         )
 
     if status == "published" and designated:
@@ -131,8 +126,7 @@ def check_waermeplan(
         state=(muni or {}).get("state"),
         population_class=pop,
         deadline=deadline,
-        geg71_effective=effective,
-        geg71_in_effect=in_effect,
+        plan_due_passed=due_passed,
         plan_status=status,
         plan_url=(muni or {}).get("plan_url"),
         designated_pathway=designated,

@@ -391,45 +391,32 @@ def _sbti_meaning(rm) -> str:
 # ---------------------------------------------------------------------------
 
 def _de_building_blocks(doc: _Doc, rm, lp, bd: dict, b, today: date):
-    from src.de.models import HeatingSystem, NON_CONDENSING_BOILERS, WaermeplanPathway
-    from src.de.regulatory import NO_PV_EXPLAINER, epc_after_lines
+    from src.de.regulatory import BOILER_TYPICAL_LIFE_YEARS, NO_PV_EXPLAINER, epc_after_lines
 
     wp = bd["waermeplan"]
     gen = next((e for e in rm.all_ecms if e.building is b and e.ecm.ecm_id == bd["heat_generator"]), None)
 
-    doc.section(f"GEG — Building Energy Act  ·  {bd['building']}")
-    for s in bd["geg71_path"]:
-        doc.para(f"{s['year'] or '—'} · {s['ref']}: {s['text']}", size=8.2)
+    doc.section(f"GModG — Building Modernisation Act (formerly GEG)  ·  {bd['building']}")
+    for st_ in bd["heating_law_path"]:
+        doc.para(f"{st_['year'] or '—'} · {st_['ref']}: {st_['text']}", size=8.2)
     doc.para(f"Wärmeplan: {wp.municipality or 'municipality not in bundled table'} — publication "
              f"and designation {wp.plan_status}. Pathway used: {bd['pathway']}.", size=8, color=P.MUTED)
 
     fuel = {"natural_gas": "gas", "heating_oil": "oil", "lpg": "LPG"}.get(b.heating_carrier)
     if fuel and gen is not None:
         lost = gen.beg_subsidy_eur + gen.isfp_bonus_eur
-        limit = today.year - b.boiler_age_years + 30
-        rule = ("GEG §71 is already in force here, so the replacement must meet the 65% "
-                "renewable-heat rule (GEG §71i allows a transition period after a breakdown)."
-                if wp.geg71_in_effect else
-                "Until GEG §71 applies here, a replacement gas or oil boiler must still meet the "
-                "rising biomethane/H₂ shares of GEG §71(9).")
-        if b.heating_system in NON_CONDENSING_BOILERS and limit <= today.year:
-            risk = (f"Your {fuel} boiler is {b.boiler_age_years} years old — past the 30-year "
-                    f"operating limit of GEG §72, so it must be replaced now. The roadmap schedules "
-                    f"{gen.ecm.name.lower()} for {gen.implementation_year}, the earliest year after "
-                    f"hydraulic balancing. A breakdown before then forces an unplanned replacement "
-                    f"that would likely forfeit about {_compact(lp, lost)} of BEG funding "
-                    f"(applications must precede contracts). {rule}")
-        elif b.heating_system in NON_CONDENSING_BOILERS:
-            risk = (f"Your {fuel} boiler is {b.boiler_age_years} years old and reaches its 30-year "
-                    f"operating limit (GEG §72) in {limit}. If it fails before the planned "
-                    f"replacement in {gen.implementation_year}, an unplanned replacement would "
-                    f"likely forfeit about {_compact(lp, lost)} of BEG funding (applications must "
-                    f"precede contracts). {rule}")
-        else:
-            risk = (f"If the {fuel} boiler fails before the planned replacement in "
-                    f"{gen.implementation_year}, an unplanned replacement would likely forfeit "
-                    f"about {_compact(lp, lost)} of BEG funding. {rule}")
-        doc.callout("risk", risk)
+        quota = (f"If it is replaced like-for-like with a {fuel} boiler instead, the new boiler "
+                 "must draw a rising share of green fuel (10% from 2029 to 60% from 2040, "
+                 "GModG §43) — a fuel-cost risk on top of the CO₂ price.")
+        age = (f"Your {fuel} boiler is {b.boiler_age_years} years old"
+               + (f" — beyond a typical {BOILER_TYPICAL_LIFE_YEARS}-year service life (not a legal "
+                  "limit since the GModG repealed the 30-year rule)"
+                  if b.boiler_age_years >= BOILER_TYPICAL_LIFE_YEARS else "")
+               + ".")
+        doc.callout("risk", f"{age} If it fails before the planned replacement in "
+                            f"{gen.implementation_year}, an unplanned replacement would likely "
+                            f"forfeit about {_compact(lp, lost)} of BEG funding (applications "
+                            f"must precede contracts). {quota}")
 
     doc.section("BEG — Federal funding for efficient buildings")
     funded = sorted((e for e in rm.all_ecms if e.building is b and e.beg_subsidy_eur > 0),
@@ -477,15 +464,20 @@ def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
     ld = rm.locale_details
     bds = ld["buildings"]
     by_name = {b.name: b for b in rm.portfolio.buildings}
-    in_force = sum(1 for d in bds if d["waermeplan"].geg71_in_effect)
-    replace_now = [d["building"] for d in bds
-                   if any("Replace now" in s["text"] for s in d["geg71_path"])]
+    from src.de.regulatory import BOILER_TYPICAL_LIFE_YEARS
+    old = [b.name for b in rm.portfolio.buildings
+           if b.heating_carrier in ("natural_gas", "heating_oil", "lpg")
+           and b.boiler_age_years >= BOILER_TYPICAL_LIFE_YEARS]
+    inspections = [(d["building"], st_["year"]) for d in bds for st_ in d["heating_law_path"]
+                   if st_["ref"] == "GModG §60b" and st_["year"]]
     meps = [d for d in bds if d["epc_before"] in ("F", "G", "H")]
 
     doc.section("Regulatory position (Germany)")
-    doc.para(f"GEG §71 (≥65% renewable heat) already applies to new heating systems at {in_force} "
-             f"of {len(bds)} buildings. Each building's heating measure follows its municipal "
-             f"Wärmeplan. {lp.money(ld['beg_total_eur'])} in BEG EM subsidies across the portfolio"
+    doc.para("Since 29 Jul 2026 the Gebäudemodernisierungsgesetz (GModG) has repealed the former "
+             "GEG 65% renewable-heat rule, the 30-year boiler limit and the 2044 end date. New "
+             "gas/oil boilers must instead draw rising green-fuel shares (10% from 2029 to 60% "
+             "from 2040); heat pumps and district heating carry no quota. Each building's "
+             f"heating measure follows its municipal Wärmeplan. {lp.money(ld['beg_total_eur'])} in BEG EM subsidies across the portfolio"
              + (f", plus {lp.money(ld['isfp_total_eur'])} iSFP bonus" if ld["isfp_total_eur"] else "")
              + ". EPC after measures is shown with / without on-site PV credit; use the value "
                "without PV credit for financing and due diligence.")
@@ -499,18 +491,21 @@ def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
                                          if b.name == d["building"])),
             f"{d['epc_before']} → {d['epc_after']} / {d['epc_after_no_pv']}",
             f"{short.get(g[7:], g[7:])} ({d['heat_generator_year']})" if g else "—",
-            "in force" if d["waermeplan"].geg71_in_effect else
-            (f"from {d['waermeplan'].geg71_effective:%m/%Y}" if d["waermeplan"].geg71_effective
-             else "check size"),
+            (f"{d['waermeplan'].deadline:%m/%Y}" + (" ✓" if d["waermeplan"].plan_due_passed else "")
+             if d["waermeplan"].deadline else "check size"),
             lp.money(d["beg_total_eur"]),
         ])
-    doc.table(["Building", "Zone", "EPC (PV/no PV)", "Heating measure", "GEG §71", "BEG"],
+    doc.table(["Building", "Zone", "EPC (PV/no PV)", "Heating measure", "Heat plan", "BEG"],
               rows, [0, 2.15, 2.6, 3.8, 5.45, 6.35])
     risks = []
-    if replace_now:
-        risks.append(f"Boilers past the 30-year GEG §72 limit at {', '.join(replace_now)} must be "
-                     "replaced now; a breakdown before the scheduled heat pump forces an unplanned "
-                     "replacement that would likely forfeit its BEG funding.")
+    if old:
+        risks.append(f"Boilers beyond a typical {BOILER_TYPICAL_LIFE_YEARS}-year service life at "
+                     f"{', '.join(old)}: no legal replacement deadline, but a breakdown before the "
+                     "scheduled heating measure forces an unplanned replacement that would likely "
+                     "forfeit its BEG funding.")
+    if inspections:
+        risks.append("GModG §60b heating inspection due at "
+                     + ", ".join(f"{n} ({y})" for n, y in inspections) + ".")
     if meps:
         risks.append(f"{len(meps)} of {len(bds)} buildings ({', '.join(d['building'] for d in meps)}) "
                      "are likely in an EPBD MEPS band (EPC F–H, renovation by 2030/2033). Germany's "
@@ -581,11 +576,11 @@ def _next_steps(rm, lp, today: date) -> list[str]:
     if lp.is_de:
         from src.de.models import WaermeplanPathway
         bds = rm.locale_details["buildings"]
-        now = [d for d in bds if any("Replace now" in s["text"] for s in d["geg71_path"])]
-        for d in now:
-            steps.append(f"Prioritise the heating replacement at {d['building']} — its boiler is past "
-                         f"the GEG §72 limit; {d['heat_generator'][7:]} is scheduled for "
-                         f"{d['heat_generator_year']}.")
+        for d in bds:
+            for st_ in d["heating_law_path"]:
+                if st_["ref"] == "GModG §60b" and st_["year"]:
+                    steps.append(f"Book the GModG §60b heating inspection and optimisation at "
+                                 f"{d['building']} (due by {st_['year']}; covered by H04).")
         if p1 and p1.ecms:
             steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
                          f"{_yr_adj(p1.phase_simple_payback)} payback) — operational and low-disruption "

@@ -149,36 +149,47 @@ class TestBundles:
 
 
 @pytest.fixture(scope="module")
-def old_boiler():
-    return run_german_analysis(portfolio(munich(boiler_age_years=30)), as_of=AS_OF)
+def multi_tenant():
+    # 8 units → GModG §60b applies; boiler installed ~2001 → inspection due by 30 Sep 2027
+    return run_german_analysis(portfolio(munich(num_units=8)), as_of=AS_OF)
 
 
 class TestRegulatoryUrgency:
-    def test_in_force_deadline_flagged_urgent(self, old_boiler):
-        rules = {**REGULATORY_RULES, "GEG_72": replace(REGULATORY_RULES["GEG_72"], in_force=True)}
-        fp = build_funded_package(old_boiler, 20_000, rules=rules)
-        assert [u.measure.ecm.ecm_id for u in fp.urgent] == ["ECM-DE-H06"]
+    def test_in_force_deadline_flagged_urgent(self, multi_tenant):
+        fp = build_funded_package(multi_tenant, 0)
+        assert [u.measure.ecm.ecm_id for u in fp.urgent] == ["ECM-DE-H04"]
         u = fp.urgent[0]
-        assert u.deadline_year <= fp.period_end
+        assert u.rule.key == "GMODG_60B" and u.rule.in_force
+        assert u.deadline_year == 2027 <= fp.period_end
         assert u.shortfall == pytest.approx(u.bundle_gross_cost - fp.headroom)
         assert fp.urgent_unfunded == [u.measure]
-        assert "ECM-DE-H06" not in ids(fp.funded_measures)
 
-    def test_repealed_rule_not_urgent(self, old_boiler):
-        fp = build_funded_package(old_boiler, 20_000)
+    def test_funded_deadline_measure_not_urgent(self, multi_tenant):
+        fp = build_funded_package(multi_tenant, 50_000)
+        assert "ECM-DE-H04" in ids(fp.funded_measures) and not fp.urgent
+
+    def test_no_deadline_without_units(self, rm50):
+        ctx = rm50.locale_details["buildings"][0]["context"]
+        assert ctx.deadlines == {}
+        assert not build_funded_package(rm50, 0).urgent
+
+    def test_repealed_rule_not_urgent(self, rm50):
+        # A deadline from a repealed rule (former GEG §72) is reported, never urgent
+        ctx = rm50.locale_details["buildings"][0]["context"]
+        ctx.deadlines["ECM-DE-H01"] = {"year": 2026, "rule": "GEG_72"}
+        try:
+            fp = build_funded_package(rm50, 0)
+        finally:
+            del ctx.deadlines["ECM-DE-H01"]
         assert not fp.urgent
         assert fp.former_deadlines and "weggefallen" in fp.former_deadlines[0]
 
-    def test_deadline_outside_period_not_urgent(self, rm50):
-        # Munich boiler reaches 30 years in 2031 — outside Phase 1
-        rules = {**REGULATORY_RULES, "GEG_72": replace(REGULATORY_RULES["GEG_72"], in_force=True)}
-        fp = build_funded_package(rm50, 50_000, rules=rules)
-        assert not fp.urgent and not fp.former_deadlines
-
-    def test_funded_deadline_measure_not_urgent(self, old_boiler):
-        rules = {**REGULATORY_RULES, "GEG_72": replace(REGULATORY_RULES["GEG_72"], in_force=True)}
-        fp = build_funded_package(old_boiler, 500_000, rules=rules)
-        assert "ECM-DE-H06" in ids(fp.funded_measures) and not fp.urgent
+    def test_deadline_outside_period_not_urgent(self):
+        # Boiler installed 2016 → §60b due 2032, outside Phase 1
+        rm = run_german_analysis(portfolio(munich(num_units=8, boiler_age_years=10)), as_of=AS_OF)
+        ctx = rm.locale_details["buildings"][0]["context"]
+        assert ctx.deadlines["ECM-DE-H04"]["year"] == 2032
+        assert not build_funded_package(rm, 0).urgent
 
 
 @pytest.fixture(scope="module")
@@ -270,19 +281,19 @@ class TestOutputsAgree:
         h, rows = next(t for t in tables if t[0][0] == "Funded measure")
         assert [r[0].split()[0] for r in rows] == [a.ecm.ecm_id[7:] for a in fp.funded_measures]
 
-    def test_memo_flags_urgent(self, old_boiler, tmp_path, monkeypatch):
+    def test_memo_flags_urgent(self, multi_tenant, tmp_path, monkeypatch):
         from src.output import pdf_exec_memo as memo
-        rules = {**REGULATORY_RULES, "GEG_72": replace(REGULATORY_RULES["GEG_72"], in_force=True)}
-        old_boiler.funded_package = build_funded_package(old_boiler, 20_000, rules=rules)
+        multi_tenant.funded_package = build_funded_package(multi_tenant, 0)
         captured = []
         orig_call = memo._Doc.callout
         monkeypatch.setattr(memo._Doc, "callout", lambda self, kind, t: (captured.append(t), orig_call(self, kind, t))[1])
         try:
-            memo.generate_exec_memo(old_boiler, str(tmp_path / "u.pdf"), as_of=AS_OF)
+            memo.generate_exec_memo(multi_tenant, str(tmp_path / "u.pdf"), as_of=AS_OF)
         finally:
-            old_boiler.funded_package = None
+            multi_tenant.funded_package = None
         u = next(t for t in captured if t.startswith("ATTENTION"))
-        assert "H06" in u and "regulatory deadline of 2026" in u and "Shortfall: €" in u
+        assert "H04" in u and "regulatory deadline of 2027" in u and "§60b" in u
+        assert "Shortfall: €1,250" in u
 
     def test_app_shows_same_package(self, rm50):
         pytest.importorskip("streamlit")
