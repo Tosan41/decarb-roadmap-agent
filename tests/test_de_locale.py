@@ -184,7 +184,10 @@ class TestFinancial:
         without = calculate_subsidy(e01, munich(), 100_000, set())
         with_isfp = calculate_subsidy(e01, munich(has_isfp=True), 100_000, set())
         assert without.beg_eur == 15_000 and without.isfp_eur == 0
-        assert with_isfp.isfp_eur == 5_000
+        # BEG EM from 21 Jul 2026: +5% only on eligible cost above €30,000
+        assert with_isfp.isfp_eur == pytest.approx(0.05 * (100_000 - 30_000))
+        small = calculate_subsidy(e01, munich(has_isfp=True), 25_000, set())
+        assert small.isfp_eur == 0 and small.beg_eur == pytest.approx(3_750)
 
     def test_heat_pump_bonuses_and_cap(self, db):
         h06 = next(e for e in db if e.ecm_id == _id("H06"))
@@ -407,7 +410,9 @@ class TestEpcWithAndWithoutPv:
     def test_no_pv_value_is_never_better(self, roadmap):
         d = roadmap.locale_details["buildings"][0]
         assert d["primary_eui_after_no_pv"] > d["primary_eui_after"]
-        assert d["epc_after"] == "A+" and d["epc_after_no_pv"] == "A"
+        # Building automation acts on heating/lighting/ventilation only (src/sequential.py),
+        # so without PV credit Munich lands at ~53 kWh/(m²·a) primary → B (A ends at 50)
+        assert d["epc_after"] == "A+" and d["epc_after_no_pv"] == "B"
 
     def test_identical_without_renewables(self):
         _, d = self.details(include_renewables=False)

@@ -155,6 +155,10 @@ class PortfolioInput:
     include_electrification: bool = True
     locale: Locale = Locale.US
     co2_price_escalation_eur: float = 10.0  # DE: BEHG/ETS2 €/t increase per year after 2026
+    # DE: optional gross capital budget (€) → funded package next to the full roadmap.
+    # None = full technical roadmap only. budget_phases = N covers Phases 1..N.
+    capital_budget_eur: Optional[float] = None
+    budget_phases: int = 1
 
     # SBTi V2.0 fields
     sbti_category: SBTiCategory = SBTiCategory.CATEGORY_A
@@ -395,3 +399,6 @@ class DecarbRoadmap:
 
     # Locale-specific results (e.g. DE: Wärmeplan check, GEG §71 path, EPC before/after)
     locale_details: dict = field(default_factory=dict)
+
+    # DE: budget-constrained view (src/de/budget.py FundedPackage); None without a budget
+    funded_package: Optional[object] = None

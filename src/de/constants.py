@@ -265,6 +265,11 @@ OVERLAP_CAPS = {"heating_controls": 0.30}
 MIN_SPACE_HEAT_KWH_M2 = 15.0
 BEG_MAX_RATE = 70.0                  # % cap on combined BEG EM subsidy
 ISFP_BONUS_PCT = 5.0
+# BEG EM from 21 Jul 2026 (BAFA, Gebäudehülle / Heizungsoptimierung pages, read 30 Nov 2026):
+# the iSFP bonus is granted only above a minimum investment of €30,000 (single-unit
+# building) and only on the amount above it. Multi-unit thresholds (= cap without
+# iSFP) and per-calendar-year aggregation are not modelled — applied per measure.
+ISFP_MIN_INVESTMENT_EUR = 30_000.0
 
 # Heat-pump-relevant BEG EM bonuses (percentage points)
 BEG_HEATING_BONUSES = {

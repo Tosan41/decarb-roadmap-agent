@@ -21,7 +21,7 @@ from openpyxl.workbook.defined_name import DefinedName
 
 from src.de.constants import (
     BUILDING_TYPE_DE, CO2_PRICE_BASE_EUR_PER_T, CO2_PRICE_BASE_YEAR, CO2_PRICE_CAP_EUR_PER_T,
-    EEG_FEED_IN_EUR_PER_KWH, EF_KG_PER_KWH, ISFP_BONUS_PCT, BEG_MAX_RATE, BOILER_EFFICIENCY,
+    EEG_FEED_IN_EUR_PER_KWH, EF_KG_PER_KWH, ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, BEG_MAX_RATE, BOILER_EFFICIENCY,
     HEAT_PUMP_SCOP_HIGH_TEMP, HEAT_PUMP_SCOP_LOW_TEMP,
 )
 from src.de.normalization import carrier_price
@@ -115,7 +115,7 @@ def _phase_row_formulas(r: int, cf_row: int) -> dict[str, str]:
         "annual": f"={c['energy_eur']}+{c['levy_eur']}",
         "beg": f"={c['cost']}*{c['beg_share']}*{c['beg_rate']}",
         "isfp": (f"=IF(AND({c['isfp_flag']}=\"Yes\",{rate('BLD_ISFP')}=\"Yes\",{c['beg_rate']}>0),"
-                 f"{c['cost']}*{c['beg_share']}*MIN(ISFP_BONUS,BEG_MAX-{c['beg_rate']}),0)"),
+                 f"MAX(0,{c['cost']}*{c['beg_share']}-ISFP_MIN)*MIN(ISFP_BONUS,BEG_MAX-{c['beg_rate']}),0)"),
         "net": f"=MAX(0,{c['cost']}-{c['beg']}-{c['isfp']})",
         "maint": f"={c['cost']}*{c['maint_pct']}",
         "payback": f"={_q(CF)}!{CF_COL['payback']}{cf_row}",
@@ -183,6 +183,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("SCOP_LT", "Heat pump SCOP (≤55 °C flow)", HEAT_PUMP_SCOP_LOW_TEMP, "", "Veridis assumption (VDI 4650 order of magnitude) — informational*"),
         ("SCOP_HT", "Heat pump SCOP (>55 °C flow)", HEAT_PUMP_SCOP_HIGH_TEMP, "", "Veridis assumption — informational*"),
         ("BOILER_EFF", "Existing boiler efficiency", BOILER_EFFICIENCY, "", "Veridis assumption — informational*"),
+        ("ISFP_MIN", "iSFP bonus minimum investment", ISFP_MIN_INVESTMENT_EUR, "€",
+         "BEG EM from 21 Jul 2026 (BAFA): bonus only on eligible cost above €30,000 (single unit)"),
     ]
     _write_header_row(ws_as, 4, ["Parameter", "Value", "Unit", "Source", "Name"])
     pct_names = {"DISCOUNT_RATE", "ISFP_BONUS", "BEG_MAX", "TARGET_PCT"}

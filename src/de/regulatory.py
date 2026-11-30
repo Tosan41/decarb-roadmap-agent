@@ -5,6 +5,7 @@ GEG §71 compliance path, EPBD MEPS exposure, and methodology references.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
@@ -15,6 +16,77 @@ from src.de.waermeplan import WaermeplanResult
 FOSSIL_HEATING_END_YEAR = 2045
 # GEG §72(1)–(3): constant-temperature boilers must be replaced after 30 years.
 BOILER_MAX_AGE_YEARS = 30
+
+@dataclass(frozen=True)
+class RegulatoryRule:
+    """Provenance of a rule the outputs rely on. ``in_force`` decides whether a
+    deadline derived from it is treated as binding (e.g. 'Urgent — Outside Budget')."""
+    key: str
+    name: str
+    version: str
+    jurisdiction: str
+    effective: str
+    status: str
+    in_force: bool
+    source: str
+    verified: str        # what was confirmed on the primary source, and what was not
+
+
+REGULATORY_RULES: dict[str, RegulatoryRule] = {
+    "GEG_72": RegulatoryRule(
+        key="GEG_72",
+        name="GEG §72(1) — 30-year operating limit for constant-temperature boilers",
+        version="GEG 2024 → Gebäudemodernisierungsgesetz (GModG)",
+        jurisdiction="Germany (federal)",
+        effective="Repealed 2026 (secondary sources: 29 Jul 2026)",
+        status="REPEALED — marked '(weggefallen)' in the official consolidated text",
+        in_force=False,
+        source="https://www.gesetze-im-internet.de/geg/__72.html (read 30 Nov 2026)",
+        verified=("Official text shows '§ 72 (weggefallen)' under the title GModG. Amending "
+                  "BGBl citation and exact effective date NOT confirmed on a primary source."),
+    ),
+    "GEG_71": RegulatoryRule(
+        key="GEG_71",
+        name="GEG §71 — 65% renewable heating requirement",
+        version="GEG 2024 → Gebäudemodernisierungsgesetz (GModG)",
+        jurisdiction="Germany (federal)",
+        effective="Repealed 2026 (secondary sources: 29 Jul 2026)",
+        status="REPEALED — marked '(weggefallen)' in the official consolidated text",
+        in_force=False,
+        source="https://www.gesetze-im-internet.de/geg/__71.html (read 30 Nov 2026)",
+        verified=("Official text shows '§ 71 (weggefallen)'. The roadmap's §71 compliance path "
+                  "has not yet been updated — pending review."),
+    ),
+    "BEG_EM": RegulatoryRule(
+        key="BEG_EM",
+        name="BEG EM — envelope / heating optimisation base rate 15%",
+        version="BEG EM regime for applications from 21 Jul 2026",
+        jurisdiction="Germany (federal funding programme, BAFA/KfW)",
+        effective="21 Jul 2026 (applications up to 20 Jul 2026: Richtlinie of 21 Dec 2023)",
+        status="In force — grant estimates only, eligibility to be verified",
+        in_force=True,
+        source=("https://www.bafa.de/DE/Energie/Effiziente_Gebaeude/Sanierung_Wohngebaeude/"
+                "Gebaeudehuelle/gebaeudehuelle_node.html (read 30 Nov 2026)"),
+        verified=("15% base rate for envelope and heating optimisation confirmed on BAFA pages. "
+                  "Heat pump 30% base read on BAFA page; a cut to 15% (+15% EU-origin bonus) is "
+                  "announced for ~Q1 2027 (PROPOSAL, not modelled). Name/date of the current "
+                  "Richtlinie NOT confirmed. Eligible-cost caps not modelled."),
+    ),
+    "ISFP_BONUS": RegulatoryRule(
+        key="ISFP_BONUS",
+        name="BEG EM iSFP bonus (+5 percentage points)",
+        version="BEG EM regime for applications from 21 Jul 2026",
+        jurisdiction="Germany (federal funding programme, BAFA)",
+        effective="21 Jul 2026",
+        status="In force — only on eligible cost above €30,000 (single-unit building)",
+        in_force=True,
+        source=("https://www.bafa.de/DE/Energie/Effiziente_Gebaeude/Sanierung_Wohngebaeude/"
+                "Heizungsoptimierung/heizungsoptimierung_node.html (read 30 Nov 2026)"),
+        verified=("€30,000 minimum and 'amount above' rule confirmed on BAFA pages. Multi-unit "
+                  "thresholds and calendar-year aggregation are not modelled (applied per measure)."),
+    ),
+}
+
 
 _GENERATOR_COMPLIANCE = {
     "ECM-DE-H06": ("§71c", "an electric heat pump is deemed to meet the 65% renewable "

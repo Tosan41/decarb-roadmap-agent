@@ -8,6 +8,7 @@ roadmap.locale_details.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
@@ -27,46 +28,83 @@ from src.de.regulatory import BOILER_MAX_AGE_YEARS, geg71_compliance_path, meps_
 from src.de.waermeplan import check_waermeplan
 from src.models import DecarbRoadmap, PortfolioInput
 from src.roadmap_builder import build_roadmap
+from src.sequential import stacking_order
 
 MIN_CO2_SAVINGS_T = 0.05
 
 
-def _analyze_building(
-    b: GermanBuilding, portfolio: PortfolioInput, db, as_of: date,
-) -> tuple[list[GermanAppliedECM], object, dict]:
-    norm = normalize_german_building(b, portfolio.base_year)
-    sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
-    deadlines = {}
-    if sel.heat_generator and b.heating_system in NON_CONDENSING_BOILERS:
-        # GEG §72(1): constant-temperature boilers may run at most 30 years
-        deadlines[sel.heat_generator] = as_of.year - b.boiler_age_years + BOILER_MAX_AGE_YEARS
-    years, phases, sched_notes = schedule(sel.selected, portfolio.base_year,
-                                          portfolio.target_year, deadlines)
-    selected_ids = set(sel.selected)
+@dataclass
+class BuildingContext:
+    """What a sequential re-run of any subset of this building's measures needs."""
+    building: GermanBuilding
+    norm: object
+    lt_ok: bool
+    years: dict
+    phases: dict
+    standalone_mac: dict
+    in_place: set
+    deadlines: dict        # ecm_id → {"year": int, "rule": key in REGULATORY_RULES}
 
+
+def _metrics_for(ecm, b, res, portfolio, year, selected_ids):
+    s1, s2 = scope_split_tons(res.delta_kwh, b)
+    sub = calculate_subsidy(ecm, b, res.installed_cost, selected_ids)
+    net_cost = max(0.0, res.installed_cost - sub.total_eur)
+    m = compute_metrics(
+        net_cost=net_cost,
+        installed_cost=res.installed_cost,
+        maintenance_pct=ecm.annual_maintenance_pct,
+        delta_kwh=res.delta_kwh,
+        pv_export_kwh=res.pv_export_kwh,
+        feed_in_eur=res.feed_in_eur,
+        annual_co2_t=s1 + s2,
+        useful_life=ecm.useful_life_years,
+        implementation_year=year,
+        discount_rate=portfolio.discount_rate,
+        co2_escalation=portfolio.co2_price_escalation_eur,
+        b=b,
+    )
+    return s1, s2, sub, net_cost, m
+
+
+def standalone_macs(ecms, b, norm, lt_ok, years, portfolio, selected_ids) -> dict[str, float]:
+    """MAC of each measure applied alone to the baseline — the ranking key for
+    the within-phase stacking order (independent of the order it determines)."""
+    out = {}
+    for ecm in ecms:
+        res = apply_measure(ecm, b, initial_state(norm.end_use_kwh), lt_ok)
+        *_, m = _metrics_for(ecm, b, res, portfolio, years[ecm.ecm_id], selected_ids)
+        out[ecm.ecm_id] = m.mac_eur_per_t
+    return out
+
+
+def stack_order(ecms, ctx: "BuildingContext") -> list:
+    """Phase 1 → 2 → 3, cheapest standalone MAC first within a phase; a measure
+    never precedes a prerequisite/ordering predecessor scheduled before it."""
+    y = ctx.years
+    return stacking_order(
+        ecms,
+        key=lambda e: e.ecm_id,
+        phase=lambda e: ctx.phases[e.ecm_id],
+        mac=lambda e: ctx.standalone_mac[e.ecm_id],
+        must_follow=lambda e: [d for d in e.prerequisites + e.ordered_after
+                               if d in y and y[d] < y[e.ecm_id]],
+    )
+
+
+def run_sequence(ecms, ctx: BuildingContext, portfolio: PortfolioInput,
+                 selected_ids: set[str]) -> tuple[list[GermanAppliedECM], object]:
+    """Apply ``ecms`` sequentially (stacking order) from the baseline: each measure
+    saves only what earlier measures left. Returns the applied records and the
+    final building state."""
+    b, norm = ctx.building, ctx.norm
     state = initial_state(norm.end_use_kwh)
-    order = sorted(sel.selected.values(), key=lambda e: (years[e.ecm_id], e.sequence_priority))
     applied: list[GermanAppliedECM] = []
-    for ecm in order:
-        res = apply_measure(ecm, b, state, sel.low_temp_achievable)
-        s1, s2 = scope_split_tons(res.delta_kwh, b)
+    for ecm in stack_order(ecms, ctx):
+        res = apply_measure(ecm, b, state, ctx.lt_ok)
+        year = ctx.years[ecm.ecm_id]
+        s1, s2, sub, net_cost, m = _metrics_for(ecm, b, res, portfolio, year, selected_ids)
         co2 = s1 + s2
-        sub = calculate_subsidy(ecm, b, res.installed_cost, selected_ids)
-        net_cost = max(0.0, res.installed_cost - sub.total_eur)
-        m = compute_metrics(
-            net_cost=net_cost,
-            installed_cost=res.installed_cost,
-            maintenance_pct=ecm.annual_maintenance_pct,
-            delta_kwh=res.delta_kwh,
-            pv_export_kwh=res.pv_export_kwh,
-            feed_in_eur=res.feed_in_eur,
-            annual_co2_t=co2,
-            useful_life=ecm.useful_life_years,
-            implementation_year=years[ecm.ecm_id],
-            discount_rate=portfolio.discount_rate,
-            co2_escalation=portfolio.co2_price_escalation_eur,
-            b=b,
-        )
         final_kwh = sum(res.delta_kwh.values())
         total_final = max(norm.final_energy_kwh, 1.0)
         lifetime_kwh = max(final_kwh, 0.0) * ecm.useful_life_years
@@ -85,8 +123,8 @@ def _analyze_building(
             irr=round(m.irr, 4) if m.irr is not None else None,
             lcoe=round(net_cost / lifetime_kwh, 4) if lifetime_kwh > 0 else 0.0,
             mac=round(m.mac_eur_per_t),
-            recommended_phase=phases[ecm.ecm_id],
-            implementation_year=years[ecm.ecm_id],
+            recommended_phase=ctx.phases[ecm.ecm_id],
+            implementation_year=year,
             scope1_co2_savings_tons=round(s1, 2),
             scope2_co2_savings_tons=round(s2, 2),
             beg_rate_pct=round(sub.rate_pct, 1),
@@ -102,6 +140,32 @@ def _analyze_building(
             maintenance_pct=ecm.annual_maintenance_pct,
             cost_reference=cost_reference(ecm, res.quantity, res.installed_cost),
         ))
+    return applied, state
+
+
+def _analyze_building(
+    b: GermanBuilding, portfolio: PortfolioInput, db, as_of: date,
+) -> tuple[list[GermanAppliedECM], object, dict]:
+    norm = normalize_german_building(b, portfolio.base_year)
+    sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
+    deadlines = {}
+    if sel.heat_generator and b.heating_system in NON_CONDENSING_BOILERS:
+        # Former GEG §72(1): constant-temperature boilers may run at most 30 years.
+        # Repealed by the GModG (see REGULATORY_RULES) — still used for scheduling
+        # pending review; the budget view does not treat it as an urgent deadline.
+        deadlines[sel.heat_generator] = as_of.year - b.boiler_age_years + BOILER_MAX_AGE_YEARS
+    years, phases, sched_notes = schedule(sel.selected, portfolio.base_year,
+                                          portfolio.target_year, deadlines)
+    selected_ids = set(sel.selected)
+
+    ctx = BuildingContext(
+        building=b, norm=norm, lt_ok=sel.low_temp_achievable, years=years, phases=phases,
+        standalone_mac=standalone_macs(sel.selected.values(), b, norm, sel.low_temp_achievable,
+                                       years, portfolio, selected_ids),
+        in_place=set(sel.in_place),
+        deadlines={i: {"year": y, "rule": "GEG_72"} for i, y in deadlines.items()},
+    )
+    applied, state = run_sequence(list(sel.selected.values()), ctx, portfolio, selected_ids)
 
     # Drop measures with no measurable effect unless another measure depends on them
     needed = {p for a in applied for p in a.ecm.prerequisites + a.ecm.companions}
@@ -152,6 +216,7 @@ def _analyze_building(
         "meps": meps_exposure(norm.epc_class),
         "beg_total_eur": sum(a.beg_subsidy_eur for a in kept),
         "isfp_total_eur": sum(a.isfp_bonus_eur for a in kept),
+        "context": ctx,
         "co2_price_path": {
             y: co2_price_eur_per_t(y, portfolio.co2_price_escalation_eur)
             for y in range(max(portfolio.base_year, 2026), portfolio.target_year + 1)
@@ -182,4 +247,8 @@ def run_german_analysis(
         "beg_total_eur": sum(d["beg_total_eur"] for d in per_building),
         "isfp_total_eur": sum(d["isfp_total_eur"] for d in per_building),
     }
+    if portfolio.capital_budget_eur is not None:
+        from src.de.budget import build_funded_package
+        roadmap.funded_package = build_funded_package(
+            roadmap, portfolio.capital_budget_eur, portfolio.budget_phases)
     return roadmap

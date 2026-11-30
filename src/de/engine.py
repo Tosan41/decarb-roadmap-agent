@@ -33,6 +33,7 @@ from src.de.constants import (
     SOLAR_THERMAL_DHW_KWH_PER_M2, SOLAR_THERMAL_HEATING_KWH_PER_M2, STOREY_HEIGHT_M,
     WINDOW_TO_WALL_RATIO,
 )
+from src.sequential import end_uses_for_domain, group_capped_pct
 from src.de.models import (
     AutomationClass, FOSSIL_BOILERS, GermanBuilding, GermanECM, HeatingSystem,
     NON_CONDENSING_BOILERS, WaermeplanPathway,
@@ -365,11 +366,7 @@ def _heat_load_kw(state: BuildingState, end_uses=("heating", "dhw"), carriers=No
 
 def _group_capped(state: BuildingState, group: str, pct: float) -> float:
     """Limit a member's cut so the group's combined cut stays within its cap."""
-    factor = state.group_factor.get(group, 1.0)
-    floor = 1.0 - OVERLAP_CAPS[group]
-    new_factor = max(factor * (1.0 - pct), floor)
-    state.group_factor[group] = new_factor
-    return 1.0 - new_factor / factor if factor > 0 else 0.0
+    return group_capped_pct(state.group_factor, group, pct, OVERLAP_CAPS[group])
 
 
 def _heating_headroom(state: BuildingState, b: GermanBuilding, lt_ok: bool) -> float:
@@ -445,7 +442,9 @@ def apply_measure(
             if prev and prev in state.applied_pct:
                 pct = 1.0 - (1.0 - pct) / (1.0 - state.applied_pct[prev])
             state.applied_pct[ecm.ecm_id] = pct
-            uses = list(state.end_use) if eff["end_use"] == "all" else [eff["end_use"]]
+            # "all" = every end use the measure's domain acts on (src/sequential.py)
+            uses = ([u for u in end_uses_for_domain(ecm.domain) if u in state.end_use]
+                    if eff["end_use"] == "all" else [eff["end_use"]])
             heat_before = sum(sum(state.end_use[u].values()) for u in uses)
             group = eff.get("overlap_group")
             for u in uses:

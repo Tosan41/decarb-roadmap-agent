@@ -34,6 +34,7 @@ from src.models import (
     PortfolioInput,
 )
 from src.normalization import EMISSION_FACTORS, KBTU_FACTORS
+from src.sequential import group_capped_pct
 
 END_USES = ("heating", "cooling", "lighting", "plug_loads", "water_heating", "other")
 # Building types where gas also serves cooking/process ("other")
@@ -188,12 +189,8 @@ def apply_measure(ecm: ECMRecord, b: BuildingProfile, run: _Run) -> dict[str, fl
             continue
         p = pct
         if ecm.overlap_family:
-            fk = (ecm.overlap_family, key)
-            factor = run.family_factor.get(fk, 1.0)
-            floor = 1.0 - OVERLAP_CAPS.get(ecm.overlap_family, 1.0)
-            new = max(factor * (1.0 - p), floor)
-            run.family_factor[fk] = new
-            p = 1.0 - new / factor if factor > 0 else 0.0
+            p = group_capped_pct(run.family_factor, (ecm.overlap_family, key), p,
+                                 OVERLAP_CAPS.get(ecm.overlap_family, 1.0))
         if ecm.segment:
             _carve(pool, ecm.segment, ecm.pct_of_end_use)
             segs = [ecm.segment]

@@ -3,7 +3,8 @@ German financial engine (spec §2.1, §7 item 3). All amounts in EUR.
 
 - BEG subsidy is deducted from installed cost before payback/NPV.
 - iSFP bonus adds 5 percentage points on eligible measures when the building
-  has an individueller Sanierungsfahrplan.
+  has an individueller Sanierungsfahrplan — since 21 Jul 2026 only on eligible
+  cost above €30,000 (BEG EM, BAFA).
 - The BEHG/ETS2 CO₂ price (€55/t in 2026, rising) is applied year by year to
   saved gas/oil/LPG, so payback and NPV reflect carbon cost escalation.
 """
@@ -16,7 +17,7 @@ from typing import Optional
 
 from src.de.constants import (
     BEG_HEATING_BONUSES, BEG_MAX_RATE, CO2_PRICED_CARRIERS, EF_KG_PER_KWH,
-    ISFP_BONUS_PCT, co2_price_eur_per_t,
+    ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, co2_price_eur_per_t,
 )
 from src.de.models import GermanBuilding, GermanECM, HeatingSystem
 from src.de.normalization import carrier_price
@@ -74,7 +75,7 @@ def calculate_subsidy(
     return Subsidy(
         rate_pct=rate,
         beg_eur=eligible * rate / 100.0,
-        isfp_eur=eligible * isfp_pct / 100.0,
+        isfp_eur=max(0.0, eligible - ISFP_MIN_INVESTMENT_EUR) * isfp_pct / 100.0,
     )
 
 
