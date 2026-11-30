@@ -139,6 +139,244 @@ CF_COL["npv"] = L(_cf0 + 3 * CF_YEARS + 2)
 CF_COL["irr"] = L(_cf0 + 3 * CF_YEARS + 3)
 
 
+# Funded Package sheet layout -----------------------------------------------
+FP = "Funded Package"
+FP_FIRST = 26                       # first measure row
+FP_COLS = [
+    ("id", "ECM ID", 13, "t"), ("name", "Measure", 30, "t"), ("bld", "Building", 20, "t"),
+    ("domain", "Domain", 22, "t"), ("phase", "Phase", 6, "t"), ("year", "Impl. Year", 9, "t"),
+    ("bundle", "Funded as bundle", 14, "t"),
+    ("gas", "Gas saved (kWh)", 12, "in"), ("oil", "Oil saved (kWh)", 11, "in"),
+    ("lpg", "LPG saved (kWh)", 11, "in"), ("pel", "Pellets saved (kWh)", 11, "in"),
+    ("ele", "Electricity saved (kWh)", 13, "in"), ("dh", "District heat saved (kWh)", 13, "in"),
+    ("exp", "PV export (kWh)", 11, "in"),
+    ("final", "Final energy saved (kWh)", 13, "f"),
+    ("s1", "Scope 1 CO₂ (t)", 10, "f"), ("s2", "Scope 2 CO₂ (t)", 10, "f"),
+    ("co2", "CO₂ savings (t/yr)", 11, "f"), ("energy_eur", "Energy € savings/yr", 13, "f"),
+    ("cost", "Gross installed cost", 13, "in"), ("beg_rate", "BEG rate", 8, "in"),
+    ("beg_share", "BEG eligible share", 9, "in"), ("beg", "Est. BEG grant", 11, "f"),
+    ("isfp_flag", "iSFP-eligible measure", 9, "in"), ("isfp", "Est. iSFP bonus", 10, "f"),
+    ("grants", "Est. grants total", 11, "f"), ("mac", "Ranking MAC (€/t, full roadmap)", 12, "t"),
+    ("brow", "Rate row (helper)", 6, "f"),
+]
+FC = {k: L(i) for i, (k, *_r) in enumerate(FP_COLS, start=1)}
+FP_CELLS = {   # summary cells on the Funded Package sheet
+    "budget": "B4", "period": "B5", "gross": "B6", "headroom": "B7", "beg": "B8", "isfp": "B9",
+    "grants": "B10", "net": "B11", "co2": "B12", "s1": "B13", "s2": "B14", "kwh": "B15",
+    "target": "B16", "gap": "B17", "share": "B18", "full": "B19", "n": "B20",
+}
+
+
+def _fp_row_formulas(r: int) -> dict[str, str]:
+    c = {k: f"${v}{r}" for k, v in FC.items()}
+    rate = lambda col: f"INDEX({col},{c['brow']})"
+    return {
+        "final": f"=SUM({FC['gas']}{r}:{FC['dh']}{r})",
+        "s1": f"=({c['gas']}*EF_GAS+{c['oil']}*EF_OIL+{c['lpg']}*EF_LPG+{c['pel']}*EF_PELLETS)/1000",
+        "s2": f"=({c['ele']}*EF_ELEC+{c['dh']}*{rate('BLD_DH_EF')})/1000",
+        "co2": f"={c['s1']}+{c['s2']}",
+        "energy_eur": (f"={c['gas']}*{rate('BLD_GAS_RATE')}+{c['oil']}*{rate('BLD_OIL_RATE')}"
+                       f"+{c['lpg']}*{rate('BLD_LPG_RATE')}+{c['pel']}*{rate('BLD_PELLET_RATE')}"
+                       f"+{c['ele']}*{rate('BLD_ELEC_RATE')}+{c['dh']}*{rate('BLD_DH_RATE')}"
+                       f"+{c['exp']}*FEED_IN"),
+        "beg": f"={c['cost']}*{c['beg_share']}*{c['beg_rate']}",
+        "isfp": (f"=IF(AND({c['isfp_flag']}=\"Yes\",{rate('BLD_ISFP')}=\"Yes\",{c['beg_rate']}>0),"
+                 f"MAX(0,{c['cost']}*{c['beg_share']}-ISFP_MIN)*MIN(ISFP_BONUS,BEG_MAX-{c['beg_rate']}),0)"),
+        "grants": f"={c['beg']}+{c['isfp']}",
+        "brow": f"=MATCH({c['bld']},BLD_NAMES,0)",
+    }
+
+
+def _funded_package_sheet(ws, fp) -> None:
+    """Funded measures (sequential re-run, inputs) with live formulas, budget summary,
+    deferred and urgent measures. Same FundedPackage object as the app and memo."""
+    from src.output.excel_workbook import _highlight, _write_header_row
+    from src.de.regulatory import REGULATORY_RULES
+
+    ws["A1"] = f"Funded Package — €{fp.budget_gross:,.0f} gross budget · {fp.budget_period}"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = ("Budget is a gross installed-cost ceiling. Estimated BEG/iSFP grants are shown "
+                "separately and do not expand it. Savings are recalculated with only the funded "
+                "measures, stacked sequentially — lower than the full roadmap by design. The "
+                "Phase sheets still show the full technical opportunity.")
+    ws["A2"].alignment = Alignment(wrap_text=True)
+    ws.merge_cells("A2:H2")
+    ws.row_dimensions[2].height = 45
+
+    n = len(fp.funded_measures)
+    last = FP_FIRST + max(n, 1) - 1
+    rng = lambda k: f"{FC[k]}{FP_FIRST}:{FC[k]}{last}"
+    es = _q("Executive Summary")
+    summary = [
+        ("budget", "Capital budget (gross €)", fp.budget_gross, EUR),
+        ("period", "Budget period", fp.budget_period, None),
+        ("gross", "Funded gross cost", f"=SUM({rng('cost')})", EUR),
+        ("headroom", "Remaining headroom", "=B4-B6", EUR),
+        ("beg", "Estimated BEG grants (separate)", f"=SUM({rng('beg')})", EUR),
+        ("isfp", "Estimated iSFP bonus (separate)", f"=SUM({rng('isfp')})", EUR),
+        ("grants", "Estimated grants total (BEG + iSFP)", "=B8+B9", EUR),
+        ("net", "Net cost if grants are approved", "=MAX(0,B6-B10)", EUR),
+        ("co2", "Funded CO₂ savings (t/yr, sequential)", f"=SUM({rng('co2')})", T2),
+        ("s1", "  Scope 1", f"=SUM({rng('s1')})", T2),
+        ("s2", "  Scope 2", f"=SUM({rng('s2')})", T2),
+        ("kwh", "Funded final energy savings (kWh/yr)", f"=SUM({rng('final')})", KWH),
+        ("target", "SBTi target reduction, Scope 1 + 2 (t/yr)", f"={es}!C11+{es}!C12", T2),
+        ("gap", "Remaining target gap (t/yr)",
+         f"=MAX(0,{es}!C11-B13)+MAX(0,{es}!C12-B14)", T2),
+        ("share", "Share of SBTi target delivered",
+         f"=IF(B16>0,(MIN(B13,{es}!C11)+MIN(B14,{es}!C12))/B16,1)", PCT),
+        ("full", "Full technical roadmap CO₂ (t/yr)", f"={es}!E25+{es}!E26+{es}!E27", T2),
+        ("n", "Measures funded", f"=COUNTA({rng('id')})", None),
+    ]
+    for key, label, val, fmt in summary:
+        ref = FP_CELLS[key]
+        ws[f"A{ref[1:]}"] = label
+        ws[f"A{ref[1:]}"].font = Font(bold=True)
+        ws[ref] = val
+        if key == "budget":
+            _input(ws[ref], EUR)
+        elif fmt:
+            ws[ref].number_format = fmt
+    if fp.headroom < 0:
+        _highlight(ws[FP_CELLS["headroom"]])
+    ws["A22"] = "Prioritisation method"
+    ws["A22"].font = Font(bold=True)
+    ws["B22"] = fp.prioritisation_method
+    ws["B22"].alignment = Alignment(wrap_text=True, vertical="top")
+    ws.merge_cells("B22:L22")
+    ws.row_dimensions[22].height = 75
+
+    ws.cell(FP_FIRST - 2, 1, "Funded measures (stacking order)").font = Font(bold=True, size=11)
+    _write_header_row(ws, FP_FIRST - 1, [h for _, h, _, _ in FP_COLS])
+    bundle_of = {}
+    for b in fp.bundles:
+        if b.funded and len(b.member_ids) > 1:
+            for m in b.member_ids:
+                bundle_of[(b.building, m)] = b.label
+    mac_of = {(b.building, m): b.mac for b in fp.bundles if b.funded for m in b.member_ids}
+    for i, a in enumerate(fp.funded_measures):
+        r = FP_FIRST + i
+        d = a.energy_delta_kwh
+        vals = {
+            "id": a.ecm.ecm_id, "name": a.ecm.name, "bld": a.building.name,
+            "domain": a.ecm.domain, "phase": a.recommended_phase, "year": a.implementation_year,
+            "bundle": bundle_of.get((a.building.name, a.ecm.ecm_id), "—"),
+            "gas": d.get("natural_gas", 0), "oil": d.get("heating_oil", 0),
+            "lpg": d.get("lpg", 0), "pel": d.get("wood_pellets", 0),
+            "ele": d.get("electricity", 0), "dh": d.get("district_heating", 0),
+            "exp": a.pv_export_kwh, "cost": a.installed_cost, "beg_rate": a.beg_rate_pct / 100,
+            "beg_share": a.ecm.beg_funded_share, "isfp_flag": "Yes" if a.ecm.isfp_bonus else "No",
+            "mac": round(mac_of.get((a.building.name, a.ecm.ecm_id), a.mac)),
+        }
+        f = _fp_row_formulas(r)
+        for j, (key, _h, _w, kind) in enumerate(FP_COLS, start=1):
+            cell = ws.cell(r, j, f[key] if kind == "f" else vals.get(key, ""))
+            if kind == "in":
+                _input(cell)
+            fmt = {"cost": EUR, "beg": EUR, "isfp": EUR, "grants": EUR, "energy_eur": EUR,
+                   "mac": EUR, "s1": T2, "s2": T2, "co2": T2, "beg_rate": PCT,
+                   "beg_share": PCT}.get(key)
+            if key in ("gas", "oil", "lpg", "pel", "ele", "dh", "exp", "final"):
+                fmt = KWH
+            if fmt:
+                cell.number_format = fmt
+    for j, (_k, _h, w, _kind) in enumerate(FP_COLS, start=1):
+        ws.column_dimensions[L(j)].width = w
+    ws.column_dimensions["A"].width = 40
+    ws.column_dimensions[FC["brow"]].hidden = True
+
+    r = last + 3
+    ws.cell(r, 1, "Deferred measures (inside the budget period, not funded)").font = Font(bold=True, size=11)
+    _write_header_row(ws, r + 1, ["Measure", "Building", "Phase", "Gross cost (full roadmap)",
+                                  "MAC (€/t)", "Reason"])
+    r += 2
+    if not fp.deferred_measures:
+        ws.cell(r, 1, "None — every measure in the budget period is funded.")
+        r += 1
+    for a in fp.deferred_measures:
+        ws.cell(r, 1, f"{a.ecm.ecm_id[7:]} {a.ecm.name}")
+        ws.cell(r, 2, a.building.name)
+        ws.cell(r, 3, a.recommended_phase)
+        ws.cell(r, 4, a.installed_cost).number_format = EUR
+        ws.cell(r, 5, a.mac).number_format = EUR
+        ws.cell(r, 6, fp.deferred_reason.get((a.building.name, a.ecm.ecm_id), ""))
+        r += 1
+    if fp.out_of_period_count:
+        ws.cell(r, 1, f"{fp.out_of_period_count} further measure(s) fall after the budget period "
+                      "— see the Phase sheets.").font = Font(italic=True)
+        r += 1
+
+    r += 1
+    ws.cell(r, 1, "Urgent — Outside Budget").font = Font(bold=True, size=11)
+    _write_header_row(ws, r + 1, ["Measure", "Building", "Deadline", "Rule", "Rule status",
+                                  "Bundle gross cost", "Funding shortfall"])
+    r += 2
+    if not fp.urgent:
+        ws.cell(r, 1, "None — no in-force regulatory deadline falls inside the budget period "
+                      "for an unfunded measure.")
+        r += 1
+    for u in fp.urgent:
+        ws.cell(r, 1, f"{u.measure.ecm.ecm_id[7:]} {u.measure.ecm.name}"
+                      + (f" (+ {', '.join(i[7:] for i in u.bundle_ids[1:])})" if len(u.bundle_ids) > 1 else ""))
+        ws.cell(r, 2, u.measure.building.name)
+        ws.cell(r, 3, u.deadline_year)
+        ws.cell(r, 4, u.rule.name)
+        ws.cell(r, 5, u.rule.status)
+        ws.cell(r, 6, u.bundle_gross_cost).number_format = EUR
+        ws.cell(r, 7, f"=MAX(0,F{r}-MAX(0,{FP_CELLS['headroom']}))").number_format = EUR
+        _highlight(ws.cell(r, 7))
+        r += 1
+    for note in fp.former_deadlines:
+        ws.cell(r, 1, note).alignment = Alignment(wrap_text=True)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+        ws.row_dimensions[r].height = 30
+        r += 1
+
+    r += 1
+    ws.cell(r, 1, "Rule provenance (primary sources, read 30 Nov 2026)").font = Font(bold=True, size=11)
+    _write_header_row(ws, r + 1, ["Rule", "Version", "Jurisdiction", "Effective", "Status",
+                                  "Source", "Verification"])
+    r += 2
+    for rule in REGULATORY_RULES.values():
+        for j, v in enumerate([rule.name, rule.version, rule.jurisdiction, rule.effective,
+                               rule.status, rule.source, rule.verified], start=1):
+            ws.cell(r, j, v)
+        r += 1
+    ws.freeze_panes = "B4"
+
+
+def _budget_scenario_block(es, fp, nr: int) -> int:
+    """Executive Summary 'Budget Scenario' rows, all pulled from the Funded Package sheet."""
+    q = _q(FP)
+    ref = lambda k: f"={q}!{FP_CELLS[k]}"
+    es.cell(nr, 1, f"Budget Scenario — {fp.budget_period}").font = Font(bold=True, size=11)
+    nr += 1
+    rows = [
+        ("Capital budget (gross)", ref("budget"), EUR),
+        ("Measures funded", ref("n"), None),
+        ("Funded gross cost", ref("gross"), EUR),
+        ("Remaining headroom", ref("headroom"), EUR),
+        ("Estimated BEG/iSFP grants (separate — verify eligibility)", ref("grants"), EUR),
+        ("Net cost if grants are approved", ref("net"), EUR),
+        ("Funded CO₂ savings (t/yr, sequential)", ref("co2"), "#,##0.0"),
+        ("Share of SBTi target delivered", ref("share"), PCT),
+        ("Remaining target gap (t/yr)", ref("gap"), "#,##0.0"),
+    ]
+    for lab, f, fmt in rows:
+        es.cell(nr, 1, lab)
+        c = es.cell(nr, 2, f)
+        if fmt:
+            c.number_format = fmt
+        nr += 1
+    if fp.urgent:
+        from src.output.excel_workbook import _highlight
+        c = es.cell(nr, 1, f"ATTENTION: {len(fp.urgent)} measure(s) with an in-force regulatory "
+                           "deadline in the budget period are not funded — see 'Funded Package'.")
+        _highlight(c)
+        nr += 1
+    return nr + 1
+
+
 def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     from src.output.excel_workbook import _apply_brand, _highlight, _write_header_row
 
@@ -151,6 +389,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ws_es = wb.create_sheet("Executive Summary")
     ws_bp = wb.create_sheet("Building Profiles")
     ws_ph = {n: wb.create_sheet(t) for n, t in PHASE_TABS.items()}
+    fp = getattr(rm, "funded_package", None)
+    ws_fp = wb.create_sheet(FP) if fp is not None else None
     ws_cf = wb.create_sheet(CF)
     ws_mac = wb.create_sheet("MAC Curve Data")
     ws_tr = wb.create_sheet("Emissions Trajectory")
@@ -235,8 +475,10 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                        "at each calendar year's price − maintenance. NPV and IRR over useful life; "
                        "payback on cumulative flows (up to 50 years)."),
         ("MAC", "(Net cost − present value of lifetime savings) / lifetime CO₂ = −NPV / lifetime CO₂"),
-        ("Savings methodology", "Measures applied in implementation order to the remaining energy of "
-                                "each end use and fuel; heating-controls overlap capped at 30%."),
+        ("Savings methodology", "Measures stacked sequentially — Phase 1, 2, 3, cheapest MAC first within "
+                                "a phase (prerequisites first) — each saving only the energy left in its "
+                                "end use and fuel; heating-controls overlap capped at 30%; building "
+                                "automation acts on heating, lighting and ventilation."),
         ("SBTi framework", "SBTi V2.0 (June 2026; mandatory Feb 1, 2028): separate Scope 1 and Scope 2 "
                            "targets, 4.2%/yr linear from baseline; V1.3.1 valid until Jan 31, 2028."),
         ("SBTi company category", port.sbti_category.value),
@@ -479,6 +721,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         for j, v in enumerate(row, start=1):
             es.cell(k, j, v)
     nr += 5
+    if fp is not None:
+        nr = _budget_scenario_block(es, fp, nr)
 
     def block(title: str, lines: list[str], height: int = 15):
         nonlocal nr
@@ -666,9 +910,10 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                  + ([("Already in place", ", ".join(d["in_place"]))] if d["in_place"] else [])
                  + ([("No measurable effect (dropped)", ", ".join(d["dropped_no_effect"]))]
                     if d["dropped_no_effect"] else [])
-                 + [("Interactions", "Measures are applied in implementation order to the remaining "
-                                     "energy of each end use and fuel, so each measure is credited "
-                                     "only with what is left to save.")])
+                 + [("Interactions", "Measures are stacked sequentially (phase, then lowest MAC "
+                                     "within a phase, prerequisites first) on the remaining energy "
+                                     "of each end use and fuel, so each measure is credited only "
+                                     "with what is left to save.")])
         for kind, note in notes:
             ws_sq.cell(r, 1, d["building"])
             ws_sq.cell(r, 2, kind)
@@ -676,6 +921,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             r += 1
     for col, w in zip("ABC", [22, 26, 100]):
         ws_sq.column_dimensions[col].width = w
+
+    if fp is not None:
+        _funded_package_sheet(ws_fp, fp)
 
     # ── Charts (native, referencing the data sheets) ───────────────────
     if order:

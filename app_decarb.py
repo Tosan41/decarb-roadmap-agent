@@ -666,6 +666,16 @@ def _phase_interp(ph, roadmap) -> str:
 def _budget_info(roadmap) -> tuple[float, str]:
     """Return (budget_co2_threshold, note_html) for the MAC curve budget line."""
     lp     = profile_for(roadmap.portfolio.locale)
+    if lp.is_de:
+        # German budget = gross capital ceiling → Funded Package section (src/de/budget.py)
+        fp = roadmap.funded_package
+        if fp is None:
+            return float("inf"), ""
+        return float("inf"), (
+            f"<b>Budget overlay:</b> your {lp.money(fp.budget_gross)} gross budget for "
+            f"{fp.budget_period} funds {len(fp.funded_measures)} measure(s) for "
+            f"{lp.money(fp.total_gross_cost)} gross — see the Funded Package below. "
+            "The full technical roadmap is shown in the phases.")
     label  = S.get("tgt_budget", _BUDGET_LABELS[1])
     tier   = {**_BUDGET_TO_TIER, **de_ui.BUDGET_TIER_DE}.get(label, BudgetTier.MODERATE)
     amounts = de_ui.BUDGET_AMOUNTS_DE if lp.is_de else _BUDGET_AMOUNTS
@@ -1614,6 +1624,11 @@ elif _step == 1:
         S["tgt_budget"] = _budget_labels[1]
     _cur = profile_for(Locale.DE if _is_de else Locale.US).currency
     _tip(
+        "<b>Budget as overlay, not filter:</b> All three phases are always shown. With a capital "
+        "budget, a separate <b>Funded Package</b> view shows which measures fit (gross cost, "
+        "cheapest abatement first, complete prerequisite bundles), what is deferred and why, and "
+        "the savings of that package alone. Estimated BEG/iSFP grants are shown separately."
+        if _is_de else
         "<b>Budget as overlay, not filter:</b> All three phases are always shown. Your budget "
         f"appears as a marker on the MAC curve — for example: 'With {_cur}800K, you can fund "
         f"Phase 1 + most of Phase 2. Phase 3 requires {_cur}1M additional investment.' "
@@ -1658,16 +1673,29 @@ elif _step == 1:
     _b1, _b2 = st.columns(2)
 
     with _b1:
-        st.selectbox(
-            "Budget available",
-            _budget_labels,
-            key="tgt_budget",
-        )
-        _fh(
-            "This doesn't hide any measures — it draws a funding boundary line on the "
-            "MAC curve so you can see what's affordable now vs what needs additional "
-            "budget approval."
-        )
+        if _is_de:
+            st.number_input(
+                "Capital Budget (gross €)",
+                min_value=0.0, step=10_000.0, format="%.0f",
+                key="de_capital_budget", placeholder="Optional — e.g. 50000",
+            )
+            st.selectbox("Budget covers", de_ui.BUDGET_PHASE_LABELS, key="de_budget_phases")
+            _fh(
+                "Optional gross installed-cost ceiling before grants. Leave empty to see the "
+                "full technical roadmap only. When set, a Funded Package view shows what fits "
+                "(cheapest abatement first, complete prerequisite bundles) next to the full roadmap."
+            )
+        else:
+            st.selectbox(
+                "Budget available",
+                _budget_labels,
+                key="tgt_budget",
+            )
+            _fh(
+                "This doesn't hide any measures — it draws a funding boundary line on the "
+                "MAC curve so you can see what's affordable now vs what needs additional "
+                "budget approval."
+            )
 
     with _b2:
         st.selectbox(
@@ -1873,6 +1901,11 @@ elif _step == 1:
                     scope3_footprint_tons= float(S.get("sbti_s3", 0)),
                     locale               = Locale.DE if _is_de else Locale.US,
                     co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
+                    capital_budget_eur   = (float(S["de_capital_budget"])
+                                            if _is_de and S.get("de_capital_budget") is not None
+                                            else None),
+                    budget_phases        = de_ui.BUDGET_PHASES_OF.get(
+                                               S.get("de_budget_phases"), 1),
                 )
 
                 with st.spinner("Analyzing building…"):
@@ -2214,6 +2247,9 @@ elif _step == 3:
     if _budget_note:
         st.markdown(f'<div class="vrd-budget-note">{_budget_note}</div>',
                     unsafe_allow_html=True)
+
+    if _lp.is_de and _rm.funded_package is not None:
+        de_ui.render_funded_package(_rm, _lp.money)
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_gap_html(_rm), unsafe_allow_html=True)

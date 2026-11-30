@@ -202,3 +202,128 @@ class TestPortfolio:
         macs = [b.mac for b in fp.bundles]
         assert macs == sorted(macs)
         assert len({b.building for b in fp.bundles if b.funded}) == 2
+
+
+@pytest.fixture(scope="module")
+def workbook(rm50, tmp_path_factory):
+    from src.output.excel_workbook import generate_decarb_workbook
+    path = str(tmp_path_factory.mktemp("fp") / "fp.xlsx")
+    generate_decarb_workbook(rm50, path)
+    return path
+
+
+class TestOutputsAgree:
+    """App, workbook and memo are all generated from the same FundedPackage object."""
+
+    def test_workbook_sheet_and_formulas(self, rm50, workbook):
+        from openpyxl import load_workbook
+        from src.output.excel_workbook_de import FC, FP, FP_FIRST, PHASE_TABS
+        wb = load_workbook(workbook)
+        assert FP in wb.sheetnames and all(t in wb.sheetnames for t in PHASE_TABS.values())
+        ws = wb[FP]
+        fp = rm50.funded_package
+        listed = [ws[f"A{r}"].value for r in range(FP_FIRST, FP_FIRST + len(fp.funded_measures))]
+        assert listed == [a.ecm.ecm_id for a in fp.funded_measures]
+        for key in ("s1", "s2", "co2", "energy_eur", "beg", "isfp"):
+            assert str(ws[f"{FC[key]}{FP_FIRST}"].value).startswith("="), key
+        assert "EF_GAS" in ws[f"{FC['s1']}{FP_FIRST}"].value
+        es = wb["Executive Summary"]
+        labels = [es[f"A{r}"].value for r in range(1, es.max_row + 1)]
+        assert any(str(v).startswith("Budget Scenario") for v in labels)
+        row = labels.index("Funded gross cost") + 1
+        assert es[f"B{row}"].value == f"='{FP}'!B6"
+
+    def test_workbook_values_match(self, rm50, workbook):
+        formulas = pytest.importorskip("formulas")
+        sol = formulas.ExcelModel().loads(workbook).finish().calculate()
+
+        def val(cell):
+            key = next(k for k in sol if k.upper().endswith(f"FUNDED PACKAGE'!{cell}"))
+            return float(sol[key].value[0][0])
+        fp = rm50.funded_package
+        assert val("B4") == fp.budget_gross
+        assert val("B6") == pytest.approx(fp.total_gross_cost)
+        assert val("B7") == pytest.approx(fp.headroom)
+        assert val("B10") == pytest.approx(fp.total_estimated_grants, abs=len(fp.funded_measures))
+        assert val("B12") == pytest.approx(fp.funded_co2_savings_t, abs=0.05)
+        assert val("B15") == pytest.approx(fp.funded_energy_savings_kwh)
+        assert val("B17") == pytest.approx(fp.target_gap_t, abs=0.1)
+        assert val("B20") == len(fp.funded_measures)
+        # Phase sheets still carry the full technical roadmap
+        assert val("B19") == pytest.approx(rm50.total_co2_reduction_tons, abs=0.1)
+
+    def test_memo_budget_scenario(self, rm50, tmp_path, monkeypatch):
+        from src.output import pdf_exec_memo as memo
+        captured, tables = [], []
+        orig_para, orig_call, orig_table = memo._Doc.para, memo._Doc.callout, memo._Doc.table
+        monkeypatch.setattr(memo._Doc, "para", lambda self, t, *a, **k: (captured.append(t), orig_para(self, t, *a, **k))[1])
+        monkeypatch.setattr(memo._Doc, "callout", lambda self, kind, t: (captured.append(t), orig_call(self, kind, t))[1])
+        monkeypatch.setattr(memo._Doc, "table", lambda self, h, rows, *a, **k: (tables.append((h, rows)), orig_table(self, h, rows, *a, **k))[1])
+        memo.generate_exec_memo(rm50, str(tmp_path / "m.pdf"), as_of=AS_OF)
+        text = "\n".join(captured)
+        fp = rm50.funded_package
+        assert (f"Within your €50,000 budget, {len(fp.funded_measures)} measures can be implemented "
+                f"for €{fp.total_gross_cost:,.0f} gross cost") in text
+        assert f"€{fp.total_estimated_grants:,.0f} in BEG/iSFP grants" in text
+        assert "Grant eligibility requires verification" in text
+        assert f"remaining {fp.target_gap_t:,.1f} tCO₂e gap requires the full roadmap" in text
+        h, rows = next(t for t in tables if t[0][0] == "Funded measure")
+        assert [r[0].split()[0] for r in rows] == [a.ecm.ecm_id[7:] for a in fp.funded_measures]
+
+    def test_memo_flags_urgent(self, old_boiler, tmp_path, monkeypatch):
+        from src.output import pdf_exec_memo as memo
+        rules = {**REGULATORY_RULES, "GEG_72": replace(REGULATORY_RULES["GEG_72"], in_force=True)}
+        old_boiler.funded_package = build_funded_package(old_boiler, 20_000, rules=rules)
+        captured = []
+        orig_call = memo._Doc.callout
+        monkeypatch.setattr(memo._Doc, "callout", lambda self, kind, t: (captured.append(t), orig_call(self, kind, t))[1])
+        try:
+            memo.generate_exec_memo(old_boiler, str(tmp_path / "u.pdf"), as_of=AS_OF)
+        finally:
+            old_boiler.funded_package = None
+        u = next(t for t in captured if t.startswith("ATTENTION"))
+        assert "H06" in u and "regulatory deadline of 2026" in u and "Shortfall: €" in u
+
+    def test_app_shows_same_package(self, rm50):
+        pytest.importorskip("streamlit")
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        from src.models import Locale
+        at = AppTest.from_file(str(Path(__file__).parent.parent / "app_decarb.py"),
+                               default_timeout=120)
+        at.run()
+        at.radio(key="locale").set_value(Locale.DE.value).run()
+        at.session_state["step"] = 1
+        at.run()
+        next(w for w in at.number_input if w.key == "de_capital_budget").set_value(50_000.0).run()
+        at.button(key="btn_analyze").click().run()
+        fp = at.session_state["roadmap"].funded_package
+        at.session_state["step"] = 3
+        at.run()
+        assert not at.exception
+        assert any(e.label.startswith("Funded Package (€50,000 budget)") for e in at.expander)
+        assert any(e.label.startswith("Phase 1:") for e in at.expander)   # full roadmap still shown
+        metrics = {m.label: m.value for m in at.metric}
+        assert metrics["Funded gross cost"] == f"€{fp.total_gross_cost:,.0f}"
+        assert metrics["Estimated grants (separate)"] == f"€{fp.total_estimated_grants:,.0f}"
+        # Same Munich building/measures as the library run → same selection
+        assert [a.ecm.ecm_id for a in fp.funded_measures] == \
+               [a.ecm.ecm_id for a in rm50.funded_package.funded_measures]
+
+    def test_app_without_budget_has_no_funded_view(self):
+        pytest.importorskip("streamlit")
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        from src.models import Locale
+        at = AppTest.from_file(str(Path(__file__).parent.parent / "app_decarb.py"),
+                               default_timeout=120)
+        at.run()
+        at.radio(key="locale").set_value(Locale.DE.value).run()
+        at.session_state["step"] = 1
+        at.run()
+        at.button(key="btn_analyze").click().run()
+        assert at.session_state["roadmap"].funded_package is None
+        at.session_state["step"] = 3
+        at.run()
+        assert not at.exception
+        assert not any("Funded Package" in e.label for e in at.expander)

@@ -521,6 +521,56 @@ def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
 
 
 # ---------------------------------------------------------------------------
+# Budget scenario (same FundedPackage object as the app and workbook)
+# ---------------------------------------------------------------------------
+
+def _budget_scenario(doc: "_Doc", rm, lp) -> None:
+    fp = rm.funded_package
+    m = lp.money
+    multi = len(rm.portfolio.buildings) > 1
+    doc.section(f"Budget scenario — {fp.budget_period}")
+    doc.para(f"Within your {m(fp.budget_gross)} budget, {len(fp.funded_measures)} measures can be "
+             f"implemented for {m(fp.total_gross_cost)} gross cost "
+             f"({m(max(fp.headroom, 0))} headroom). The budget is a gross ceiling; savings below "
+             "are recalculated for this package alone, stacked sequentially, so they are lower "
+             "than the full roadmap's.", color=P.NAVY)
+    if fp.funded_measures:
+        rows = [[f"{a.ecm.ecm_id[7:]} {a.ecm.name}"[:42] + (f" · {a.building.name}"[:18] if multi else ""),
+                 m(a.installed_cost), f"{a.final_energy_savings_kwh:,.0f}",
+                 f"{a.annual_co2_savings_tons:,.2f}"]
+                for a in fp.funded_measures]
+        doc.table(["Funded measure", "Gross cost", "kWh/yr saved", "tCO₂e/yr"], rows,
+                  [0, 3.7, 4.95, 6.2],
+                  total=["TOTAL", m(fp.total_gross_cost), f"{fp.funded_energy_savings_kwh:,.0f}",
+                         f"{fp.funded_co2_savings_t:,.2f}"])
+    doc.para(f"These measures may qualify for {m(fp.total_estimated_grants)} in BEG/iSFP grants, "
+             f"reducing net cost to {m(fp.net_cost_after_grants)}. Grant eligibility requires "
+             "verification — see Next Steps.")
+    pct = min(fp.target_achieved_pct, 100.0)
+    if fp.target_gap_t > 0:
+        doc.para(f"The funded package achieves {pct:.0f}% of your SBTi target. The remaining "
+                 f"{fp.target_gap_t:,.1f} tCO₂e gap requires the full roadmap measures.")
+    else:
+        doc.para(f"The funded package achieves 100% of your SBTi target "
+                 f"({fp.funded_co2_savings_t:,.1f} of {fp.target_t:,.1f} tCO₂e/yr).")
+    if fp.deferred_measures:
+        names = ", ".join(f"{a.ecm.ecm_id[7:]} ({m(a.installed_cost)})" for a in fp.deferred_measures[:8])
+        whole = [b.label for b in fp.bundles if not b.funded and len(b.member_ids) > 1]
+        doc.para(f"Deferred within the budget period: {names}"
+                 + (" …" if len(fp.deferred_measures) > 8 else "") + "."
+                 + (f" Deferred as complete bundles with their prerequisites: {', '.join(whole)}."
+                    if whole else ""),
+                 color=P.MUTED)
+    for u in fp.urgent:
+        doc.callout("risk", f"ATTENTION: {u.measure.ecm.ecm_id[7:]} {u.measure.ecm.name} "
+                            f"({u.measure.building.name}) has a regulatory deadline of "
+                            f"{u.deadline_year} ({u.rule.name}) but falls outside the current "
+                            f"budget. Shortfall: {m(u.shortfall)}.")
+    for note in fp.former_deadlines:
+        doc.callout("note", note)
+
+
+# ---------------------------------------------------------------------------
 # Next steps
 # ---------------------------------------------------------------------------
 
@@ -542,6 +592,12 @@ def _next_steps(rm, lp, today: date) -> list[str]:
                          "improvements that need no structural work.")
         steps.append("Engage a BAFA-listed Energieeffizienz-Experte to prepare the BEG applications "
                      "for Phase 1 — before signing any installer contract.")
+        fp = getattr(rm, "funded_package", None)
+        if fp is not None and fp.total_estimated_grants > 0:
+            steps.append(f"Verify grant eligibility for the funded package "
+                         f"({lp.money(fp.total_estimated_grants)} estimated BEG/iSFP): rates follow "
+                         "the BEG EM rules applied for from 21 Jul 2026 (iSFP bonus only above "
+                         "€30,000 eligible cost); eligible-cost caps are not modelled.")
         if not all(b.has_isfp for b in rm.portfolio.buildings):
             steps.append("Commission an iSFP (individueller Sanierungsfahrplan) to unlock the +5% BEG "
                          "bonus on subsequent phases where eligible (the iSFP is primarily a "
@@ -664,6 +720,8 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
               total=["TOTAL", "", str(len(rm.all_ecms)), lp.money(rm.total_net_cost),
                      f"{rm.total_co2_reduction_tons:,.0f} ({rm.total_co2_reduction_pct:.0f}%)", ""])
     doc.callout("means", _phase_meaning(rm, lp))
+    if getattr(rm, "funded_package", None) is not None:
+        _budget_scenario(doc, rm, lp)
     doc.image(mac_png, max_h=3.0)
     doc.callout("means", _mac_meaning(rm, lp))
 
@@ -721,9 +779,9 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
         f"Energy balance: DIN V 18599; EPC classes A+–H; GEG Anlage 4 primary energy factors",
         "Emission factors (UBA): grid 0.380, gas 0.201, oil 0.266 kg CO₂/kWh",
         f"CO₂ price: €55/t in 2026, +€{port.co2_price_escalation_eur:.0f}/t per year (capped €200/t)",
-        "Funding: BEG EM (BAFA/KfW) deducted; iSFP +5% where eligible",
+        "Funding: BEG EM (BAFA/KfW) deducted; iSFP +5% only on eligible cost above €30,000 (from 21 Jul 2026)",
         f"Discount rate {port.discount_rate * 100:.0f}%; useful life per measure (VDI 2067-based)",
-        "Savings applied in implementation order; heat pumps at SCOP 3.0 (≤55 °C) / 2.5",
+        "Savings stacked sequentially (phase, then MAC); heat pumps at SCOP 3.0 (≤55 °C) / 2.5",
         "Costs are estimates from the Veridis German Locale Spec — confirm with contractor quotes",
     ] if de else [
         "Benchmark: ASHRAE 90.1-2022 / CBECS 2018",
