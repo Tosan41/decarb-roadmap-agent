@@ -1,8 +1,12 @@
 """
 German regulatory framing for deliverables (spec §2.1, §7 item 7):
 heating-law path under the Gebäudemodernisierungsgesetz (GModG), dated
-obligations used by the scheduler and the budget view, EPBD MEPS exposure,
-and methodology references.
+obligations used by the scheduler and the budget view, the EPBD minimum
+energy performance standard (MEPS) assessment, and methodology references.
+
+A building-level regulatory finding is stated only when the applicable rule,
+its threshold and building evidence are all available. The modelled A+–H band
+is a benchmark and is never used to infer an obligation.
 
 Legal basis (primary sources read 30 Nov 2026 on gesetze-im-internet.de):
 the Gebäudeenergiegesetz is now titled "Gebäudemodernisierungsgesetz – GModG",
@@ -15,7 +19,7 @@ district heating carry none (§42).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
@@ -57,6 +61,12 @@ class RegulatoryRule:
 
 _GII = "https://www.gesetze-im-internet.de/geg/"
 _READ = " (read 30 Nov 2026)"
+_READ2 = " (read 2 Dec 2026)"
+WPG_CITATION = ("WPG v. 20.12.2023 (BGBl. 2023 I Nr. 394), last amended by Art. 8 Abs. 10 "
+                "G v. 23.7.2026 (BGBl. 2026 I Nr. 226)")
+EPBD_CITATION = "Directive (EU) 2024/1275 of 24 April 2024 (EPBD recast)"
+EPBD_GUIDANCE = ("https://data.europa.eu/eli/C/2025/6438/oj — Commission Notice C/2025/6438, "
+                 "OJ C 18.12.2025, Annex 1 (restates Art. 9)")
 
 REGULATORY_RULES: dict[str, RegulatoryRule] = {
     "GEG_72": RegulatoryRule(
@@ -127,14 +137,82 @@ REGULATORY_RULES: dict[str, RegulatoryRule] = {
     "WPG_4": RegulatoryRule(
         key="WPG_4",
         name="Wärmeplanungsgesetz §4 — municipal heat-plan deadlines",
-        version="WPG (consolidated text; last amendment date not confirmed)",
+        version=WPG_CITATION,
         jurisdiction="Germany (federal → municipalities)",
         effective=">100k inhabitants by 30 Jun 2026; others by 30 Jun 2028",
-        status=("In force — a designation creates no obligation for owners to use a heat "
-                "supply type (WPG §27(1))"),
+        status="In force (since 1 Jan 2024) — duty of the municipality, not of the owner",
         in_force=True,
-        source="https://www.gesetze-im-internet.de/wpg/__4.html, __27.html" + _READ,
-        verified="Deadlines (§4(2)) and §27(1) read on the official pages.",
+        source="https://www.gesetze-im-internet.de/wpg/__4.html" + _READ2,
+        verified="§4(2) Nr. 1 and Nr. 2 deadlines and the Vollzitat read on the official pages.",
+    ),
+    "WPG_23": RegulatoryRule(
+        key="WPG_23",
+        name="Wärmeplanungsgesetz §23 — adoption, publication and legal effect of the Wärmeplan",
+        version=WPG_CITATION,
+        jurisdiction="Germany (federal → municipalities)",
+        effective="In force since 1 Jan 2024",
+        status=("In force — plan is adopted and published online (§23(3)); it 'hat keine "
+                "rechtliche Außenwirkung und begründet keine einklagbaren Rechte oder Pflichten' "
+                "(§23(4))"),
+        in_force=True,
+        source="https://www.gesetze-im-internet.de/wpg/__23.html" + _READ2,
+        verified="§23(3) and §23(4) read verbatim on the official page.",
+    ),
+    "WPG_26_27": RegulatoryRule(
+        key="WPG_26_27",
+        name="Wärmeplanungsgesetz §§26–27 — area designation and its effect",
+        version=WPG_CITATION,
+        jurisdiction="Germany (federal → municipalities)",
+        effective="In force since 1 Jan 2024",
+        status=("In force — designation is a separate, parcel-level decision (§26(1)); no claim "
+                "to be designated (§26(2)); no obligation to use a supply type or network "
+                "(§27(1))"),
+        in_force=True,
+        source="https://www.gesetze-im-internet.de/wpg/__26.html, __27.html" + _READ2,
+        verified=("§26(1)-(2) and §27(1) read verbatim. No owner right to a network connection "
+                  "found in §§4, 13, 23, 26, 27; §§28–32 (network operators) not read."),
+    ),
+    "EPBD_ART9": RegulatoryRule(
+        key="EPBD_ART9",
+        name="EPBD recast Art. 9(1) — minimum energy performance standards, non-residential",
+        version=EPBD_CITATION,
+        jurisdiction="European Union — binds Member States; applies to owners only through national law",
+        effective="In force 28 May 2024; transposition deadline 29 May 2026 (Art. 35(1))",
+        status=("EU obligation on Member States — national thresholds in kWh/(m²·a) must keep all "
+                "non-residential buildings below the 16% worst-performing threshold by 2030 and "
+                "the 26% threshold by 2033 (stock as of 1 Jan 2020), with exemptions under "
+                "Art. 9(1) and 9(6)"),
+        in_force=False,      # not directly binding on a building without national thresholds
+        source=EPBD_GUIDANCE + _READ2,
+        verified=("Read via the Commission's interpretative notice, which restates Art. 9; the "
+                  "directive text on EUR-Lex could not be retrieved (automated access blocked). "
+                  "Threshold values are national and not set in the directive."),
+    ),
+    "DE_MEPS_NONRES": RegulatoryRule(
+        key="DE_MEPS_NONRES",
+        name="German national MEPS thresholds for non-residential buildings (EPBD Art. 9 transposition)",
+        version=GMODG_CITATION,
+        jurisdiction="Germany (federal)",
+        effective="None — no national threshold found",
+        status=("NOT IN FORCE — GModG contains no threshold or renovation deadline for existing "
+                "non-residential buildings; Teil 3 Abschnitt 2 (§§40–41) is '(weggefallen)'"),
+        in_force=False,
+        source=f"{_GII}BJNR172810020.html, {_GII}__40.html" + _READ2,
+        verified=("Searched the consolidated GModG for thresholds, 2030/2033, 16%/26% and "
+                  "Directive (EU) 2024/1275: none found (§§32–76 and 96–114 checked from a "
+                  "summary, not line by line). EU transposition tracker could not be retrieved."),
+    ),
+    "GMODG_86": RegulatoryRule(
+        key="GMODG_86",
+        name="GModG §86 / Anlage 10 — energy efficiency classes on the Energieausweis",
+        version=GMODG_CITATION,
+        jurisdiction="Germany (federal)",
+        effective="In force",
+        status=("In force — classes A+–H apply to residential buildings only; non-residential "
+                "certificates state kWh/(m²·a) and comparison values (§85(3)), no class"),
+        in_force=True,
+        source=f"{_GII}__86.html, {_GII}anlage_10.html" + _READ2,
+        verified="§86(1), Anlage 10 title and bands, §85(2)-(3) read verbatim.",
     ),
     "BEG_EM": RegulatoryRule(
         key="BEG_EM",
@@ -188,9 +266,10 @@ _GENERATOR_COMPLIANCE = {
 METHODOLOGY_REFERENCES = [
     ("DIN V 18599", "Energy balance of buildings — final/primary energy, end-use split, "
                     "reference climate (Potsdam) and climate zones."),
-    ("EPC classes", "A+–H bands on primary energy per the locale spec. For non-residential "
-                    "buildings these are for benchmarking only: German non-residential "
-                    "Energieausweise do not use letter classes."),
+    ("Benchmark band (modelled)", "A+–H bands on modelled primary energy, using the residential "
+                    "scale of GModG Anlage 10. For non-residential buildings this is a benchmark "
+                    "only: non-residential Energieausweise have no class (§85, §86). The band "
+                    "is never used to infer a legal obligation."),
     ("DIN EN 15232 / ISO 52120-1", "Building automation efficiency classes A–D used for "
                                    "measures A01/A02."),
     ("DIN EN 16247-1", "Energy audit requirements. This roadmap is structured to satisfy "
@@ -209,10 +288,17 @@ METHODOLOGY_REFERENCES = [
     ("BEHG / ETS2", "National CO₂ price €55/t in 2026, escalated per year in the financial "
                     "model."),
     ("Wärmeplanungsgesetz", "Municipal heat plans: >100k inhabitants by 30 Jun 2026, others by "
-                            "30 Jun 2028. A designation creates no obligation for owners (WPG "
-                            "§27); the roadmap uses it to choose the heating pathway."),
-    ("EPBD recast", "MEPS: worst-performing 16% of non-residential buildings renovated by 2030, "
-                    "26% by 2033."),
+                            "30 Jun 2028 (§4). Three facts are reported separately: plan "
+                            "published (§23; no external legal effect), site in a designated "
+                            "area (separate §26 decision; no obligation to connect, §27), and "
+                            "network connection available (operator confirmation). A postcode "
+                            "match only suggests the municipality; anything unverified is "
+                            "modelled as a labelled scenario assumption."),
+    ("EPBD recast Art. 9", "Member States must set national thresholds so that non-residential "
+                           "buildings are below the 16% worst-performing threshold by 2030 and "
+                           "the 26% threshold by 2033. Germany has set no such threshold in the "
+                           "GModG (checked 2 Dec 2026), so no building-level MEPS finding is "
+                           "made; the outputs list what must be verified instead."),
 ]
 
 
@@ -328,8 +414,9 @@ def heating_law_path(
         steps.append({"year": wp.deadline.year, "ref": "WPG §4",
                       "text": f"Municipal heat plan due {wp.deadline:%d %b %Y}"
                               + (" (deadline passed)" if wp.plan_due_passed else "")
-                              + ". A designation creates no obligation to connect (WPG §27) — "
-                                "use it to choose the heating pathway."})
+                              + ". The plan has no external legal effect (WPG §23(4)); only a "
+                                "separate §26 decision designates an area, and it creates no "
+                                "obligation to connect (WPG §27(1))."})
     # Legal basis first, then undated context, then dated steps in calendar order
     head, rest = steps[0], steps[1:]
     return ([head] + [s for s in rest if not s["year"]]
@@ -343,8 +430,8 @@ NO_PV_LABEL = "without PV credit"
 def epc_after_lines(d: dict) -> tuple[str, str]:
     """The two after-measures EPC statements shown wherever an EPC class appears."""
     return (
-        f"EPC after measures: {d['epc_after']} ({PV_CREDIT_LABEL})",
-        f"EPC after measures: {d['epc_after_no_pv']} ({NO_PV_LABEL})",
+        f"Benchmark band after measures: {d['epc_after']} ({PV_CREDIT_LABEL})",
+        f"Benchmark band after measures: {d['epc_after_no_pv']} ({NO_PV_LABEL})",
     )
 
 
@@ -357,12 +444,142 @@ NO_PV_EXPLAINER = ("The value without PV credit shows what the envelope and buil
                    "achieve on their own — use it for financing and due diligence.")
 
 
-def meps_exposure(epc_class: str) -> str:
-    """Plain-language EPBD MEPS exposure from the EPC class."""
-    if epc_class in ("G", "H"):
-        return ("Likely within the worst-performing 16% of non-residential stock — EPBD MEPS "
-                "renovation required by 2030.")
-    if epc_class == "F":
-        return ("Likely within the worst-performing 26% — EPBD MEPS renovation required by "
-                "2033.")
-    return "Outside the MEPS worst-performing bands at current performance."
+# ---------------------------------------------------------------------------
+# EPBD minimum energy performance standards — building-level assessment
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class MepsThreshold:
+    """A verified national maximum energy performance threshold (EPBD Art. 9(1)), as
+    enacted in national law. Only these can support a building-level finding."""
+    rule_key: str                   # key in REGULATORY_RULES (the enacted national rule)
+    jurisdiction: str
+    building_types: tuple           # BuildingType values covered; () = all non-residential
+    metric: str                     # "primary" | "final" (kWh/(m²·a), as on the certificate)
+    max_kwh_m2: float
+    comply_by: int                  # year the building must be below the threshold
+    version: str
+    effective: date
+    source: str
+
+
+# Verified national thresholds. EMPTY: Germany has not set non-residential MEPS thresholds
+# in the GModG (DE_MEPS_NONRES, checked 2 Dec 2026). Add an entry only from the enacted text.
+NATIONAL_MEPS_THRESHOLDS: list[MepsThreshold] = []
+
+MEPS_VERIFY, MEPS_ABOVE, MEPS_BELOW, MEPS_NOT_IN_SCOPE = (
+    "verification required", "above threshold", "below threshold", "not in scope")
+MEPS_NOT_ASSESSED = "not assessed"    # sites outside Germany
+
+
+@dataclass
+class MepsAssessment:
+    status: str                     # one of the MEPS_* values
+    headline: str
+    benchmark: str                  # modelled intensity + benchmark band, labelled
+    finding: Optional[str]          # building-level finding — only with rule + threshold + evidence
+    verify: list[str] = field(default_factory=list)   # "what to verify — source"
+    rule_keys: list[str] = field(default_factory=list)
+    threshold: Optional[MepsThreshold] = None
+    evidence: Optional[str] = None  # the certificate the finding rests on
+    evidence_date: Optional[date] = None
+    analysis_date: Optional[date] = None
+
+    @property
+    def is_finding(self) -> bool:
+        return self.finding is not None
+
+    def short(self) -> str:
+        if self.status == MEPS_ABOVE:
+            return f"Above threshold — comply by {self.threshold.comply_by}"
+        if self.status == MEPS_BELOW:
+            return "Below threshold"
+        if self.status == MEPS_NOT_IN_SCOPE:
+            return "Not in scope"
+        if self.status == MEPS_NOT_ASSESSED:
+            return "Not assessed"
+        return "Verify — no threshold/evidence"
+
+
+def benchmark_text(norm) -> str:
+    """Modelled intensity and benchmark band, clearly labelled (no legal meaning)."""
+    scale = ("benchmark band on the residential A+–H scale (GModG Anlage 10) — not an "
+             "Energieausweis class" if norm.epc_benchmark_only else
+             "modelled band on the GModG Anlage 10 scale — the issued Energieausweis governs")
+    return (f"Modelled primary energy {norm.primary_eui_kwh_m2:,.0f} kWh/(m²·a), final "
+            f"{norm.final_eui_kwh_m2:,.0f} kWh/(m²·a) (from metered consumption; not a certificate "
+            f"value) · {scale}: {norm.epc_class}.")
+
+
+def meps_assessment(b: GermanBuilding, norm, as_of: Optional[date] = None,
+                    thresholds: Optional[list[MepsThreshold]] = None) -> MepsAssessment:
+    """Building-level EPBD MEPS position. States a finding only when a verified national
+    threshold covers the building AND its Energieausweis gives the value to compare."""
+    from src.de.constants import RESIDENTIAL_TYPES
+    as_of = as_of or date.today()
+    thresholds = NATIONAL_MEPS_THRESHOLDS if thresholds is None else thresholds
+    bench = benchmark_text(norm)
+    common = dict(benchmark=bench, analysis_date=as_of)
+
+    if b.building_type in RESIDENTIAL_TYPES:
+        return MepsAssessment(
+            MEPS_NOT_IN_SCOPE,
+            "EPBD Art. 9(1) MEPS cover non-residential buildings; residential buildings follow a "
+            "national stock-average trajectory (Art. 9(2)) with no building-level threshold.",
+            finding=None, rule_keys=["EPBD_ART9"],
+            verify=["Whether national law sets any building-level requirement for this residential "
+                    "building — consult gesetze-im-internet.de/geg (GModG)."], **common)
+
+    applicable = [t for t in thresholds
+                  if not t.building_types or b.building_type in t.building_types]
+    ev = b.epc_evidence
+    actions = []
+    if not applicable:
+        actions.append("Whether Germany has enacted non-residential MEPS thresholds transposing "
+                       "EPBD Art. 9(1) — none in the GModG as last amended 23 Jul 2026 (§§40–41 "
+                       "repealed). Consult gesetze-im-internet.de/geg and the Bundesgesetzblatt.")
+    if ev is None:
+        actions.append("The building's Energieausweis (registration number, issue date, "
+                       "primary and final energy in kWh/(m²·a)) — the certified value, not this "
+                       "model, is what a threshold is checked against.")
+    actions.append("Whether an exemption applies (EPBD Art. 9(6), e.g. protected buildings, "
+                   "places of worship, temporary use) once national rules exist.")
+
+    if not applicable or ev is None:
+        why = ("No national threshold is in force for this building"
+               if not applicable else "A national threshold exists, but the building's "
+               "Energieausweis has not been provided")
+        return MepsAssessment(
+            MEPS_VERIFY,
+            f"EPBD MEPS: no building-level finding. {why}; the modelled benchmark band does not "
+            "show whether the building falls in the worst-performing 16% / 26% of the national "
+            "stock.",
+            finding=None, verify=actions,
+            rule_keys=["EPBD_ART9", "DE_MEPS_NONRES", "GMODG_86"],
+            threshold=applicable[0] if applicable else None, **common)
+
+    t = applicable[0]
+    value = ev.value(t.metric)
+    evidence = (f"Energieausweis {ev.certificate_id} ({ev.kind}, issued {ev.issued:%d %b %Y}): "
+                + (f"{t.metric} energy {value:,.0f} kWh/(m²·a)" if value is not None
+                   else f"no {t.metric}-energy value"))
+    if value is None:
+        return MepsAssessment(
+            MEPS_VERIFY, f"EPBD MEPS: the certificate does not state the {t.metric}-energy value "
+            "the national threshold uses.", finding=None,
+            verify=[f"The {t.metric}-energy value in kWh/(m²·a) from the Energieausweis."],
+            rule_keys=[t.rule_key], threshold=t, evidence=evidence, evidence_date=ev.issued,
+            **common)
+    above = value > t.max_kwh_m2
+    finding = (f"{evidence} is {'above' if above else 'at or below'} the national threshold of "
+               f"{t.max_kwh_m2:,.0f} kWh/(m²·a) ({t.version}, effective {t.effective:%d %b %Y}; "
+               f"{t.source})"
+               + (f" — the building must be brought below it by {t.comply_by}, unless exempt."
+                  if above else "."))
+    return MepsAssessment(
+        MEPS_ABOVE if above else MEPS_BELOW,
+        f"EPBD MEPS ({t.jurisdiction}): {'above' if above else 'below'} the {t.comply_by} "
+        "threshold on the building's certificate.",
+        finding=finding, verify=[] if not above else [
+            "Whether an exemption applies (EPBD Art. 9(6) categories as transposed)."],
+        rule_keys=[t.rule_key], threshold=t, evidence=evidence, evidence_date=ev.issued, **common)

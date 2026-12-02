@@ -1,28 +1,268 @@
 {
   "_meta": {
-    "description": "Municipal heat plan (kommunale Wärmeplanung) lookup for the Wärmeplan check. Matches a PLZ to a municipality and reports the statutory deadline and GEG §71 status.",
-    "important": "plan_status, plan_published, plan_url and designations must only be filled from the municipality's officially published Wärmeplan. Entries marked 'unverified' have NOT been checked; the agent then asks the user to confirm the designated pathway.",
+    "description": "Municipal heat planning (kommunale Wärmeplanung) lookup. A PLZ match suggests the municipality and its statutory plan deadline (WPG §4(2)). It does NOT establish that a plan is published, that the site lies in a designated area, or that a network connection is available.",
+    "important": "plan_status='published' requires plan_published (date) and plan_url from the municipality's own publication (WPG §23(3)). A designation counts only with the separate WPG §26 decision: decision_ref, decided_on and source per entry, matched to the site. The Wärmeplan itself is not a designation and has no external legal effect (WPG §23(4)). Entries marked 'unverified' have NOT been checked.",
     "plz_ranges_note": "PLZ ranges are approximate city ranges and may include a few codes of neighbouring municipalities. Confirm the municipality with the user.",
-    "last_reviewed": "2026-10-08"
+    "last_reviewed": "2026-12-02",
+    "fields": {
+      "plan_source": "where to verify publication (council information system / city page)",
+      "connection_check": "where an owner checks network connection availability for an address (operator)"
+    }
   },
   "deadlines": {
     "over_100k": "2026-06-30",
     "up_to_100k": "2028-06-30"
   },
   "municipalities": [
-    {"name": "Berlin",     "state": "Berlin",              "population_class": "over_100k", "plz_ranges": [["10115", "13629"], ["14050", "14199"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Hamburg",    "state": "Hamburg",             "population_class": "over_100k", "plz_ranges": [["20095", "21149"], ["22041", "22769"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "München",    "state": "Bayern",              "population_class": "over_100k", "plz_ranges": [["80331", "81929"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Köln",       "state": "Nordrhein-Westfalen", "population_class": "over_100k", "plz_ranges": [["50667", "51149"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Frankfurt am Main", "state": "Hessen",       "population_class": "over_100k", "plz_ranges": [["60306", "60599"], ["65929", "65936"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Stuttgart",  "state": "Baden-Württemberg",   "population_class": "over_100k", "plz_ranges": [["70173", "70629"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Düsseldorf", "state": "Nordrhein-Westfalen", "population_class": "over_100k", "plz_ranges": [["40210", "40629"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Leipzig",    "state": "Sachsen",             "population_class": "over_100k", "plz_ranges": [["04103", "04357"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Dortmund",   "state": "Nordrhein-Westfalen", "population_class": "over_100k", "plz_ranges": [["44135", "44388"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Essen",      "state": "Nordrhein-Westfalen", "population_class": "over_100k", "plz_ranges": [["45127", "45359"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Bremen",     "state": "Bremen",              "population_class": "over_100k", "plz_ranges": [["28195", "28779"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Dresden",    "state": "Sachsen",             "population_class": "over_100k", "plz_ranges": [["01067", "01328"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Hannover",   "state": "Niedersachsen",       "population_class": "over_100k", "plz_ranges": [["30159", "30669"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []},
-    {"name": "Nürnberg",   "state": "Bayern",              "population_class": "over_100k", "plz_ranges": [["90402", "90491"]], "plan_status": "unverified", "plan_published": null, "plan_url": null, "designations": []}
+    {
+      "name": "Berlin",
+      "state": "Berlin",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "10115",
+          "13629"
+        ],
+        [
+          "14050",
+          "14199"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Hamburg",
+      "state": "Hamburg",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "20095",
+          "21149"
+        ],
+        [
+          "22041",
+          "22769"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "München",
+      "state": "Bayern",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "80331",
+          "81929"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": "Landeshauptstadt München — Stadtrat decisions in the Ratsinformationssystem (https://risi.muenchen.de). stadt.muenchen.de/infos/kommunale-waermeplanung.html returned 404 on 2 Dec 2026; publication not confirmed.",
+      "connection_check": "Stadtwerke München (SWM) Wärmenetze-Karte, address search: https://www.swm.de/unternehmen/waermenetze (operator planning categories, not a WPG §26 designation); Fernwärme product check: https://www.swm.de/fernwaerme (read 2 Dec 2026)"
+    },
+    {
+      "name": "Köln",
+      "state": "Nordrhein-Westfalen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "50667",
+          "51149"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Frankfurt am Main",
+      "state": "Hessen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "60306",
+          "60599"
+        ],
+        [
+          "65929",
+          "65936"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Stuttgart",
+      "state": "Baden-Württemberg",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "70173",
+          "70629"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Düsseldorf",
+      "state": "Nordrhein-Westfalen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "40210",
+          "40629"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Leipzig",
+      "state": "Sachsen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "04103",
+          "04357"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Dortmund",
+      "state": "Nordrhein-Westfalen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "44135",
+          "44388"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Essen",
+      "state": "Nordrhein-Westfalen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "45127",
+          "45359"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Bremen",
+      "state": "Bremen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "28195",
+          "28779"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Dresden",
+      "state": "Sachsen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "01067",
+          "01328"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Hannover",
+      "state": "Niedersachsen",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "30159",
+          "30669"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    },
+    {
+      "name": "Nürnberg",
+      "state": "Bayern",
+      "population_class": "over_100k",
+      "plz_ranges": [
+        [
+          "90402",
+          "90491"
+        ]
+      ],
+      "plan_status": "unverified",
+      "plan_published": null,
+      "plan_url": null,
+      "designations": [],
+      "plan_source": null,
+      "connection_check": null
+    }
   ]
 }

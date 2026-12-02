@@ -25,7 +25,7 @@ are resolved by standalone NPV before loading.
 from __future__ import annotations
 
 import copy
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from src.benchmarking import get_end_use_breakdown
 from src.financial_engine import _compute_metrics, calculate_ecm_financials, envelope_areas
@@ -250,14 +250,17 @@ def _applied_from_delta(base: AppliedECM, delta: dict[str, float], b: BuildingPr
         installed_cost=base.installed_cost, useful_life_years=base.ecm.useful_life_years,
         discount_rate=portfolio.discount_rate, base_year=portfolio.base_year,
     )
+    # Full precision (round at display): the workbook recomputes CO₂ and kBtu from the
+    # kWh/therms written to it, so per-measure rounding used to drift totals (e.g. 85.65 vs
+    # 85.66 t, 5 kBtu) between the app/memo and the workbook.
     out = replace(base,
-                  annual_energy_savings_kbtu=round(kbtu),
+                  annual_energy_savings_kbtu=round(kbtu, 2),
                   annual_energy_savings_pct=round(kbtu / max(n.total_kbtu, 1) * 100, 2),
                   annual_cost_savings=round(usd),
-                  annual_co2_savings_tons=round(s1 + s2, 2),
-                  scope1_co2_savings_tons=round(s1, 2),
-                  scope2_co2_savings_tons=round(s2, 2),
-                  elec_kwh_saved=round(kwh), gas_therms_saved=round(therms, 1),
+                  annual_co2_savings_tons=round(s1 + s2, 4),
+                  scope1_co2_savings_tons=round(s1, 4),
+                  scope2_co2_savings_tons=round(s2, 4),
+                  elec_kwh_saved=round(kwh, 2), gas_therms_saved=round(therms, 2),
                   **m)
     if standalone_kbtu is not None and standalone_kbtu > 0 and kbtu < 0.99 * standalone_kbtu:
         out.interaction_adjusted = True
@@ -271,8 +274,43 @@ def _applied_from_delta(base: AppliedECM, delta: dict[str, float], b: BuildingPr
 # Building-level run
 # ---------------------------------------------------------------------------
 
+@dataclass
+class USBuildingContext:
+    """Everything needed to re-run a building's sequence with a subset of measures
+    (budget overlay, src/us_budget.py): same pools, prices and loading order."""
+    building: BuildingProfile
+    normalized: NormalizedEnergy
+    portfolio: PortfolioInput
+    elec_ef: float
+    base_state: State
+    priced: dict[str, AppliedECM]
+    standalone: dict[str, AppliedECM]
+    order: list[ECMRecord] = field(default_factory=list)   # final loading order
+
+
+def run_us_sequence(ctx: USBuildingContext, ids: set[str]) -> list[AppliedECM]:
+    """Interactive savings for only the measures in ``ids``, loaded in the roadmap's order."""
+    b, n = ctx.building, ctx.normalized
+    run = _Run(copy.deepcopy(ctx.base_state))
+    out = []
+    for e in ctx.order:
+        if e.ecm_id not in ids:
+            continue
+        d = apply_measure(e, b, run)
+        out.append(_applied_from_delta(
+            ctx.priced[e.ecm_id], d, b, n, ctx.elec_ef, ctx.portfolio,
+            standalone_kbtu=ctx.standalone[e.ecm_id].annual_energy_savings_kbtu))
+    return out
+
+
 def analyse_building(b: BuildingProfile, n: NormalizedEnergy, ecms: list[ECMRecord],
                      portfolio: PortfolioInput, elec_ef: float) -> list[AppliedECM]:
+    return analyse_building_ctx(b, n, ecms, portfolio, elec_ef)[0]
+
+
+def analyse_building_ctx(b: BuildingProfile, n: NormalizedEnergy, ecms: list[ECMRecord],
+                         portfolio: PortfolioInput, elec_ef: float,
+                         ) -> tuple[list[AppliedECM], USBuildingContext]:
     base_state = baseline_pools(b, n)
     priced = {e.ecm_id: calculate_ecm_financials(e, b, n, portfolio) for e in ecms}
 
@@ -316,19 +354,17 @@ def analyse_building(b: BuildingProfile, n: NormalizedEnergy, ecms: list[ECMReco
 
     # Sequential run. Measures that fail _worth_keeping once interactions are
     # counted are dropped and the sequence rerun without them.
+    ctx = USBuildingContext(b, n, portfolio, elec_ef, base_state, priced, standalone)
     for _ in range(4):
-        run = _Run(copy.deepcopy(base_state))
-        out: list[AppliedECM] = []
-        for e in placed:
-            d = apply_measure(e, b, run)
-            out.append(_applied_from_delta(
-                priced[e.ecm_id], d, b, n, elec_ef, portfolio,
-                standalone_kbtu=standalone[e.ecm_id].annual_energy_savings_kbtu))
+        ctx.order = placed
+        out = run_us_sequence(ctx, {e.ecm_id for e in placed})
         bad = {a.ecm.ecm_id for a in out if not _worth_keeping(a)}
         if not bad:
-            return out
+            return out, ctx
         placed = [e for e in placed if e.ecm_id not in bad]
-    return [a for a in out if _worth_keeping(a)]
+    kept = [a for a in out if _worth_keeping(a)]
+    ctx.order = [e for e in placed if any(a.ecm.ecm_id == e.ecm_id for a in kept)]
+    return kept, ctx
 
 
 def _worth_keeping(a: AppliedECM) -> bool:

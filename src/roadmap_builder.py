@@ -339,6 +339,7 @@ def build_roadmap(
     all_applied_ecms: list[AppliedECM],
     normalized_buildings: list[NormalizedEnergy],
     apply_interactions: bool = True,
+    phase_windows: dict[int, tuple[int, int]] | None = None,
 ) -> DecarbRoadmap:
     """Build the phased decarbonization roadmap.
 
@@ -368,6 +369,10 @@ def build_roadmap(
         phase_ecms.setdefault(e.recommended_phase, []).append(e)
 
     p1_end, p2_end, p3_end = phase_window_ends(portfolio.base_year, portfolio.target_year)
+    # Default (US): phase 1 from the baseline year. Engines that schedule from a planning
+    # start year (DE) pass their own windows so labels match implementation years.
+    windows = phase_windows or {1: (portfolio.base_year, p1_end), 2: (p1_end + 1, p2_end),
+                                3: (p2_end + 1, p3_end)}
 
     def _make_phase(
         num: int, name: str, start: int, end: int, ecms: list[AppliedECM]
@@ -395,9 +400,9 @@ def build_roadmap(
         )
 
     phases = [
-        _make_phase(1, "Quick wins",              portfolio.base_year, p1_end, phase_ecms.get(1, [])),
-        _make_phase(2, "Medium-term investments", p1_end + 1,          p2_end, phase_ecms.get(2, [])),
-        _make_phase(3, "Deep decarbonization",    p2_end + 1,          p3_end, phase_ecms.get(3, [])),
+        _make_phase(1, "Quick wins",              *windows[1], phase_ecms.get(1, [])),
+        _make_phase(2, "Medium-term investments", *windows[2], phase_ecms.get(2, [])),
+        _make_phase(3, "Deep decarbonization",    *windows[3], phase_ecms.get(3, [])),
     ]
 
     # --- Step 4: Glide path (total + Scope 1/2 stacks) ---
@@ -448,6 +453,7 @@ def build_roadmap(
             "baseline_tons": round(base, 1),
             "target_pct":    round(portfolio.target_reduction_pct, 1),
             "target_tons":   round(target_tons, 1),
+            "target_tons_exact": target_tons,     # unrounded, for derived calculations
             "achieved_tons": round(achieved_tons, 1),
             "achieved_pct":  round(achieved_tons / base * 100, 1) if base > 0 else 0.0,
             "gap_tons":      round(max(0.0, target_tons - achieved_tons), 1),

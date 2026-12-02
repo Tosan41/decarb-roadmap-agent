@@ -19,6 +19,8 @@ German roadmap engine (spec §3, §5, §7 items 4–5).
 
 from __future__ import annotations
 
+from datetime import date
+
 import copy
 import math
 from dataclasses import dataclass, field
@@ -46,6 +48,50 @@ ENVELOPE_FOR_FLOW_TEMP = ("ECM-DE-E01", "ECM-DE-E02", "ECM-DE-E03")
 
 def _id(short: str) -> str:
     return f"ECM-DE-{short}"
+
+
+# ---------------------------------------------------------------------------
+# Location-dependent parameters. Germany: built-in national values. Elsewhere:
+# site-supplied only — a measure that needs a missing value is not screened.
+# ---------------------------------------------------------------------------
+
+PV_MEASURES = ("ECM-DE-R01", "ECM-DE-R02", "ECM-DE-R03")
+SOLAR_THERMAL_MEASURES = ("ECM-DE-W02", "ECM-DE-R04")
+BIPV_TO_ROOF_YIELD = BIPV_YIELD_KWH_PER_KWP / PV_YIELD_KWH_PER_KWP   # vertical vs roof (geometry)
+
+
+def pv_yield(b: GermanBuilding) -> float:
+    if b.is_germany:
+        return PV_YIELD_KWH_PER_KWP
+    s = b.local_inputs.pv_yield_kwh_per_kwp
+    return s.value if s else math.nan
+
+
+def solar_thermal_yield(b: GermanBuilding, dhw: bool) -> float:
+    if b.is_germany:
+        return SOLAR_THERMAL_DHW_KWH_PER_M2 if dhw else SOLAR_THERMAL_HEATING_KWH_PER_M2
+    s = b.local_inputs.solar_thermal_yield_kwh_per_m2
+    return s.value if s else math.nan
+
+
+def export_tariff(b: GermanBuilding) -> float:
+    if b.is_germany:
+        return EEG_FEED_IN_EUR_PER_KWH
+    v = b.local_inputs.export_value()
+    return v if v is not None else 0.0    # not supplied → exported PV valued at zero
+
+
+def heat_pump_scop(b: GermanBuilding, lt_ok: bool) -> float:
+    if not b.is_germany:
+        s = b.local_inputs.heat_pump_scop
+        return s.value if s else math.nan
+    return HEAT_PUMP_SCOP_LOW_TEMP if lt_ok else HEAT_PUMP_SCOP_HIGH_TEMP
+
+
+def site_installed_cost(ecm: GermanECM, b: GermanBuilding) -> float:
+    """Outside Germany: the site-supplied total (no German cost data); NaN if missing."""
+    v = b.local_inputs.installed_cost(ecm.ecm_id[7:])
+    return v if v is not None else math.nan
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +191,16 @@ def _choose_heat_generator(
     avail = {g for g in HEAT_GENERATORS if g in pool}
     if not avail:
         return None, []
+    if not b.is_germany:
+        return _choose_heat_generator_screening(b, avail, pool, include_electrification)
+    from src.de.waermeplan import check_waermeplan
     pathway = b.waermeplan_pathway
+    # Only a verified WPG §26 decision makes the pathway a designation; anything else the user
+    # picked is modelled as a labelled scenario assumption (a postcode match is not evidence).
+    verified = (pathway != WaermeplanPathway.UNKNOWN and
+                check_waermeplan(b.plz, b.municipality_population_class).designated_pathway == pathway)
+    basis = ("Verified WPG §26 designation" if verified
+             else "Scenario assumption (unverified designation)")
     lt_ok = low_temp_achievable(b, set(pool))
     notes: list[str] = []
     h05, h06, h07, h08 = (_id(x) for x in ("H05", "H06", "H07", "H08"))
@@ -165,25 +220,62 @@ def _choose_heat_generator(
 
     if pathway == WaermeplanPathway.DISTRICT_HEATING:
         choice = h08 if h08 in avail else None
-        notes.append("Wärmeplan designates a district heating area → H08 district heating "
-                     "connection, not a heat pump.")
+        notes.append(f"{basis}: district heating area → H08 district heating connection, not "
+                     "a heat pump."
+                     + ("" if b.dh_connection_evidence or b.heating_system.name == "DISTRICT_HEATING"
+                        else " Network connection at the site is not confirmed by the operator."))
     elif pathway == WaermeplanPathway.HYDROGEN:
         choice = h05 if h05 in avail else None
-        notes.append("Wärmeplan designates a hydrogen network area → H₂-ready condensing "
+        notes.append(f"{basis}: hydrogen network area → H₂-ready condensing "
                      "boiler (H05) as a bridge; GModG §43 green-fuel shares apply "
                      "(10% from 2029 rising to 60% from 2040).")
     else:
         choice = heat_pump_choice() if include_electrification else None
         if choice is None and b.district_heating_available and h08 in avail:
             choice = h08
+            if not b.dh_connection_evidence:
+                notes.append("H08 district heating assumes a network connection that the operator "
+                             "has not confirmed — scenario assumption.")
         if choice is None and h05 in avail:
             choice = h05
             notes.append("No heat pump or district heating option selected → H05 condensing "
                          "boiler as a bridge only — GModG §43 green-fuel shares apply "
                          "(10% from 2029 rising to 60% from 2040).")
+        if pathway == WaermeplanPathway.HEAT_PUMP and not verified:
+            notes.append(f"{basis}: decentral / heat pump area — the heating choice does not rest "
+                         "on a verified designation.")
         if pathway == WaermeplanPathway.UNKNOWN and choice in (h06, h07):
-            notes.append("Wärmeplan pathway not confirmed — verify the municipal heat plan "
-                         "before committing to the heat pump (spec §5.4).")
+            notes.append("No verified Wärmeplan designation for the site — verify the heat plan "
+                         "and any WPG §26 designation before committing to the heat pump "
+                         "(spec §5.4).")
+    return choice, notes
+
+
+def _choose_heat_generator_screening(b, avail, pool, include_electrification):
+    """Outside Germany: engineering choice only. No heat-planning designation, no
+    national heating law — local rules are not assessed."""
+    notes: list[str] = []
+    h05, h06, h07, h08 = (_id(x) for x in ("H05", "H06", "H07", "H08"))
+    lt_ok = low_temp_achievable(b, set(pool))
+    choice = None
+    if include_electrification:
+        if h06 in avail and lt_ok:
+            choice = h06
+        elif h07 in avail:
+            choice = h07
+        elif h06 in avail:
+            choice = h06
+    if choice is None and b.district_heating_available and h08 in avail:
+        choice = h08
+        notes.append("H08 district heating: connection "
+                     + ("confirmed by the operator (site input)." if b.dh_connection_evidence
+                        else "assumed available — scenario assumption, not confirmed."))
+    if choice is None and h05 in avail:
+        choice = h05
+        notes.append("H05 condensing boiler as a bridge only. Local rules on new fossil "
+                     "boilers are not assessed.")
+    notes.append("Heating choice is an engineering screening: local heat planning and heating "
+                 "rules are not assessed for this country.")
     return choice, notes
 
 
@@ -244,21 +336,15 @@ def select_measures(
 # 5. Scheduling
 # ---------------------------------------------------------------------------
 
-def phase_windows(base_year: int, target_year: int) -> dict[int, tuple[int, int]]:
-    """Calendar window of each phase. Phase 1 starts the year after the baseline."""
-    from src.roadmap_builder import phase_window_ends
-    p1_end, p2_end, p3_end = phase_window_ends(base_year, target_year)
-    s1 = min(base_year + 1, target_year)
-    e1 = max(p1_end, s1)
-    s2 = min(e1 + 1, target_year)
-    e2 = max(p2_end, s2)
-    s3 = min(e2 + 1, target_year)
-    return {1: (s1, e1), 2: (s2, e2), 3: (s3, max(p3_end, s3))}
+# Planning window is shared with the US locale (src/planning.py)
+from src.planning import (  # noqa: E402,F401  (re-exported)
+    PLANNING_NEXT_YEAR_FROM_MONTH, phase_windows, planning_note, planning_start_year,
+)
 
 
 def schedule(
     selected: dict[str, GermanECM], base_year: int, target_year: int,
-    deadlines: dict[str, int] | None = None,
+    deadlines: dict[str, int] | None = None, start_year: int | None = None,
 ) -> tuple[dict[str, int], dict[str, int], list[str]]:
     """Return (implementation year, phase, notes) per ECM id.
 
@@ -267,11 +353,12 @@ def schedule(
     prerequisite.
     """
     deadlines = deadlines or {}
-    windows = phase_windows(base_year, target_year)
+    windows = phase_windows(base_year, target_year, start_year)
+    first = windows[1][0]
     year = {i: windows[e.phase][0] for i, e in selected.items()}
     for i, d in deadlines.items():
         if i in year:
-            year[i] = min(year[i], max(d, base_year + 1))
+            year[i] = min(year[i], max(d, first))
     notes: list[str] = []
     deferred: set[tuple[str, str]] = set()
 
@@ -283,7 +370,7 @@ def schedule(
                 if before not in year or year[i] >= year[before] + 1:
                     continue
                 soft = before not in e.prerequisites
-                if soft and limit is not None and year[before] + 1 > max(limit, base_year + 1):
+                if soft and limit is not None and year[before] + 1 > max(limit, first):
                     deferred.add((i, before))
                     continue
                 year[i] = year[before] + 1
@@ -459,9 +546,9 @@ def apply_measure(
                     if kwh > 0:
                         take(u, c, kwh * use_pct)
             if ecm.sizing["unit"] == "m2_collector_dhw":
-                ctx["quantity"] = heat_before * pct * BOILER_EFFICIENCY / SOLAR_THERMAL_DHW_KWH_PER_M2
+                ctx["quantity"] = heat_before * pct * BOILER_EFFICIENCY / solar_thermal_yield(b, True)
             elif ecm.sizing["unit"] == "m2_collector_heating":
-                ctx["quantity"] = heat_before * pct * BOILER_EFFICIENCY / SOLAR_THERMAL_HEATING_KWH_PER_M2
+                ctx["quantity"] = heat_before * pct * BOILER_EFFICIENCY / solar_thermal_yield(b, False)
 
         elif t == "convert":
             use, coverage = eff["end_use"], eff["coverage"]
@@ -473,7 +560,7 @@ def apply_measure(
                 ctx["heat_kwh"] = ctx.get("heat_kwh", 0.0) + heat
                 take(use, c, fuel)
                 if eff["to"] == "electricity":
-                    scop = eff.get("scop") or (HEAT_PUMP_SCOP_LOW_TEMP if lt_ok else HEAT_PUMP_SCOP_HIGH_TEMP)
+                    scop = (eff.get("scop") if b.is_germany else None) or heat_pump_scop(b, lt_ok)
                     add(use, "electricity", heat / scop)
                 else:
                     add(use, "district_heating", heat / DISTRICT_HEATING_SUBSTATION_EFFICIENCY)
@@ -485,10 +572,10 @@ def apply_measure(
             g = _geometry(b)
             if eff["mount"] == "roof":
                 kwp = g["footprint"] * PV_KWP_PER_M2_ROOF
-                gen = kwp * PV_YIELD_KWH_PER_KWP
+                gen = kwp * pv_yield(b)
             else:
                 kwp = g["south_facade"] * 0.40 * 0.15
-                gen = kwp * BIPV_YIELD_KWH_PER_KWP
+                gen = kwp * (BIPV_YIELD_KWH_PER_KWP if b.is_germany else pv_yield(b) * BIPV_TO_ROOF_YIELD)
             self_use = min(gen * PV_SELF_CONSUMPTION, state.self_use_headroom(PV_MAX_SELF_SUFFICIENCY))
             state.pv_kwp += kwp
             state.pv_gen_kwh += gen
@@ -496,13 +583,13 @@ def apply_measure(
             state.pv_credit_kwh += self_use
             delta["electricity"] = delta.get("electricity", 0.0) + self_use
             export = gen - self_use
-            feed_in = EEG_FEED_IN_EUR_PER_KWH
+            feed_in = export_tariff(b)
             ctx["quantity"] = kwp
 
         elif t == "battery":
             if state.pv_kwp <= 0 and b.has_pv:   # existing PV, size from roof
                 state.pv_kwp = _geometry(b)["footprint"] * PV_KWP_PER_M2_ROOF
-                state.pv_gen_kwh = state.pv_kwp * PV_YIELD_KWH_PER_KWP
+                state.pv_gen_kwh = state.pv_kwp * pv_yield(b)
                 state.pv_self_kwh = state.pv_gen_kwh * PV_SELF_CONSUMPTION
             extra = state.pv_gen_kwh * (PV_SELF_CONSUMPTION_WITH_BATTERY - PV_SELF_CONSUMPTION)
             extra = min(extra, state.self_use_headroom(PV_MAX_SELF_SUFFICIENCY_WITH_BATTERY))
@@ -510,14 +597,17 @@ def apply_measure(
             state.pv_credit_kwh += extra
             delta["electricity"] = delta.get("electricity", 0.0) + extra
             export = -extra                       # shifted from export to self-use
-            feed_in = EEG_FEED_IN_EUR_PER_KWH
+            feed_in = export_tariff(b)
             ctx["quantity"] = state.pv_kwp * BATTERY_KWH_PER_KWP
 
     qty = _quantity(ecm, b, state, ctx)
-    cost = qty * ecm.sizing["cost_per_unit"]
-    cost = max(cost, ecm.sizing.get("min_cost", 0.0))
-    if "max_cost" in ecm.sizing:
-        cost = min(cost, ecm.sizing["max_cost"])
+    if not b.is_germany:
+        cost = site_installed_cost(ecm, b)
+    else:
+        cost = qty * ecm.sizing["cost_per_unit"]
+        cost = max(cost, ecm.sizing.get("min_cost", 0.0))
+        if "max_cost" in ecm.sizing:
+            cost = min(cost, ecm.sizing["max_cost"])
     return EnergyResult(delta_kwh=delta, quantity=qty, unit=ecm.sizing["unit"],
                         installed_cost=cost, pv_export_kwh=export, feed_in_eur=feed_in)
 
@@ -538,9 +628,9 @@ def scope_split_tons(delta_kwh: dict[str, float], b: GermanBuilding) -> tuple[fl
 def existing_pv_self_use_kwh(b: GermanBuilding) -> float:
     """Estimated self-use of a building's existing PV (already netted out of its
     metered electricity). Roof-sized like R01; capped by the self-sufficiency limit."""
-    if not b.has_pv:
+    if not b.has_pv or math.isnan(pv_yield(b)):
         return 0.0
-    gen = _geometry(b)["footprint"] * PV_KWP_PER_M2_ROOF * PV_YIELD_KWH_PER_KWP
+    gen = _geometry(b)["footprint"] * PV_KWP_PER_M2_ROOF * pv_yield(b)
     return min(gen * PV_SELF_CONSUMPTION, b.electricity_kwh * PV_MAX_SELF_SUFFICIENCY)
 
 
@@ -576,8 +666,15 @@ _UNIT_TEXT = {
 }
 
 
-def cost_reference(ecm: GermanECM, quantity: float, installed_cost: float) -> str:
+def cost_reference(ecm: GermanECM, quantity: float, installed_cost: float,
+                   b: GermanBuilding | None = None) -> str:
     """Plain statement of where an installed-cost estimate comes from."""
+    if b is not None and not b.is_germany:
+        s = b.local_inputs.installed_costs.get(ecm.ecm_id[7:])
+        if not s:
+            return "Installed cost missing (site input required)"
+        fx = f"; {b.local_inputs.fx_note}" if b.local_inputs.fx_note else ""
+        return f"Site-supplied installed cost — source: {s.source}{fx}"
     unit = ecm.sizing["unit"]
     short, long_ = _UNIT_TEXT.get(unit, (unit, unit))
     rate = ecm.sizing["cost_per_unit"]

@@ -119,13 +119,14 @@ EPC_BANDS: list[tuple[str, float, str]] = [
     ("E",  160, "Average existing stock"),
     ("F",  200, "Below average"),
     ("G",  250, "Poor performance"),
-    ("H",  float("inf"), "Very poor, MEPS target"),
+    ("H",  float("inf"), "Very poor"),
 ]
 
 EPC_NONRESIDENTIAL_NOTE = (
-    "Benchmarking only — German Energieausweise for non-residential buildings do not use "
-    "letter classes (GEG Anlage 10 classes apply to residential buildings). The A+–H band "
-    "is shown for comparison with the spec's office benchmarks."
+    "Benchmark only — German Energieausweise for non-residential buildings have no efficiency "
+    "class (GModG §§85–86; the Anlage 10 classes apply to residential buildings). The A+–H "
+    "band compares the modelled intensity with the spec's office benchmarks and implies no "
+    "legal obligation."
 )
 RESIDENTIAL_TYPES = {BuildingType.MULTIFAMILY}
 

@@ -58,6 +58,29 @@ def _co2_price(year_ref: str) -> str:
             f"CO2_BASE+CO2_ESC*({year_ref}-CO2_BASE_YEAR)))")
 
 
+_SITE_SUBS = [(r"\bEF_ELEC\b", "BLD_EF_ELEC"), (r"\bEF_GAS\b", "BLD_EF_GAS"),
+              (r"\bEF_OIL\b", "BLD_EF_OIL"), (r"\bEF_LPG\b", "BLD_EF_LPG"),
+              (r"\bEF_PELLETS\b", "BLD_EF_PELLETS"), (r"\bFEED_IN\b", "BLD_FEED_IN")]
+
+
+def _localise(formulas: dict[str, str], brow: str, germany: bool) -> dict[str, str]:
+    """Non-German sites: German national parameters (UBA factors, EEG feed-in, BEHG
+    price) are replaced by the site's own row in the building table."""
+    if germany:
+        return formulas
+    import re
+    out = {}
+    for k, f in formulas.items():
+        for pat, nm in _SITE_SUBS:
+            f = re.sub(pat, f"INDEX({nm},{brow})", f)
+        out[k] = f
+    return out
+
+
+def _site_carbon_price(brow: str) -> str:
+    return f"INDEX(BLD_CO2_FLAT,{brow})"
+
+
 def _name(wb, name: str, sheet: str, ref: str) -> None:
     wb.defined_names[name] = DefinedName(name, attr_text=f"{_q(sheet)}!{ref}")
 
@@ -187,6 +210,17 @@ def _fp_row_formulas(r: int) -> dict[str, str]:
     }
 
 
+def _fp_row_formulas_site(r: int, germany: bool) -> dict[str, str]:
+    return _localise(_fp_row_formulas(r), f"${FC['brow']}{r}", germany)
+
+
+def _phase_row_formulas_site(r: int, cf_row: int, germany: bool) -> dict[str, str]:
+    f = _localise(_phase_row_formulas(r, cf_row), f"${C['brow']}{r}", germany)
+    if not germany:
+        f["levy_eur"] = f"=${C['levy_t']}{r}*" + _site_carbon_price(f"${C['brow']}{r}")
+    return f
+
+
 def _funded_package_sheet(ws, fp) -> None:
     """Funded measures (sequential re-run, inputs) with live formulas, budget summary,
     deferred and urgent measures. Same FundedPackage object as the app and memo."""
@@ -198,10 +232,11 @@ def _funded_package_sheet(ws, fp) -> None:
     ws["A2"] = ("Budget is a gross installed-cost ceiling. Estimated BEG/iSFP grants are shown "
                 "separately and do not expand it. Savings are recalculated with only the funded "
                 "measures, stacked sequentially — lower than the full roadmap by design. The "
-                "Phase sheets still show the full technical opportunity.")
+                "Phase sheets still show the full technical opportunity."
+                + (f" {fp.planning_note}" if fp.planning_note else ""))
     ws["A2"].alignment = Alignment(wrap_text=True)
     ws.merge_cells("A2:H2")
-    ws.row_dimensions[2].height = 45
+    ws.row_dimensions[2].height = 60
 
     n = len(fp.funded_measures)
     last = FP_FIRST + max(n, 1) - 1
@@ -268,7 +303,9 @@ def _funded_package_sheet(ws, fp) -> None:
             "beg_share": a.ecm.beg_funded_share, "isfp_flag": "Yes" if a.ecm.isfp_bonus else "No",
             "mac": round(mac_of.get((a.building.name, a.ecm.ecm_id), a.mac)),
         }
-        f = _fp_row_formulas(r)
+        f = _fp_row_formulas_site(r, a.building.is_germany)
+        if not a.building.is_germany:
+            vals["beg_rate"], vals["beg_share"], vals["isfp_flag"] = 0, 0, "No"
         for j, (key, _h, _w, kind) in enumerate(FP_COLS, start=1):
             cell = ws.cell(r, j, f[key] if kind == "f" else vals.get(key, ""))
             if kind == "in":
@@ -345,12 +382,86 @@ def _funded_package_sheet(ws, fp) -> None:
     ws.freeze_panes = "B4"
 
 
+def _screening_site_summary(es, nr: int, d: dict) -> int:
+    """Executive Summary block for a European site outside Germany: coverage and gaps,
+    never German rules, benchmarks or grants."""
+    from src.country import ASSESSMENT_LABELS, country
+    cov = d["coverage"]
+    es.cell(nr, 1, f"{country(d['country']).name} — Engineering screening ({d['building']})"
+            ).font = Font(bold=True, size=11)
+    nr += 1
+    screened = d.get("screening_only", [])
+    rows = [(ASSESSMENT_LABELS[k], f"{v.level} — {v.text}") for k, v in cov.assessments.items()]
+    rows += [("Missing inputs", f"{len(cov.missing_inputs)} — listed on 'Coverage & Location'"),
+             ("Screening-only measures", (", ".join(f"{m['id']} ({m['co2_t']:.1f} t/yr)" for m in screened)
+                                          + " — energy/CO₂ only, outside all totals") if screened else "none"),
+             ("In portfolio totals", cov.rollup_note)]
+    for lab, val in rows:
+        es.cell(nr, 1, lab).font = Font(bold=True)
+        es.cell(nr, 2, val).alignment = Alignment(wrap_text=True)
+        es.merge_cells(start_row=nr, start_column=2, end_row=nr, end_column=6)
+        if len(str(val)) > 110:
+            es.row_dimensions[nr].height = 15 * (len(str(val)) // 110 + 1)
+        nr += 1
+    return nr + 1
+
+
+def _regulatory_sources_sheet(ws, rm) -> None:
+    """Every rule the regulatory statements rely on — jurisdiction, version, effective date,
+    status, primary source — plus the per-building evidence and the analysis date."""
+    from src.de.regulatory import REGULATORY_RULES
+    from src.output.excel_workbook import _write_header_row
+    bds = rm.locale_details["buildings"]
+    as_of = bds[0]["heat_planning"]["analysis_date"] if bds else None
+    ws["A1"] = "Regulatory sources and evidence"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = (f"Analysis date: {as_of:%d %b %Y}. " if as_of else "") + (
+        "A building-level finding is stated only when the applicable rule, its threshold and "
+        "building evidence are available; otherwise the item to verify and its source are listed. "
+        "These are German rules and apply to German sites only; sites in other countries show "
+        "'Local regulatory checks not assessed'.")
+    ws["A2"].alignment = Alignment(wrap_text=True)
+    ws.merge_cells("A2:H2")
+    ws.row_dimensions[2].height = 32
+    _write_header_row(ws, 4, ["Rule", "Jurisdiction", "Version", "Effective", "Status",
+                              "In force for owners", "Primary source", "What was verified"])
+    r = 5
+    for rule in REGULATORY_RULES.values():
+        for j, v in enumerate([rule.name, rule.jurisdiction, rule.version, rule.effective,
+                               rule.status, "Yes" if rule.in_force else "No", rule.source,
+                               rule.verified], start=1):
+            ws.cell(r, j, v).alignment = Alignment(wrap_text=True, vertical="top")
+        r += 1
+    r += 1
+    ws.cell(r, 1, "Building evidence").font = Font(bold=True, size=11)
+    _write_header_row(ws, r + 1, ["Building", "Item", "State", "Detail", "Evidence / where to verify",
+                                  "Date", "", ""])
+    r += 2
+    for d in bds:
+        m = d["meps"]
+        items = [("EPBD MEPS", m.status, m.finding or m.headline,
+                  m.evidence or "; ".join(m.verify), m.evidence_date or m.analysis_date)]
+        items += [(f.question, f.state, f.detail, f.source, f.as_of)
+                  for f in (d["heat_planning"][k] for k in ("plan", "designation", "connection"))]
+        for item, state, detail, src, when in items:
+            for j, v in enumerate([d["building"], item, state, detail, src,
+                                   f"{when:%d %b %Y}" if when else ""], start=1):
+                ws.cell(r, j, v).alignment = Alignment(wrap_text=True, vertical="top")
+            r += 1
+    for col, w in zip("ABCDEFGH", [38, 26, 34, 28, 48, 12, 48, 48]):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A5"
+
+
 def _budget_scenario_block(es, fp, nr: int) -> int:
     """Executive Summary 'Budget Scenario' rows, all pulled from the Funded Package sheet."""
     q = _q(FP)
     ref = lambda k: f"={q}!{FP_CELLS[k]}"
     es.cell(nr, 1, f"Budget Scenario — {fp.budget_period}").font = Font(bold=True, size=11)
     nr += 1
+    if fp.planning_note:
+        es.cell(nr, 1, fp.planning_note).font = Font(italic=True, size=9)
+        nr += 1
     rows = [
         ("Capital budget (gross)", ref("budget"), EUR),
         ("Measures funded", ref("n"), None),
@@ -446,24 +557,50 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     r += 1
     rate_hdr = ["Building", "Electricity €/kWh", "Gas €/kWh", "Oil €/kWh", "LPG €/kWh",
                 "Pellets €/kWh", "District heat €/kWh", "District heat factor kg CO₂/kWh",
-                "Has iSFP", "Heating carrier"]
+                "Has iSFP", "Heating carrier", "Electricity kg CO₂/kWh", "Gas kg CO₂/kWh",
+                "Oil kg CO₂/kWh", "LPG kg CO₂/kWh", "Pellets kg CO₂/kWh", "PV export €/kWh",
+                "Site CO₂ price €/t (non-DE)", "Country", "Tariff & factor basis"]
     _write_header_row(ws_as, r, rate_hdr)
     first = r + 1
+    from src.de.normalization import MissingLocalInput, emission_factor
+
+    def _opt(fn, *a):
+        try:
+            return fn(*a)
+        except MissingLocalInput:
+            return None             # not supplied (blank) — no German default for this site
     for j, b in enumerate(port.buildings):
         rr = first + j
+        de_site = b.is_germany
         ws_as.cell(rr, 1, b.name)
-        vals = [carrier_price("electricity", b), carrier_price("natural_gas", b),
-                carrier_price("heating_oil", b), carrier_price("lpg", b),
-                carrier_price("wood_pellets", b), carrier_price("district_heating", b),
-                b.district_heating_ef]
+        vals = [_opt(carrier_price, c, b) for c in ("electricity", "natural_gas", "heating_oil", "lpg",
+                                                    "wood_pellets", "district_heating")]
+        vals.append(b.district_heating_ef if de_site
+                    else _opt(emission_factor, "district_heating", b))
         for k, v in enumerate(vals, start=2):
             _input(ws_as.cell(rr, k, v), "0.000")
-        _input(ws_as.cell(rr, 9, "Yes" if b.has_isfp else "No"))
+        _input(ws_as.cell(rr, 9, "Yes" if (b.has_isfp and de_site) else "No"))
         ws_as.cell(rr, 10, b.heating_carrier)
+        if de_site:   # German rows follow the national parameters above
+            site = ["=EF_ELEC", "=EF_GAS", "=EF_OIL", "=EF_LPG", "=EF_PELLETS", "=FEED_IN", None]
+            basis = "Germany — built-in national values (see parameters above)"
+        else:
+            li = b.local_inputs
+            site = [_opt(emission_factor, c, b) for c in ("electricity", "natural_gas", "heating_oil",
+                                                          "lpg", "wood_pellets")]
+            site += [li.export_value() or 0.0, li.carbon_price_value() or 0.0]
+            basis = ("Site-supplied (sources: 'Coverage & Location' sheet)"
+                     + (f"; {li.fx_note}" if li.fx_note else ""))
+        for k, v in enumerate(site, start=11):
+            _input(ws_as.cell(rr, k, v), "0.000")
+        ws_as.cell(rr, 18, b.country or "DE")
+        ws_as.cell(rr, 19, basis)
     last = first + len(port.buildings) - 1
-    for col, nm in zip("ABCDEFGHIJ", ["BLD_NAMES", "BLD_ELEC_RATE", "BLD_GAS_RATE", "BLD_OIL_RATE",
-                                      "BLD_LPG_RATE", "BLD_PELLET_RATE", "BLD_DH_RATE", "BLD_DH_EF",
-                                      "BLD_ISFP", "BLD_CARRIER"]):
+    for col, nm in zip("ABCDEFGHIJKLMNOPQ", ["BLD_NAMES", "BLD_ELEC_RATE", "BLD_GAS_RATE", "BLD_OIL_RATE",
+                                             "BLD_LPG_RATE", "BLD_PELLET_RATE", "BLD_DH_RATE", "BLD_DH_EF",
+                                             "BLD_ISFP", "BLD_CARRIER", "BLD_EF_ELEC", "BLD_EF_GAS",
+                                             "BLD_EF_OIL", "BLD_EF_LPG", "BLD_EF_PELLETS",
+                                             "BLD_FEED_IN", "BLD_CO2_FLAT"]):
         _name(wb, nm, ASSUMP, f"${col}${first}:${col}${last}")
     r = last + 3
 
@@ -539,7 +676,12 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                 "prereq": ", ".join(p[7:] for p in e.ecm.prerequisites),
                 "geg": e.ecm.geg_reference,
             }
-            formulas = _phase_row_formulas(r, cf_row)
+            de_site = e.building.is_germany
+            if not de_site:      # German grants and citations do not apply
+                vals.update(beg_cat="Funding not assessed", beg_rate=0, beg_share=0,
+                            isfp_flag="No", geg="Local regulatory checks not assessed",
+                            name_de="")
+            formulas = _phase_row_formulas_site(r, cf_row, de_site)
             for j, (key, _h, _w, kind) in enumerate(COLS, start=1):
                 cell = ws.cell(r, j, formulas[key] if kind == "f" else vals.get(key, ""))
                 if kind == "in" and key not in ("year", "phase"):
@@ -563,9 +705,11 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                               ("energy", "energy_eur"), ("levy_t", "levy_t"), ("maint", "maint")):
                 ws_cf[f"{CF_COL[k]}{cf_row}"] = src(colkey)
             yr = f"${CF_COL['year']}{cf_row}"
+            site_cp = _site_carbon_price(f"{_q(PHASE_TABS[n])}!${C['brow']}{r}")
             for t, col in enumerate(CF_FLOW, start=1):
+                price = _co2_price(f'({yr}+{t - 1})') if de_site else site_cp
                 ws_cf[f"{col}{cf_row}"] = (f"=${CF_COL['energy']}{cf_row}+${CF_COL['levy_t']}{cf_row}*"
-                                           f"{_co2_price(f'({yr}+{t - 1})')}-${CF_COL['maint']}{cf_row}")
+                                           f"{price}-${CF_COL['maint']}{cf_row}")
             ws_cf[f"{CF_COL['t0']}{cf_row}"] = f"=-${CF_COL['net']}{cf_row}"
             for t, (col, src_col) in enumerate(zip(CF_LIFE, CF_FLOW), start=1):
                 ws_cf[f"{col}{cf_row}"] = f"=IF({t}<=${CF_COL['life']}{cf_row},{src_col}{cf_row},0)"
@@ -606,8 +750,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     # ── Building Profiles (baseline formulas) ──────────────────────────
     bp_hdr = ["Building", "Type", "PLZ", "DIN Zone", "Area (m²)", "Year Built", "Heating System",
               "Heating carrier", "Electricity (kWh)", "Heating fuel (kWh)", "Final kWh/(m²·a)",
-              "Climate-adj. Final", "Primary kWh/(m²·a)", "GEG Ref. Primary", "EPC Class",
-              "EPC After (with PV credit)", "EPC After (without PV credit)", "Scope 1 (t)",
+              "Climate-adj. Final", "Primary kWh/(m²·a)", "GEG Ref. Primary", "Benchmark band (modelled)",
+              "Band after (with PV credit)", "Band after (without PV credit)", "Scope 1 (t)",
               "Scope 2 (t)", "CO₂ levy (€, base year)", "Annual cost (€)"]
     _write_header_row(ws_bp, 1, bp_hdr)
     bd_by = {d["building"]: d for d in ld["buildings"]}
@@ -621,21 +765,36 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             if j in (9, 10):
                 _input(c, KWH)
         ws_bp.cell(i, 11, f"=(I{i}+J{i})/E{i}").number_format = "0.0"
-        ws_bp.cell(i, 12, n.climate_adjusted_final_eui_kwh_m2)
-        ws_bp.cell(i, 13, n.primary_eui_kwh_m2)
-        ws_bp.cell(i, 14, n.geg_reference_primary_kwh_m2 or "n/a")
-        ws_bp.cell(i, 15, f"{n.epc_class} ({n.epc_rating})" + (" — benchmark only" if n.epc_benchmark_only else ""))
-        ws_bp.cell(i, 16, d["epc_after"])
-        ws_bp.cell(i, 17, d["epc_after_no_pv"])
         rr = f"MATCH(A{i},BLD_NAMES,0)"
-        ws_bp.cell(i, 18, (f'=IF(H{i}="natural_gas",J{i}*EF_GAS,IF(H{i}="heating_oil",J{i}*EF_OIL,'
-                           f'IF(H{i}="lpg",J{i}*EF_LPG,IF(H{i}="wood_pellets",J{i}*EF_PELLETS,0))))/1000')
-                    ).number_format = T2
-        ws_bp.cell(i, 19, (f'=(I{i}*EF_ELEC+IF(H{i}="district_heating",J{i}*INDEX(BLD_DH_EF,{rr}),0))/1000')
-                    ).number_format = T2
-        ws_bp.cell(i, 20, (f'=IF(H{i}="natural_gas",J{i}*EF_GAS,IF(H{i}="heating_oil",J{i}*EF_OIL,'
-                           f'IF(H{i}="lpg",J{i}*EF_LPG,0)))/1000*{_co2_price("BASE_YEAR")}')
-                    ).number_format = EUR
+        if not b.is_germany:
+            from src.country import BENCHMARKS_NOT_ASSESSED
+            ws_bp.cell(i, 4, "n/a (not Germany)")
+            for col in (12, 13, 14, 15, 16, 17):
+                ws_bp.cell(i, col, BENCHMARKS_NOT_ASSESSED if col == 15 else "n/a")
+            ws_bp.cell(i, 18, (f'=IF(H{i}="natural_gas",J{i}*INDEX(BLD_EF_GAS,{rr}),IF(H{i}="heating_oil",'
+                               f'J{i}*INDEX(BLD_EF_OIL,{rr}),IF(H{i}="lpg",J{i}*INDEX(BLD_EF_LPG,{rr}),'
+                               f'IF(H{i}="wood_pellets",J{i}*INDEX(BLD_EF_PELLETS,{rr}),0))))/1000')
+                        ).number_format = T2
+            ws_bp.cell(i, 19, (f'=(I{i}*INDEX(BLD_EF_ELEC,{rr})+IF(H{i}="district_heating",'
+                               f'J{i}*INDEX(BLD_DH_EF,{rr}),0))/1000')).number_format = T2
+            ws_bp.cell(i, 20, (f'=IF(H{i}="natural_gas",J{i}*INDEX(BLD_EF_GAS,{rr}),IF(H{i}="heating_oil",'
+                               f'J{i}*INDEX(BLD_EF_OIL,{rr}),IF(H{i}="lpg",J{i}*INDEX(BLD_EF_LPG,{rr}),0)))'
+                               f'/1000*INDEX(BLD_CO2_FLAT,{rr})')).number_format = EUR
+        else:
+            ws_bp.cell(i, 12, n.climate_adjusted_final_eui_kwh_m2)
+            ws_bp.cell(i, 13, n.primary_eui_kwh_m2)
+            ws_bp.cell(i, 14, n.geg_reference_primary_kwh_m2 or "n/a")
+            ws_bp.cell(i, 15, f"{n.epc_class} ({n.epc_rating})" + (" — benchmark only" if n.epc_benchmark_only else ""))
+            ws_bp.cell(i, 16, d["epc_after"])
+            ws_bp.cell(i, 17, d["epc_after_no_pv"])
+            ws_bp.cell(i, 18, (f'=IF(H{i}="natural_gas",J{i}*EF_GAS,IF(H{i}="heating_oil",J{i}*EF_OIL,'
+                               f'IF(H{i}="lpg",J{i}*EF_LPG,IF(H{i}="wood_pellets",J{i}*EF_PELLETS,0))))/1000')
+                        ).number_format = T2
+            ws_bp.cell(i, 19, (f'=(I{i}*EF_ELEC+IF(H{i}="district_heating",J{i}*INDEX(BLD_DH_EF,{rr}),0))/1000')
+                        ).number_format = T2
+            ws_bp.cell(i, 20, (f'=IF(H{i}="natural_gas",J{i}*EF_GAS,IF(H{i}="heating_oil",J{i}*EF_OIL,'
+                               f'IF(H{i}="lpg",J{i}*EF_LPG,0)))/1000*{_co2_price("BASE_YEAR")}')
+                        ).number_format = EUR
         fuel_rate = (f'IF(H{i}="natural_gas",INDEX(BLD_GAS_RATE,{rr}),IF(H{i}="heating_oil",'
                      f'INDEX(BLD_OIL_RATE,{rr}),IF(H{i}="lpg",INDEX(BLD_LPG_RATE,{rr}),'
                      f'IF(H{i}="wood_pellets",INDEX(BLD_PELLET_RATE,{rr}),'
@@ -688,7 +847,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     es["A16"].font = Font(bold=True, size=11)
     fin = [("Total installed cost", f"={phase_sum('cost')}"),
            ("BEG subsidies + iSFP bonus", f"={phase_sum('beg')}+{phase_sum('isfp')}"),
-           ("Total net cost (after BEG subsidies)", f"={phase_sum('net')}"),
+           ("Total net cost (after BEG subsidies)" if all(b.is_germany for b in port.buildings)
+            else "Total net cost (BEG at German sites only; funding not assessed elsewhere)",
+            f"={phase_sum('net')}"),
            ("Annual € savings (yr 1, incl. CO₂ levy)", f"={phase_sum('annual')}"),
            ("Portfolio NPV (sum of measures)", f"={phase_sum('npv')}"),
            ("Portfolio simple payback (yrs)", "=IF(B20>0,B19/B20,\">50\")")]
@@ -749,32 +910,39 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
            "SBTi V2.0 transition plan. It should be integrated with your broader corporate "
            "transition plan covering Scope 3 and other emission sources."], 32)
     for d in ld["buildings"]:
+        if d.get("workflow") == "eu_screening":
+            nr = _screening_site_summary(es, nr, d)
+            continue
         wp = d["waermeplan"]
         gen = next((e for e in rm.all_ecms if e.building.name == d["building"]
                     and e.ecm.ecm_id == d["heat_generator"]), None)
         es.cell(nr, 1, f"Germany — Regulatory Summary ({d['building']})").font = Font(bold=True, size=11)
         nr += 1
         for lab, val in [
-            ("EPC class today", d["epc_before"] + (" — benchmarking only (no letter class on "
-                                                   "non-residential Energieausweise)" if d["epc_benchmark_only"] else "")),
-            ("EPC after measures (with on-site PV credit)",
+            ("Energy benchmark (modelled)", d["meps"].benchmark),
+            ("Benchmark band after measures (with on-site PV credit)",
              f"{d['epc_after']} — {d['primary_eui_after']:,.0f} kWh/(m²·a) primary"),
-            ("EPC after measures (without PV credit)",
+            ("Benchmark band after measures (without PV credit)",
              f"{d['epc_after_no_pv']} — {d['primary_eui_after_no_pv']:,.0f} kWh/(m²·a) primary · envelope "
              "and systems alone; use for financing and due diligence"
              + (" (existing PV self-use estimated and added back)" if d.get("existing_pv_estimated") else "")),
-            ("EPBD MEPS exposure", d["meps"]),
-            ("Wärmeplan", f"{wp.municipality or 'Municipality not in table'} — plan status: "
-                          f"{wp.plan_status}; due "
-                          + (f"{wp.deadline:%d %b %Y}" if wp.deadline else "unknown (set municipality size)")
-                          + " (WPG §4; no owner obligation from a designation, WPG §27)"),
+            ("EPBD MEPS", d["meps"].headline),
+            *([("EPBD MEPS finding", d["meps"].finding)] if d["meps"].finding else []),
+            *[(f"EPBD MEPS — verify ({i})", v) for i, v in enumerate(d["meps"].verify, 1)],
+            *[(f"Heat planning — {f.question}",
+               f"{f.state.upper()} — {f.detail} {'Evidence' if f.verified else 'Verify at'}: {f.source}")
+              for f in (d["heat_planning"][k] for k in ("plan", "designation", "connection"))],
+            ("Heating pathway modelled", d["heat_planning"]["pathway_basis"]),
             ("Heating measure", f"{gen.ecm.ecm_id[7:]} {gen.ecm.name} ({gen.implementation_year})" if gen else "none"),
         ]:
             es.cell(nr, 1, lab).font = Font(bold=True)
             es.cell(nr, 2, val).alignment = Alignment(wrap_text=True)
             es.merge_cells(start_row=nr, start_column=2, end_row=nr, end_column=6)
-            if lab == "EPBD MEPS exposure" and d["epc_before"] in ("F", "G", "H"):
+            if (lab == "EPBD MEPS finding" and d["meps"].status == "above threshold") or \
+                    (lab == "Heating pathway modelled" and lab and "SCENARIO" in str(val)):
                 _highlight(es.cell(nr, 2))
+            if len(str(val)) > 110:
+                es.row_dimensions[nr].height = 15 * (len(str(val)) // 110 + 1)
             nr += 1
         es.cell(nr, 1, "Heating law path (GModG, formerly GEG)").font = Font(bold=True)
         nr += 1
@@ -849,7 +1017,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("Total installed cost", f"={phase_sum('cost')}", EUR),
         ("Total BEG subsidies", f"={phase_sum('beg')}", EUR),
         ("Total iSFP bonus", f"={phase_sum('isfp')}", EUR),
-        ("Net cost after BEG subsidies", f"={phase_sum('net')}", EUR),
+        ("Net cost after BEG subsidies" if all(b.is_germany for b in port.buildings)
+         else "Net cost (BEG at German sites only; funding not assessed elsewhere)",
+         f"={phase_sum('net')}", EUR),
         ("Annual € savings (yr 1)", f"={phase_sum('annual')}", EUR),
         ("Portfolio NPV (useful life @ discount rate)", f"={phase_sum('npv')}", EUR),
         ("Discount rate", "=DISCOUNT_RATE", PCT),
@@ -933,6 +1103,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     add_glide_chartsheet(wb, tr, 1, last_tr, year_col=1, series=[
         (4, P.TEAL, "solid"), (6, P.TERRACOTTA, "dash"), (7, P.NAVY, "sysDash"), (5, P.FAINT, "sysDot")])
 
+    _regulatory_sources_sheet(wb.create_sheet("Regulatory Sources"), rm)
+    from src.output.coverage_sheet import write_coverage_sheet
+    write_coverage_sheet(wb, rm)
     wb.calculation.fullCalcOnLoad = True     # no cached values: recalculate on open
     _apply_brand(wb)
     import os

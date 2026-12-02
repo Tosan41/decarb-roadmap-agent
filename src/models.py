@@ -77,10 +77,12 @@ class ScopeImpact(Enum):
 
 
 class Locale(Enum):
-    """Regulatory/data locale — selects the ECM database, emission factors,
-    incentives, currency, and units used by the whole pipeline."""
+    """Workflow (analysis engine and units), NOT the country. Country is a site-level
+    field (src/country.py): US sites run the US engine; European sites run the
+    European engine — fully localised for Germany, engineering screening elsewhere.
+    The member name DE is kept for compatibility; it means the European workflow."""
     US = "United States"
-    DE = "EU — Germany"
+    DE = "Europe"
 
 
 class SBTiCategory(Enum):
@@ -130,7 +132,17 @@ class BuildingProfile:
     occupancy_pct: float = 0.80
     budget_tier: BudgetTier = BudgetTier.MODERATE
 
+    # Country & location (site-level). None = portfolio default, else US.
+    country: Optional[str] = None
+    municipality: Optional[str] = None
+    electricity_market: Optional[str] = None     # ISO/RTO or utility territory, if known
+
     def __post_init__(self):
+        if self.country is not None:
+            from src.country import normalise_country
+            self.country = normalise_country(self.country)
+            if self.country and self.country != "US":
+                raise ValueError(f"{self.country} sites use the European workflow, not the US one")
         if self.gross_area_sf <= 0:
             raise ValueError(f"gross_area_sf must be positive, got {self.gross_area_sf}")
         if self.electricity_kwh < 0:
@@ -155,10 +167,20 @@ class PortfolioInput:
     include_electrification: bool = True
     locale: Locale = Locale.US
     co2_price_escalation_eur: float = 10.0  # DE: BEHG/ETS2 €/t increase per year after 2026
-    # DE: optional gross capital budget (€) → funded package next to the full roadmap.
-    # None = full technical roadmap only. budget_phases = N covers Phases 1..N.
-    capital_budget_eur: Optional[float] = None
+    # Optional gross capital budget in the locale currency (US $, DE €) → funded package
+    # next to the full roadmap. None = full technical roadmap only. budget_phases = N
+    # covers Phases 1..N. capital_budget_eur is the earlier (DE-only) name, still accepted.
+    capital_budget: Optional[float] = None
     budget_phases: int = 1
+    capital_budget_eur: Optional[float] = None
+
+    # Country & currency (portfolio level). default_country applies only to sites that
+    # have no country of their own. reporting_currency defaults to USD (US) / EUR (Europe).
+    # fx_rates (src.country.FxRate) are required when sites use another currency.
+    default_country: Optional[str] = None
+    reporting_currency: Optional[str] = None
+    fx_rates: list = field(default_factory=list)
+    interface_language: str = "en"            # UI setting; independent of country
 
     # SBTi V2.0 fields
     sbti_category: SBTiCategory = SBTiCategory.CATEGORY_A
@@ -172,6 +194,37 @@ class PortfolioInput:
             raise ValueError(f"target_reduction_pct must be (0, 100], got {self.target_reduction_pct}")
         if self.target_year <= self.base_year:
             raise ValueError("target_year must be after base_year")
+        if self.capital_budget is None:
+            self.capital_budget = self.capital_budget_eur
+        self._resolve_site_countries()
+        if self.capital_budget is not None and self.capital_budget < 0:
+            raise ValueError("capital_budget must be non-negative")
+
+    def _resolve_site_countries(self) -> None:
+        """Site country wins; ``default_country`` fills only sites without one; legacy
+        inputs keep their workflow's country (US model → US, European model → DE).
+        Records how each site's country was set in ``country_basis``."""
+        from src.country import country, normalise_country
+        self.default_country = normalise_country(self.default_country)
+        self.country_basis = {}
+        for b in self.buildings:
+            us_site = isinstance(b, BuildingProfile)
+            if getattr(b, "country", None):
+                self.country_basis[b.name] = "site"
+                continue
+            if self.default_country:
+                prof = country(self.default_country)
+                if prof.is_european == us_site:
+                    raise ValueError(
+                        f"Site {b.name!r} has no country and the portfolio default "
+                        f"{self.default_country} belongs to the other workflow — set the "
+                        "site's country.")
+                b.country = self.default_country
+                self.country_basis[b.name] = "portfolio default"
+            else:
+                b.country = "US" if us_site else "DE"
+                self.country_basis[b.name] = ("workflow default (US input)" if us_site
+                                              else "workflow default (German input)")
 
 
 # ---------------------------------------------------------------------------

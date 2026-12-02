@@ -10,6 +10,7 @@ import os, sys, tempfile
 import streamlit as st
 import plotly.graph_objects as go
 from datetime import date
+from html import escape
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -23,7 +24,10 @@ from src.locale_profile import profile_for
 from src.portfolio_csv import _STATES as _US_STATES_NORM
 from src.output import palette as _PAL
 from app_de_ui import DE_DEFAULTS
+import app_eu_ui
+from app_eu_ui import EU_DEFAULTS
 import app_de_ui as de_ui
+import app_budget_ui
 from src.mac_curve import generate_mac_curve, mac_curve_data
 from src.output.glide_path import generate_glide_path
 from src.output.excel_workbook import generate_decarb_workbook
@@ -48,24 +52,17 @@ _CZ_KEY_OF      = {v.value: k for k, v in _CZ_MAP.items()}
 _CZ_VALUE_OF    = {k: v.value for k, v in _CZ_MAP.items()}   # "4a" → display string
 
 # Budget tiers for Step 2
+# Measure scope: which ECM cost tiers the technical roadmap considers (ecm_database
+# BUDGET_COST_TIERS). Not a budget — the gross capital budget is a separate input that
+# drives the Funded Package (src/budget.py) and never changes the roadmap.
 _BUDGET_LABELS = [
-    "Low cost only (under $200K)",
-    "Moderate investment ($200K–$1M)",
-    "Aggressive investment ($1M–$3M)",
-    "No budget constraint",
+    "Low-cost measures only",
+    "Low + medium-cost measures (default)",
+    "Up to high-cost measures",
+    "All measures (deep retrofit)",
 ]
-_BUDGET_TO_TIER = {
-    "Low cost only (under $200K)":     BudgetTier.LOW_COST,
-    "Moderate investment ($200K–$1M)": BudgetTier.MODERATE,
-    "Aggressive investment ($1M–$3M)": BudgetTier.AGGRESSIVE,
-    "No budget constraint":            BudgetTier.DEEP_RETROFIT,
-}
-_BUDGET_AMOUNTS = {
-    BudgetTier.LOW_COST:      200_000,
-    BudgetTier.MODERATE:      800_000,
-    BudgetTier.AGGRESSIVE:  2_500_000,
-    BudgetTier.DEEP_RETROFIT: float("inf"),
-}
+_BUDGET_TO_TIER = dict(zip(_BUDGET_LABELS, [BudgetTier.LOW_COST, BudgetTier.MODERATE,
+                                            BudgetTier.AGGRESSIVE, BudgetTier.DEEP_RETROFIT]))
 
 # Equipment field → model value conversions
 _HVAC_MAP = {
@@ -619,8 +616,11 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
             f'<td class="ecm-name">{e.ecm.name}'
             + (f'<br><span style="font-size:10.5px;color:#5E6B7E">{e.ecm.ecm_id[7:]} · '
                + (f'{escape(e.building.name)} · ' if multi else '')
-               + f'{e.implementation_year} · BEG {lp.money(e.beg_subsidy_eur)} · '
-               f'{e.ecm.geg_reference}</span>' if lp.is_de else "")
+               + (f'{e.implementation_year} · BEG {lp.money(e.beg_subsidy_eur)} · '
+                  f'{e.ecm.geg_reference}' if e.building.is_germany else
+                  f'{e.implementation_year} · {escape(e.building.country)} · Funding not assessed · '
+                  'Local regulatory checks not assessed')
+               + '</span>' if lp.is_de else "")
             + '</td>'
             f'<td>{_scope_tag_html(e.ecm.scope_impact)}</td>'
             f'<td style="text-align:right">{e.annual_co2_savings_tons:.1f}</td>'
@@ -689,57 +689,16 @@ def _phase_interp(ph, roadmap) -> str:
 
 
 def _budget_info(roadmap) -> tuple[float, str]:
-    """Return (budget_co2_threshold, note_html) for the MAC curve budget line."""
-    lp     = profile_for(roadmap.portfolio.locale)
-    if lp.is_de:
-        # German budget = gross capital ceiling → Funded Package section (src/de/budget.py)
-        fp = roadmap.funded_package
-        if fp is None:
-            return float("inf"), ""
-        return float("inf"), (
-            f"<b>Budget overlay:</b> your {lp.money(fp.budget_gross)} gross budget for "
-            f"{fp.budget_period} funds {len(fp.funded_measures)} measure(s) for "
-            f"{lp.money(fp.total_gross_cost)} gross — see the Funded Package below. "
-            "The full technical roadmap is shown in the phases.")
-    label  = S.get("tgt_budget", _BUDGET_LABELS[1])
-    tier   = {**_BUDGET_TO_TIER, **de_ui.BUDGET_TIER_DE}.get(label, BudgetTier.MODERATE)
-    amounts = de_ui.BUDGET_AMOUNTS_DE if lp.is_de else _BUDGET_AMOUNTS
-    amount = amounts.get(tier, float("inf"))
-    if amount == float("inf"):
+    """Return (budget_co2_threshold, note_html) for the MAC curve.
+
+    Both locales: the budget is a gross capital ceiling that drives the Funded Package
+    (src/budget.py). The funded set is not a MAC-curve prefix (bundles, deferrals), so no
+    dashed threshold is drawn; the note points to the Funded Package view."""
+    fp = roadmap.funded_package
+    if fp is None:
         return float("inf"), ""
-
-    mac_rows   = mac_curve_data(roadmap.all_ecms)
-    ecm_lookup = {e.ecm.ecm_id: e for e in roadmap.all_ecms}
-    cum_cost = 0.0
-    cum_co2  = 0.0
-    n_funded = 0
-
-    for row in mac_rows:
-        ecm = ecm_lookup.get(row["ecm_id"])
-        if ecm is None:
-            continue
-        if cum_cost + ecm.net_cost_after_incentives > amount:
-            break
-        cum_cost += ecm.net_cost_after_incentives
-        cum_co2  += row["co2_savings"]
-        n_funded += 1
-
-    additional = max(0, roadmap.total_net_cost - amount)
-    if additional > 0:
-        note = (
-            f"<b>Budget overlay:</b> Your {label} "
-            f"funds {n_funded} of {len(mac_rows)} measures "
-            f"({lp.money(cum_cost)} of {lp.money(amount)} committed). "
-            f"Full roadmap requires <b>{lp.money(additional)} additional investment</b>. "
-            "The dashed line on the MAC curve marks your budget boundary — all phases are shown."
-        )
-    else:
-        note = (
-            f"<b>Budget overlay:</b> Your {label} "
-            f"({lp.money(amount)}) covers the full roadmap ({lp.money(roadmap.total_net_cost)} net). "
-            "No additional budget needed."
-        )
-    return cum_co2, note
+    import app_budget_ui
+    return float("inf"), app_budget_ui.overlay_note(fp)
 
 
 def _scope_target_lines(roadmap) -> str:
@@ -1137,7 +1096,9 @@ _DEFAULTS: dict = {
     "tgt_pct":          50,
     "tgt_base":         2024,
     "tgt_year":         2035,
-    "tgt_budget":       "Moderate investment ($200K–$1M)",
+    "tgt_budget":       "Low + medium-cost measures (default)",
+    "us_capital_budget": None,
+    "us_budget_phases": "Phase 1 only (near-term, default)",
     "tgt_re":           "Yes — solar PV, battery storage, and RE procurement",
     "tgt_elec":         "Yes — heat pumps (ASHP, GSHP, HPWH)",
     "tgt_discount":     6.0,
@@ -1146,6 +1107,7 @@ _DEFAULTS: dict = {
     "sbti_s3":          0,
 }
 _DEFAULTS.update(DE_DEFAULTS)
+_DEFAULTS.update(EU_DEFAULTS)
 for _k, _v in _DEFAULTS.items():
     if _k not in st.session_state:
         st.session_state[_k] = _v
@@ -1184,8 +1146,8 @@ if S.show_help:
         "auto-detects your climate zone. Upload a CSV for multiple buildings — each gets "
         "its own zone.<br>"
         "<b>Step 2 — Target &amp; budget:</b> Set your reduction goal and investment appetite. "
-        "The full roadmap is always shown — your budget appears as a funding line on the "
-        "MAC curve, not a filter.<br>"
+        "The full roadmap is always shown — an optional gross capital budget adds a Funded "
+        "Package view next to it, never a filter.<br>"
         "<b>Step 3 — Baseline:</b> Review your energy baseline and peer benchmarking. See "
         "Scope 1 vs Scope 2 breakdown and end-use distribution.<br>"
         "<b>Step 4 — Roadmap:</b> Expandable phase cards with scope tags on every measure, "
@@ -1220,21 +1182,44 @@ st.markdown(_bar, unsafe_allow_html=True)
 # ═════════════════════════════════════════════════════════════════════
 
 if _step == 0:
-    st.radio("Region", [Locale.US.value, Locale.DE.value], key="locale", horizontal=True)
+    st.radio("Workflow", [Locale.US.value, Locale.DE.value], key="locale", horizontal=True)
+    _fh("United States, or Europe. In Europe, Germany is fully localised; other countries "
+        "run engineering screening with site-supplied data. Interface language: English.")
 _is_de = S.get("locale") == Locale.DE.value
+# European site outside Germany entered by hand → engineering screening form
+_eu_screen = _is_de and app_eu_ui.is_screening_single(S, de_ui.is_portfolio_mode(S))
 
 if _step == 0 and _is_de:
 
-    _card_header(
-        "Building information — Germany",
-        "Units in m², kWh and €. The PLZ sets the DIN V 18599 climate zone and runs the "
-        "Wärmeplan check, which decides the heating pathway.",
-    )
     st.radio("How would you like to enter data?", de_ui.INPUT_MODES, horizontal=True,
              key="de_input_mode", label_visibility="collapsed")
+    if not de_ui.is_portfolio_mode(S):
+        app_eu_ui.render_country_select(S, _fh)
+    _eu_screen = app_eu_ui.is_screening_single(S, de_ui.is_portfolio_mode(S))
+    if _eu_screen:
+        _cn = app_eu_ui.country(app_eu_ui.selected_country(S)).name
+        _card_header(
+            f"Site information — {_cn} (engineering screening)",
+            "Units in m² and kWh. Tariffs, emission factors, installed costs and yields come "
+            "from you, with sources. German grants, heat planning, benchmarks and defaults are "
+            "not applied. Funding not assessed · Local regulatory checks not assessed.",
+        )
+    else:
+        _card_header(
+            "Building information — Germany" if not de_ui.is_portfolio_mode(S)
+            else "Portfolio — Europe",
+            "Units in m², kWh and €. The PLZ sets the DIN V 18599 climate zone and runs the "
+            "Wärmeplan check, which decides the heating pathway."
+            if not de_ui.is_portfolio_mode(S) else
+            "One row per site. Rows without a country use the portfolio default, else Germany. "
+            "German rows run the localised workflow; other European rows run engineering "
+            "screening with their own tariffs, factors and costs.",
+        )
     st.markdown("<hr class='vrd-hr'>", unsafe_allow_html=True)
     if de_ui.is_portfolio_mode(S):
         de_ui.render_portfolio_upload(S, _tip, _fh)
+    elif _eu_screen:
+        app_eu_ui.render_screening_form(S, _section, _fh)
     else:
         de_ui.render_building_form(S, _section, _fh)
 
@@ -1242,7 +1227,7 @@ if _step == 0 and _is_de:
     _n_left, _n_right = st.columns([4, 1])
     with _n_right:
         if st.button("Next →", type="primary", key="btn_next_1_de", width="stretch"):
-            _errs = de_ui.validate(S)
+            _errs = app_eu_ui.validate(S) if _eu_screen else de_ui.validate(S)
             if _errs:
                 for _e in _errs:
                     st.error(_e)
@@ -1640,8 +1625,8 @@ elif _step == 1:
     _card_header(
         "Reduction target & budget",
         "Set your emissions reduction goal and investment appetite. The agent shows the "
-        "<b>full roadmap regardless of budget</b> — your budget appears as a funding line "
-        "on the MAC curve, not a filter.",
+        "<b>full roadmap regardless of budget</b> — an optional capital budget adds a Funded "
+        "Package view next to it, never a filter.",
     )
 
     _budget_labels = de_ui.BUDGET_LABELS_DE if _is_de else _BUDGET_LABELS
@@ -1654,11 +1639,11 @@ elif _step == 1:
         "cheapest abatement first, complete prerequisite bundles), what is deferred and why, and "
         "the savings of that package alone. Estimated BEG/iSFP grants are shown separately."
         if _is_de else
-        "<b>Budget as overlay, not filter:</b> All three phases are always shown. Your budget "
-        f"appears as a marker on the MAC curve — for example: 'With {_cur}800K, you can fund "
-        f"Phase 1 + most of Phase 2. Phase 3 requires {_cur}1M additional investment.' "
-        "This way you see the full picture and can make an informed case for additional "
-        "funding if needed."
+        "<b>Budget as overlay, not filter:</b> All three phases are always shown. With a capital "
+        "budget, a separate <b>Funded Package</b> view shows which measures fit (gross cost, "
+        "cheapest abatement first, complete prerequisite bundles), what is deferred and why, and "
+        "the savings of that package alone. Estimated IRA tax credits and utility rebates are "
+        "shown separately."
     )
 
     # ── Targets ──────────────────────────────────────────────────────
@@ -1711,16 +1696,22 @@ elif _step == 1:
                 "(cheapest abatement first, complete prerequisite bundles) next to the full roadmap."
             )
         else:
-            st.selectbox(
-                "Budget available",
-                _budget_labels,
-                key="tgt_budget",
+            st.number_input(
+                "Capital Budget (gross $)",
+                min_value=0.0, step=25_000.0, format="%.0f",
+                key="us_capital_budget", placeholder="Optional — e.g. 250000",
             )
+            st.selectbox("Budget covers", app_budget_ui.BUDGET_PHASE_LABELS,
+                         key="us_budget_phases")
             _fh(
-                "This doesn't hide any measures — it draws a funding boundary line on the "
-                "MAC curve so you can see what's affordable now vs what needs additional "
-                "budget approval."
+                "Optional gross installed-cost ceiling before IRA credits and rebates. Leave "
+                "empty to see the full technical roadmap only. When set, a Funded Package view "
+                "shows what fits (cheapest abatement first, complete prerequisite bundles) next "
+                "to the full roadmap."
             )
+            st.selectbox("Measure scope", _budget_labels, key="tgt_budget")
+            _fh("Which measure cost tiers the technical roadmap considers. Independent of "
+                "the capital budget.")
 
     with _b2:
         st.selectbox(
@@ -1866,6 +1857,9 @@ elif _step == 1:
                     for _b in _buildings:
                         _b.budget_tier = _budget_tier
                     _client = S.get("de_client", "").strip() or "German portfolio"
+                elif _eu_screen:
+                    _buildings = [app_eu_ui.build_screening_building(S, _budget_tier)]
+                    _client    = _buildings[0].name
                 elif _is_de:
                     _buildings = [de_ui.build_german_building(S, _budget_tier)]
                     _client    = _buildings[0].name
@@ -1926,11 +1920,14 @@ elif _step == 1:
                     scope3_footprint_tons= float(S.get("sbti_s3", 0)),
                     locale               = Locale.DE if _is_de else Locale.US,
                     co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
-                    capital_budget_eur   = (float(S["de_capital_budget"])
-                                            if _is_de and S.get("de_capital_budget") is not None
-                                            else None),
-                    budget_phases        = de_ui.BUDGET_PHASES_OF.get(
-                                               S.get("de_budget_phases"), 1),
+                    capital_budget       = (
+                        None if S.get("de_capital_budget" if _is_de else "us_capital_budget") is None
+                        else float(S["de_capital_budget" if _is_de else "us_capital_budget"])),
+                    budget_phases        = app_budget_ui.BUDGET_PHASES_OF.get(
+                        S.get("de_budget_phases" if _is_de else "us_budget_phases"), 1),
+                    default_country      = (app_eu_ui.default_country_code(S)
+                                            if _is_de and de_ui.is_portfolio_mode(S) else None),
+                    fx_rates             = app_eu_ui.fx_rates_from_state(S) if _eu_screen else [],
                 )
 
                 with st.spinner("Analyzing building…"):
@@ -1954,37 +1951,60 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
     _bld0 = _rm.portfolio.buildings[0]
     _bd0  = _rm.locale_details["buildings"][0]
 
+    _scr0 = _bd0.get("workflow") == "eu_screening"
+    _all_de = all(d.get("workflow", "de") == "de" for d in _rm.locale_details["buildings"])
     _card_header(
-        "Energy baseline — Germany",
-        "Final and primary energy per m², EPC class against the GEG reference building, "
-        "and the Scope 1 / Scope 2 split.",
+        "Energy baseline — " + ("Germany" if _all_de else
+                                app_eu_ui.country(_bd0["country"]).name if len(_rm.portfolio.buildings) == 1
+                                else "Europe"),
+        "Modelled final and primary energy per m², a benchmark band against the GModG "
+        "reference building, and the Scope 1 / Scope 2 split." if _all_de else
+        "Modelled final energy per m² and the Scope 1 / Scope 2 split. Benchmarks, funding and "
+        "local regulatory checks are shown only where the site's country is covered.",
     )
+    st.markdown(app_eu_ui.excluded_sites_html(_rm), unsafe_allow_html=True)
+    with st.expander("Country and assessment coverage",
+                     expanded=not _rm.locale_details["coverage_summary"]["complete"]):
+        st.markdown(app_eu_ui.coverage_panel_html(_rm), unsafe_allow_html=True)
     _multi = len(_rm.portfolio.buildings) > 1
     if _multi:
         _area_all = sum(b.area_m2 for b in _rm.portfolio.buildings)
         _final_all = sum(n.final_energy_kwh for n in _rm.normalized_buildings)
         _section(f"Portfolio — {len(_rm.portfolio.buildings)} buildings")
         st.dataframe(de_ui.portfolio_baseline_rows(_rm, _lp.money), width="stretch", hide_index=True)
-        _fh("* EPC classes on non-residential buildings are for benchmarking only — German "
-            "non-residential Energieausweise do not use letter classes. MEPS = EPBD renovation "
-            "year if the building is in the worst-performing band.")
-        _n_meps = sum(1 for n in _rm.normalized_buildings if n.epc_class in ("F", "G", "H"))
+        _fh("* Benchmark bands on non-residential buildings are for benchmarking only — German "
+            "non-residential Energieausweise have no class. EPBD MEPS shows a finding only where "
+            "a national threshold and the building's certificate support it; otherwise 'Verify'.")
+        _bds = _rm.locale_details["buildings"]
+        _n_find = sum(1 for d in _bds if d["meps"].is_finding)
         _interp(
             f"<b>What this means:</b> The portfolio averages <b>{_final_all / _area_all:,.0f} "
-            f"kWh/(m²·a)</b> final energy across {_area_all:,.0f} m². "
-            f"<b>{_n_meps} of {len(_rm.portfolio.buildings)}</b> buildings are likely in an "
-            "EPBD MEPS band. Each building gets its own heating pathway from its Wärmeplan, "
-            "shown building by building on the roadmap."
+            f"kWh/(m²·a)</b> modelled final energy across {_area_all:,.0f} m². "
+            + (f"<b>{_n_find} of {len(_bds)}</b> buildings have an EPBD MEPS finding backed by a "
+               "national threshold and their certificate. " if _n_find else
+               "No building has an EPBD MEPS finding: no national threshold is in force and/or "
+               "certificates are missing — see what to verify on the roadmap. ")
+            + "Each building's heating pathway is shown with its basis (verified designation or "
+            "scenario assumption) on the roadmap."
         )
+    elif _scr0:
+        st.markdown(app_eu_ui.screening_site_html(_bd0, _lp.money), unsafe_allow_html=True)
     else:
         st.markdown(de_ui.epc_benchmark_html(_norm, _bd0), unsafe_allow_html=True)
     _age = date.today().year - _bld0.year_built
-    if not _multi: _interp(
+    if not _multi and _scr0: _interp(
+        f"<b>What this means:</b> A {_age}-year-old {_bld0.building_type.value.lower()} at "
+        f"{_norm.final_eui_kwh_m2:,.0f} kWh/(m²·a) modelled final energy, using your tariffs and "
+        "emission factors. Benchmarks not assessed for this country. Funding not assessed. "
+        "Local regulatory checks not assessed."
+    )
+    if not _multi and not _scr0: _interp(
         f"<b>What this means:</b> A {_age}-year-old {de_ui.BUILDING_TYPE_DE.get(_bld0.building_type, _bld0.building_type.value)} "
-        f"at {_norm.final_eui_kwh_m2:,.0f} kWh/(m²·a) final energy sits in EPC class "
-        f"<b>{_norm.epc_class}</b>. {_bd0['meps']} Heating is the dominant end use in German "
-        "buildings, so the roadmap prioritises heating optimisation, the envelope, and the "
-        "heating system chosen by the Wärmeplan."
+        f"at {_norm.final_eui_kwh_m2:,.0f} kWh/(m²·a) modelled final energy falls in benchmark "
+        f"band <b>{_norm.epc_class}</b>. {escape(_bd0['meps'].headline)} Heating is the dominant "
+        "end use in German buildings, so the roadmap prioritises heating optimisation, the "
+        "envelope, and the heating system. Heating pathway basis: "
+        f"{escape(_bd0['heat_planning']['pathway_basis'])}"
     )
     _metrics_row([
         (
@@ -2007,8 +2027,10 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
             str(len(_rm.all_ecms)),
             "Measures in the roadmap",
             (f"{len(_rm.portfolio.buildings)} buildings · "
-             f"{len({n.din_zone for n in _rm.normalized_buildings})} DIN climate zone(s)")
-            if _multi else f"From 36 German measures · DIN zone {_norm.din_zone}",
+             f"{len({n.din_zone for n in _rm.normalized_buildings if n.din_zone})} DIN climate zone(s)"
+             + ("" if _all_de else " · incl. engineering screening"))
+            if _multi else (f"From 36 German measures · DIN zone {_norm.din_zone}" if not _scr0
+                            else "36 measure models · engineering screening"),
         ),
     ])
     _section("End-use breakdown" + (" — portfolio" if _multi else ""))
@@ -2045,6 +2067,9 @@ elif _step == 2:
     _norm = _rm.normalized_buildings[0] if _rm.normalized_buildings else None
     _bld0 = _rm.portfolio.buildings[0]
     _multi_us = len(_rm.portfolio.buildings) > 1
+    if (_rm.locale_details or {}).get("coverage"):
+        with st.expander("Country and assessment coverage", expanded=False):
+            st.markdown(app_eu_ui.coverage_panel_html(_rm), unsafe_allow_html=True)
     # Portfolio end-use mix: sum of each building's breakdown (absolute kBtu)
     _eu_all: dict = {}
     for _n in _rm.normalized_buildings:
@@ -2213,6 +2238,11 @@ elif _step == 3:
         st.stop()
     _lp = profile_for(_rm.portfolio.locale)
     _c  = _lp.currency
+    if (_rm.locale_details or {}).get("coverage"):
+        with st.expander("Country and assessment coverage",
+                         expanded=not _rm.locale_details["coverage_summary"]["complete"]
+                         and _lp.is_de):
+            st.markdown(app_eu_ui.coverage_panel_html(_rm), unsafe_allow_html=True)
 
     # ── How to read the roadmap guide ─────────────────────────────────
     _guide(
@@ -2258,7 +2288,7 @@ elif _step == 3:
         (
             _lp.money(_rm.total_net_cost),
             "Total investment (net)",
-            _lp.incentive_note,
+            app_eu_ui.incentive_note(_rm, _lp),
         ),
         (
             _pb_str,
@@ -2273,23 +2303,35 @@ elif _step == 3:
         st.markdown(f'<div class="vrd-budget-note">{_budget_note}</div>',
                     unsafe_allow_html=True)
 
-    if _lp.is_de and _rm.funded_package is not None:
-        de_ui.render_funded_package(_rm, _lp.money)
+    if _rm.funded_package is not None:
+        app_budget_ui.render_funded_package(_rm)
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_gap_html(_rm), unsafe_allow_html=True)
     st.markdown(_sbti_v2_html(_rm), unsafe_allow_html=True)
     if _lp.is_de:
-        if len(_rm.portfolio.buildings) == 1:
+        st.markdown(app_eu_ui.excluded_sites_html(_rm), unsafe_allow_html=True)
+        if len(_rm.portfolio.buildings) == 1 and \
+                _rm.locale_details["buildings"][0].get("workflow") == "eu_screening":
+            st.markdown(app_eu_ui.screening_site_html(_rm.locale_details["buildings"][0], _lp.money),
+                        unsafe_allow_html=True)
+        elif len(_rm.portfolio.buildings) == 1:
             st.markdown(de_ui.regulatory_panel_html(_rm, _lp.money), unsafe_allow_html=True)
         else:
-            _section("Wärmeplan & heating law (GModG) — by building")
+            _section("Heat planning, heating law (GModG) and EPBD — by building")
             with st.container():
                 for _bd, _html in zip(_rm.locale_details["buildings"],
                                       de_ui.regulatory_panels(_rm, _lp.money)):
                     _gen = _bd["heat_generator"]
+                    if _bd.get("workflow") == "eu_screening":
+                        with st.expander(f"{_bd['building']}  ·  {app_eu_ui.country(_bd['country']).name}"
+                                         "  ·  engineering screening  ·  Funding not assessed  ·  "
+                                         "Local regulatory checks not assessed"):
+                            st.markdown(app_eu_ui.screening_site_html(_bd, _lp.money),
+                                        unsafe_allow_html=True)
+                        continue
                     with st.expander(
-                        f"{_bd['building']}  ·  EPC {_bd['epc_before']} → {_bd['epc_after']} "
+                        f"{_bd['building']}  ·  Benchmark {_bd['epc_before']} → {_bd['epc_after']} "
                         f"with PV / {_bd['epc_after_no_pv']} without  ·  "
                         + (f"{_gen[7:]} in {_bd['heat_generator_year']}" if _gen else "no heating change")
                         + f"  ·  BEG {_lp.money(_bd['beg_total_eur'])}"
@@ -2464,7 +2506,7 @@ elif _step == 4:
                                mime=mime, key=f"dl_{key}", width="stretch")
 
     _cur = profile_for(_rm.portfolio.locale).currency
-    _dl0, _dl1, _dl2, _dl3 = st.columns(4)
+    _dl0, _dl1, _dl2, _dl3, _dl4 = st.columns(5)
     with _dl0:
         _download_card("memo", "📄", "Executive memo", "2-page board summary", "PDF",
                        lambda p: _generate_exec_memo(_rm, p), ".pdf",
@@ -2487,6 +2529,15 @@ elif _step == 4:
                        f"{_slug}_decarb_roadmap.xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        badge_cls="xl")
+    with _dl4:
+        from src.scenario import scenario_json as _scenario_json
+
+        def _write_scenario(p):
+            with open(p, "w", encoding="utf-8") as _f:
+                _f.write(_scenario_json(_rm))
+        _download_card("scenario", "🧭", "Scenario file", "Country, location, sources, coverage",
+                       "JSON", _write_scenario, ".json", f"{_slug}_scenario.json",
+                       "application/json")
     st.markdown('<div class="vrd-dl-hint">Click a card to download the file.</div>',
                 unsafe_allow_html=True)
 

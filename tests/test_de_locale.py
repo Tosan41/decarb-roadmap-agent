@@ -360,7 +360,9 @@ class TestPipeline:
                electricity_kwh=800_000, natural_gas_therms=15_000, budget_tier=BudgetTier.MODERATE)
         rm = run_decarb_analysis(PortfolioInput(client_name="US", buildings=[b]))
         assert rm.all_ecms and not any(a.ecm.ecm_id.startswith("ECM-DE-") for a in rm.all_ecms)
-        assert rm.locale_details == {}
+        # US carries its own planning/budget context but no German data
+        assert rm.locale_details["locale"] == "us"
+        assert not {"buildings", "beg_total_eur", "isfp_total_eur"} & set(rm.locale_details)
 
 
 # ---------------------------------------------------------------------------

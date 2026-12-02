@@ -52,7 +52,8 @@ class TestMunich50k:
         assert ids(fp.funded_measures) < p1
         assert fp.deferred_measures
         assert ids(fp.funded_measures) | ids(fp.deferred_measures) == p1
-        assert fp.budget_period == "Phase 1 (2025–2027)"
+        # Analysis 30 Nov 2026 (Q4) → planning starts Jan 2027, not at the 2025 baseline
+        assert fp.budget_period == "Phase 1 (2027–2028)"
         assert fp.headroom == pytest.approx(50_000 - fp.total_gross_cost)
 
     def test_every_deferral_has_a_reason(self, rm50):
@@ -255,10 +256,14 @@ class TestOutputsAgree:
         assert val("B4") == fp.budget_gross
         assert val("B6") == pytest.approx(fp.total_gross_cost)
         assert val("B7") == pytest.approx(fp.headroom)
-        assert val("B10") == pytest.approx(fp.total_estimated_grants, abs=len(fp.funded_measures))
-        assert val("B12") == pytest.approx(fp.funded_co2_savings_t, abs=0.05)
+        # Agree at displayed precision (€1, 0.01 t) — loose tolerances used to hide drift
+        # from rounding per-measure tCO₂/grants and the scope targets (9.4 vs 9.34 t gap)
+        assert val("B10") == pytest.approx(fp.total_estimated_grants, abs=0.01)
+        assert val("B12") == pytest.approx(fp.funded_co2_savings_t, abs=0.005)
         assert val("B15") == pytest.approx(fp.funded_energy_savings_kwh)
-        assert val("B17") == pytest.approx(fp.target_gap_t, abs=0.1)
+        assert val("B16") == pytest.approx(fp.target_t, abs=0.005)
+        assert val("B17") == pytest.approx(fp.target_gap_t, abs=0.005)
+        assert f"{val('B17'):.1f}" == f"{fp.target_gap_t:.1f}"
         assert val("B20") == len(fp.funded_measures)
         # Phase sheets still carry the full technical roadmap
         assert val("B19") == pytest.approx(rm50.total_co2_reduction_tons, abs=0.1)

@@ -67,6 +67,8 @@ def beg_rate(ecm: GermanECM, b: GermanBuilding, selected_ids: set[str]) -> float
 def calculate_subsidy(
     ecm: GermanECM, b: GermanBuilding, installed_cost: float, selected_ids: set[str],
 ) -> Subsidy:
+    if not b.is_germany:                 # German grants never apply elsewhere
+        return Subsidy(0.0, 0.0, 0.0)
     rate = beg_rate(ecm, b, selected_ids)
     eligible = installed_cost * ecm.beg_funded_share
     isfp_pct = 0.0
@@ -91,12 +93,9 @@ def annual_savings_eur(
 
     delta_kwh: carrier → kWh/yr saved (negative = additional consumption).
     """
-    energy = sum(kwh * carrier_price(c, b) for c, kwh in delta_kwh.items())
-    price = co2_price_eur_per_t(year, co2_escalation)
-    levy = sum(
-        delta_kwh.get(c, 0.0) * EF_KG_PER_KWH[c] / 1000.0 * price
-        for c in CO2_PRICED_CARRIERS
-    )
+    energy = sum(kwh * carrier_price(c, b) for c, kwh in delta_kwh.items() if kwh)
+    from src.de.normalization import site_carbon_levy
+    levy = site_carbon_levy(delta_kwh, b, year, co2_escalation)
     return energy + levy + pv_export_kwh * feed_in_eur, levy
 
 

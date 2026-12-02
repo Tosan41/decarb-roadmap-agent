@@ -8,7 +8,7 @@ the page count is known. Content is generated from the roadmap — every
 
 Sections: financial highlights · KPIs · phase summary (+ interpretation) ·
 MAC curve (+) · target achievement (+) · glide path (+) · SBTi (+) ·
-[DE: GEG / BEG / EPBD with risk framing] · recommended next steps · assumptions.
+[DE: GModG / BEG / heat planning / EPBD — findings only where rule + evidence support them] · recommended next steps · assumptions.
 """
 
 from __future__ import annotations
@@ -399,8 +399,14 @@ def _de_building_blocks(doc: _Doc, rm, lp, bd: dict, b, today: date):
     doc.section(f"GModG — Building Modernisation Act (formerly GEG)  ·  {bd['building']}")
     for st_ in bd["heating_law_path"]:
         doc.para(f"{st_['year'] or '—'} · {st_['ref']}: {st_['text']}", size=8.2)
-    doc.para(f"Wärmeplan: {wp.municipality or 'municipality not in bundled table'} — publication "
-             f"and designation {wp.plan_status}. Pathway used: {bd['pathway']}.", size=8, color=P.MUTED)
+    hp = bd["heat_planning"]
+    doc.para("Municipal heat planning"
+             + (f" — {wp.municipality} (suggested by postcode)" if wp.municipality else "")
+             + f", analysis date {hp['analysis_date']:%d %b %Y}:", size=8.2)
+    for f in (hp["plan"], hp["designation"], hp["connection"]):
+        doc.para(f"• {f.line()} {'Evidence' if f.verified else 'Verify at'}: {f.source}",
+                 size=8, color=P.MUTED)
+    doc.para(f"Heating pathway modelled: {hp['pathway_basis']}", size=8.2)
 
     fuel = {"natural_gas": "gas", "heating_oil": "oil", "lpg": "LPG"}.get(b.heating_carrier)
     if fuel and gen is not None:
@@ -440,63 +446,113 @@ def _de_building_blocks(doc: _Doc, rm, lp, bd: dict, b, today: date):
                         "through the +5% bonus where eligible.")
     doc.callout("means", meaning)
 
-    doc.section("EPBD — Minimum energy performance standards (MEPS)")
+    doc.section("Energy benchmark and EPBD minimum energy performance standards")
+    from src.de.regulatory import REGULATORY_RULES
+    m = bd["meps"]
     with_pv, no_pv = epc_after_lines(bd)
-    doc.para(f"EPC today: {bd['epc_before']} ({bd['primary_eui_before']:,.0f} kWh/m² primary). "
-             f"{with_pv} ({bd['primary_eui_after']:,.0f} kWh/m²). {no_pv} "
-             f"({bd['primary_eui_after_no_pv']:,.0f} kWh/m²). {NO_PV_EXPLAINER}"
-             + (" EPC classes on non-residential buildings are for benchmarking only — German "
-                "non-residential Energieausweise do not use letter classes."
-                if bd["epc_benchmark_only"] else ""))
-    c = bd["epc_before"]
-    if c in ("F", "G", "H"):
-        share, year = ("16%", 2030) if c in ("G", "H") else ("26%", 2033)
-        doc.callout("risk",
-                    f"Your building is currently EPC class {c} — likely within the worst-performing "
-                    f"{share} of non-residential buildings that must be renovated by {year} under the "
-                    "EPBD minimum energy performance standards (MEPS). Germany's enforcement rules are still being set in national law; depending "
-                    "on their design, buildings that miss the deadline may face restrictions on "
-                    "leasing, sale or financing and lower valuations. The roadmap moves the building "
-                    f"to {bd['epc_after_no_pv']} even without PV credit.")
+    doc.para(f"Benchmark (modelled): {m.benchmark} {with_pv} "
+             f"({bd['primary_eui_after']:,.0f} kWh/m²). {no_pv} "
+             f"({bd['primary_eui_after_no_pv']:,.0f} kWh/m²). {NO_PV_EXPLAINER}")
+    if m.finding:
+        doc.callout("risk" if m.status == "above threshold" else "means",
+                    f"{m.headline} {m.finding}")
+    else:
+        doc.callout("means", m.headline + " To verify: "
+                    + " ".join(f"({i}) {v}" for i, v in enumerate(m.verify, 1)))
+    for k in m.rule_keys:
+        r = REGULATORY_RULES.get(k)
+        if r:
+            doc.para(f"Source — {r.name}: {r.jurisdiction}; {r.version}; effective {r.effective}; "
+                     f"status: {r.status}; {r.source}.", size=7.4, color=P.MUTED)
+    doc.para(f"Analysis date {m.analysis_date:%d %b %Y}.", size=7.4, color=P.MUTED)
+
+
+def _screening_building_block(doc: _Doc, rm, lp, bd: dict) -> None:
+    """Single European site outside Germany: what was and was not assessed."""
+    from src.country import country
+    cov = bd["coverage"]
+    doc.section(f"{country(bd['country']).name} — engineering screening  ·  {bd['building']}")
+    doc.para("Measure physics with site-supplied tariffs, emission factors and installed costs. "
+             "German factors, grants, benchmarks, heat planning and rules are not applied.")
+    so = bd.get("screening_only", [])
+    if so:
+        doc.para("Screening only (no installed cost; energy/CO₂ applied alone to the baseline; "
+                 "outside all totals): " + ", ".join(f"{m['id']} {m['name']} {m['co2_t']:.1f} t/yr"
+                                                       for m in so) + ".", size=8)
+    doc.callout("means", f"{cov.rollup_note} Funding not assessed. Local regulatory checks not "
+                         "assessed. Benchmarks not assessed.")
+
+
+def _coverage_section(doc: _Doc, rm) -> None:
+    """Country and assessment coverage — same record as the app, workbook and JSON."""
+    from src.scenario import coverage_rows, scenario_record
+    rec = scenario_record(rm)
+    rows = coverage_rows(rec)
+    doc.section("Country and assessment coverage")
+    doc.para(rec["rollup"].get("text", ""), size=8.2)
+    short = {"localised": "full", "screening": "screen", "site-supplied": "site",
+             "missing input": "MISSING", "not assessed": "n/a"}
+    body = [[r[0][:22], r[1].split(" (")[-1].rstrip(")"),
+             *[short.get(v, v) for v in r[5:10]], r[10], str(r[11])] for r in rows[1:]]
+    doc.table(["Site", "Ctry", "Eng.", "Bench.", "Tariffs", "Funding", "Regul.", "Totals", "Missing"],
+              body, [0, 1.75, 2.3, 2.95, 3.6, 4.25, 4.95, 5.6, 6.2])
+    doc.para("full = localised national data and rules · screen = measure physics with site data · "
+             "site = site-supplied with sources · n/a = not assessed (Funding not assessed / Local "
+             "regulatory checks not assessed) · MISSING = cannot calculate. Sources and missing "
+             "inputs: workbook 'Coverage & Location' and the scenario file.", size=7.4, color=P.MUTED)
+    for fx in rec["exchange_rates"]:
+        doc.para(f"Exchange rate: 1 {fx['currency']} = {fx['rate']:g} {fx['reporting']} "
+                 f"({fx['basis']}, {fx['as_of']}).", size=7.4, color=P.MUTED)
 
 
 def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
     ld = rm.locale_details
-    bds = ld["buildings"]
+    all_bds = ld["buildings"]
+    bds = [d for d in all_bds if d.get("workflow", "de") == "de"]
     by_name = {b.name: b for b in rm.portfolio.buildings}
     from src.de.regulatory import BOILER_TYPICAL_LIFE_YEARS
-    old = [b.name for b in rm.portfolio.buildings
-           if b.heating_carrier in ("natural_gas", "heating_oil", "lpg")
+    old = [b.name for b in rm.portfolio.buildings if b.is_germany
+           and b.heating_carrier in ("natural_gas", "heating_oil", "lpg")
            and b.boiler_age_years >= BOILER_TYPICAL_LIFE_YEARS]
     inspections = [(d["building"], st_["year"]) for d in bds for st_ in d["heating_law_path"]
                    if st_["ref"] == "GModG §60b" and st_["year"]]
-    meps = [d for d in bds if d["epc_before"] in ("F", "G", "H")]
+    meps_find = [d for d in bds if d["meps"].is_finding and d["meps"].status == "above threshold"]
+    meps_verify = [d for d in bds if d["meps"].status == "verification required"]
 
-    doc.section("Regulatory position (Germany)")
+    doc.section("Regulatory position (Germany)"
+                + (f" — {len(bds)} of {len(all_bds)} sites" if len(bds) != len(all_bds) else ""))
     doc.para("Since 29 Jul 2026 the Gebäudemodernisierungsgesetz (GModG) has repealed the former "
              "GEG 65% renewable-heat rule, the 30-year boiler limit and the 2044 end date. New "
              "gas/oil boilers must instead draw rising green-fuel shares (10% from 2029 to 60% "
              "from 2040); heat pumps and district heating carry no quota. Each building's "
-             f"heating measure follows its municipal Wärmeplan. {lp.money(ld['beg_total_eur'])} in BEG EM subsidies across the portfolio"
+             "heating pathway is labelled as a verified WPG §26 designation or a scenario "
+             f"assumption. {lp.money(ld['beg_total_eur'])} in BEG EM subsidies across the "
+             + ("German sites" if len(bds) != len(all_bds) else "portfolio")
              + (f", plus {lp.money(ld['isfp_total_eur'])} iSFP bonus" if ld["isfp_total_eur"] else "")
-             + ". EPC after measures is shown with / without on-site PV credit; use the value "
-               "without PV credit for financing and due diligence.")
+             + ". Benchmark bands are modelled and shown with / without on-site PV credit; use the "
+               "value without PV credit for financing and due diligence.")
     short = {"H05": "H₂-ready boiler", "H06": "Heat pump", "H07": "Hybrid HP", "H08": "District heat"}
     rows = []
-    for d in bds:
+    for d in all_bds:
         g = d["heat_generator"]
+        if d.get("workflow") == "eu_screening":
+            rows.append([d["building"][:28], "—", "not assessed",
+                         f"{short.get(g[7:], g[7:])} ({d['heat_generator_year']})" if g else "—",
+                         "n/a", "not assessed"])
+            continue
         rows.append([
             d["building"][:28], str(next(n.din_zone for n, b in zip(rm.normalized_buildings,
                                                                     rm.portfolio.buildings)
                                          if b.name == d["building"])),
             f"{d['epc_before']} → {d['epc_after']} / {d['epc_after_no_pv']}",
             f"{short.get(g[7:], g[7:])} ({d['heat_generator_year']})" if g else "—",
-            (f"{d['waermeplan'].deadline:%m/%Y}" + (" ✓" if d["waermeplan"].plan_due_passed else "")
-             if d["waermeplan"].deadline else "check size"),
+            "/".join({"confirmed": "✓", "not verified": "?", "scenario assumption": "A",
+                      "not applicable": "–", "not assessed": "n/a"}[d["heat_planning"][k].state]
+                     for k in ("plan", "designation", "connection")),
             lp.money(d["beg_total_eur"]),
         ])
-    doc.table(["Building", "Zone", "EPC (PV/no PV)", "Heating measure", "Heat plan", "BEG"],
-              rows, [0, 2.15, 2.6, 3.8, 5.45, 6.35])
+    doc.table(["Building", "Zone", "Benchmark (PV/no PV)", "Heating measure", "Plan/Area/Conn.", "BEG"],
+              rows, [0, 1.85, 2.3, 3.75, 4.95, 6.25])
     risks = []
     if old:
         risks.append(f"Boilers beyond a typical {BOILER_TYPICAL_LIFE_YEARS}-year service life at "
@@ -506,13 +562,21 @@ def _de_portfolio_blocks(doc: _Doc, rm, lp, today: date):
     if inspections:
         risks.append("GModG §60b heating inspection due at "
                      + ", ".join(f"{n} ({y})" for n, y in inspections) + ".")
-    if meps:
-        risks.append(f"{len(meps)} of {len(bds)} buildings ({', '.join(d['building'] for d in meps)}) "
-                     "are likely in an EPBD MEPS band (EPC F–H, renovation by 2030/2033). Germany's "
-                     "enforcement rules are still being set; non-compliant buildings may face "
-                     "restrictions on leasing, sale or financing.")
+    if meps_find:
+        risks.append(f"EPBD MEPS: {', '.join(d['building'] for d in meps_find)} above the national "
+                     "threshold on their Energieausweis — see the building pages.")
     if risks:
         doc.callout("risk", " ".join(risks))
+    doc.para("Heat planning (Plan/Area/Conn.): ✓ confirmed · ? not verified · A scenario assumption. "
+             "A postcode match only suggests the municipality."
+             + (" Sites outside Germany: benchmarks, BEG, heat planning and German rules not "
+                "applied (n/a) — see 'Country and assessment coverage'." if len(bds) != len(all_bds) else ""),
+             size=7.4, color=P.MUTED)
+    if meps_verify:
+        doc.callout("means", f"EPBD MEPS: no building-level finding for {len(meps_verify)} of "
+                             f"{len(bds)} buildings — no national threshold is in force in German law "
+                             "and/or the Energieausweis is missing. The modelled benchmark band does "
+                             "not establish a renovation obligation; see what to verify per building.")
 
 
 # ---------------------------------------------------------------------------
@@ -529,18 +593,23 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
              f"({m(max(fp.headroom, 0))} headroom). The budget is a gross ceiling; savings below "
              "are recalculated for this package alone, stacked sequentially, so they are lower "
              "than the full roadmap's.", color=P.NAVY)
+    if fp.planning_note:
+        doc.para(fp.planning_note, size=8, color=P.MUTED)
+    from src.budget import short_id
     if fp.funded_measures:
-        rows = [[f"{a.ecm.ecm_id[7:]} {a.ecm.name}"[:42] + (f" · {a.building.name}"[:18] if multi else ""),
-                 m(a.installed_cost), f"{a.final_energy_savings_kwh:,.0f}",
+        rows = [[f"{short_id(a.ecm.ecm_id)} {a.ecm.name}"[:42] + (f" · {a.building.name}"[:18] if multi else ""),
+                 m(a.installed_cost), f"{fp.energy_of(a):,.0f}",
                  f"{a.annual_co2_savings_tons:,.2f}"]
                 for a in fp.funded_measures]
-        doc.table(["Funded measure", "Gross cost", "kWh/yr saved", "tCO₂e/yr"], rows,
+        doc.table(["Funded measure", "Gross cost", f"{fp.energy_unit.split('/')[0]}/yr saved",
+                   "tCO₂e/yr"], rows,
                   [0, 3.7, 4.95, 6.2],
-                  total=["TOTAL", m(fp.total_gross_cost), f"{fp.funded_energy_savings_kwh:,.0f}",
+                  total=["TOTAL", m(fp.total_gross_cost), f"{fp.funded_energy_savings:,.0f}",
                          f"{fp.funded_co2_savings_t:,.2f}"])
-    doc.para(f"These measures may qualify for {m(fp.total_estimated_grants)} in BEG/iSFP grants, "
-             f"reducing net cost to {m(fp.net_cost_after_grants)}. Grant eligibility requires "
-             "verification — see Next Steps.")
+    kind = "Grant" if lp.is_de else "Incentive"
+    doc.para(f"These measures may qualify for {m(fp.total_estimated_grants)} in "
+             f"{fp.incentive_label}, reducing net cost to {m(fp.net_cost_after_grants)}. "
+             f"{kind} eligibility requires verification — see Next Steps.")
     pct = min(fp.target_achieved_pct, 100.0)
     if fp.target_gap_t > 0:
         doc.para(f"The funded package achieves {pct:.0f}% of your SBTi target. The remaining "
@@ -549,7 +618,7 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
         doc.para(f"The funded package achieves 100% of your SBTi target "
                  f"({fp.funded_co2_savings_t:,.1f} of {fp.target_t:,.1f} tCO₂e/yr).")
     if fp.deferred_measures:
-        names = ", ".join(f"{a.ecm.ecm_id[7:]} ({m(a.installed_cost)})" for a in fp.deferred_measures[:8])
+        names = ", ".join(f"{short_id(a.ecm.ecm_id)} ({m(a.installed_cost)})" for a in fp.deferred_measures[:8])
         whole = [b.label for b in fp.bundles if not b.funded and len(b.member_ids) > 1]
         doc.para(f"Deferred within the budget period: {names}"
                  + (" …" if len(fp.deferred_measures) > 8 else "") + "."
@@ -557,7 +626,7 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
                     if whole else ""),
                  color=P.MUTED)
     for u in fp.urgent:
-        doc.callout("risk", f"ATTENTION: {u.measure.ecm.ecm_id[7:]} {u.measure.ecm.name} "
+        doc.callout("risk", f"ATTENTION: {short_id(u.measure.ecm.ecm_id)} {u.measure.ecm.name} "
                             f"({u.measure.building.name}) has a regulatory deadline of "
                             f"{u.deadline_year} ({u.rule.name}) but falls outside the current "
                             f"budget. Shortfall: {m(u.shortfall)}.")
@@ -574,8 +643,9 @@ def _next_steps(rm, lp, today: date) -> list[str]:
     p1, p2 = ph.get(1), ph.get(2)
     steps = []
     if lp.is_de:
-        from src.de.models import WaermeplanPathway
-        bds = rm.locale_details["buildings"]
+        all_bds = rm.locale_details["buildings"]
+        bds = [d for d in all_bds if d.get("workflow", "de") == "de"]
+        de_blds = [b for b in rm.portfolio.buildings if b.is_germany]
         for d in bds:
             for st_ in d["heating_law_path"]:
                 if st_["ref"] == "GModG §60b" and st_["year"]:
@@ -585,15 +655,16 @@ def _next_steps(rm, lp, today: date) -> list[str]:
             steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
                          f"{_yr_adj(p1.phase_simple_payback)} payback) — operational and low-disruption "
                          "improvements that need no structural work.")
-        steps.append("Engage a BAFA-listed Energieeffizienz-Experte to prepare the BEG applications "
-                     "for Phase 1 — before signing any installer contract.")
+        if bds:
+            steps.append("Engage a BAFA-listed Energieeffizienz-Experte to prepare the BEG applications "
+                         "for Phase 1 at the German sites — before signing any installer contract.")
         fp = getattr(rm, "funded_package", None)
         if fp is not None and fp.total_estimated_grants > 0:
             steps.append(f"Verify grant eligibility for the funded package "
                          f"({lp.money(fp.total_estimated_grants)} estimated BEG/iSFP): rates follow "
                          "the BEG EM rules applied for from 21 Jul 2026 (iSFP bonus only above "
                          "€30,000 eligible cost); eligible-cost caps are not modelled.")
-        if not all(b.has_isfp for b in rm.portfolio.buildings):
+        if de_blds and not all(b.has_isfp for b in de_blds):
             steps.append("Commission an iSFP (individueller Sanierungsfahrplan) to unlock the +5% BEG "
                          "bonus on subsequent phases where eligible (the iSFP is primarily a "
                          "residential instrument — confirm eligibility first).")
@@ -602,19 +673,46 @@ def _next_steps(rm, lp, today: date) -> list[str]:
             steps.append("Begin planning the Phase 2 " + ("envelope work" if env else "measures")
                          + f" ({p2.start_year}–{p2.end_year}) — lead times for façade and window work "
                          "are typically 6–12 months.")
-        unknown = [d for d in bds if d["pathway"] == WaermeplanPathway.UNKNOWN.value
-                   and d["heat_generator"]]
-        if unknown:
-            steps.append("Confirm the Wärmeplan designation for "
-                         + ", ".join(sorted({d["waermeplan"].municipality or d["building"]
-                                             for d in unknown}))
-                         + " to fix the heating pathway before committing to the heating measure.")
+        unverified = [d for d in bds if d["heat_generator"]
+                      and not d["heat_planning"]["designation"].verified]
+        if unverified:
+            steps.append("Before committing to the heating measure, verify for "
+                         + ", ".join(d["building"] for d in unverified)
+                         + ": whether the municipal Wärmeplan is published, whether a WPG §26 "
+                           "designation covers the site, and whether the network operator offers "
+                           "a connection — the modelled pathway is otherwise a scenario assumption.")
+        verify = [d for d in bds if d["meps"].status == "verification required"]
+        if verify:
+            steps.append("Obtain the Energieausweis for "
+                         + ", ".join(d["building"] for d in verify)
+                         + " and track Germany's transposition of EPBD Art. 9 (no national "
+                           "non-residential threshold yet) — a MEPS obligation can only be "
+                           "assessed against both.")
+        for d in all_bds + rm.locale_details.get("excluded_sites", []):
+            if d.get("workflow") != "eu_screening":
+                continue
+            cov = d["coverage"]
+            if cov.missing_inputs:
+                steps.append(f"Supply the {len(cov.missing_inputs)} missing input(s) for {d['building']} "
+                             "(workbook 'Coverage & Location') — measures without them are "
+                             "outside the totals.")
+            steps.append(f"Confirm local funding and regulatory requirements for {d['building']} "
+                         "with a local adviser — Funding not assessed; Local regulatory checks "
+                         "not assessed.")
     else:
         if p1 and p1.ecms:
             steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
                          f"{_yr_adj(p1.phase_simple_payback)} payback) — low-risk operational improvements.")
         steps.append("Apply for utility rebates and confirm IRA tax-credit eligibility before "
                      "procurement — most rebates require pre-approval.")
+        fp = getattr(rm, "funded_package", None)
+        if fp is not None and fp.total_estimated_grants > 0:
+            steps.append(f"Verify incentive eligibility for the funded package "
+                         f"({lp.money(fp.total_estimated_grants)} estimated: "
+                         f"{lp.money(fp.total_beg)} {fp.incentive_parts[0]}, "
+                         f"{lp.money(fp.total_isfp)} {fp.incentive_parts[1].lower()}) — credit "
+                         "rates and rebate amounts are typical values from the measure database, "
+                         "not quotes; they never count against the gross budget.")
         if p2 and p2.ecms:
             steps.append(f"Commission an investment-grade audit for Phase 2 ({p2.start_year}–"
                          f"{p2.end_year}) to firm up costs and savings before capital approval.")
@@ -754,17 +852,24 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
              "broader corporate transition plan covering Scope 3 and other emission sources.",
              color=P.NAVY, style="italic")
 
-    # ── German regulatory position ────────────────────────────────────
+    # ── German regulatory position (German sites only) ────────────────
+    de_sites = [d for d in rm.locale_details.get("buildings", []) if d.get("workflow", "de") == "de"] if de else []
+    mixed = de and len(de_sites) != len(rm.locale_details.get("all_sites", port.buildings))
     if de:
         if len(port.buildings) == 1:
-            _de_building_blocks(doc, rm, lp, rm.locale_details["buildings"][0],
-                                port.buildings[0], today)
-        else:
+            bd0 = rm.locale_details["buildings"][0]
+            if bd0.get("workflow") == "eu_screening":
+                _screening_building_block(doc, rm, lp, bd0)
+            else:
+                _de_building_blocks(doc, rm, lp, bd0, port.buildings[0], today)
+        elif de_sites:
             _de_portfolio_blocks(doc, rm, lp, today)
-        doc.section("Energy audit obligation")
-        doc.para("This roadmap is structured to satisfy DIN EN 16247-1 for the Energieauditpflicht "
-                 "(EU EED Art. 8). Values flagged as assumptions in the workbook should be confirmed "
-                 "by a BAFA-listed Energieeffizienz-Experte before funding applications.")
+        if de_sites:
+            doc.section("Energy audit obligation" + (" (German sites)" if mixed else ""))
+            doc.para("This roadmap is structured to satisfy DIN EN 16247-1 for the Energieauditpflicht "
+                     "(EU EED Art. 8). Values flagged as assumptions in the workbook should be confirmed "
+                     "by a BAFA-listed Energieeffizienz-Experte before funding applications.")
+    _coverage_section(doc, rm)
 
     # ── Next steps + assumptions ──────────────────────────────────────
     doc.section("Recommended next steps")
@@ -786,6 +891,16 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
         "IRA: 30% ITC for solar PV, ASHP, GSHP, HPWH",
         "Interaction effects: compound reduction on shared end uses",
     ])
+    if de and not de_sites:
+        assume = [a for a in assume if a.startswith(("Discount rate", "Savings stacked"))]
+        assume[-1] = "Savings stacked sequentially (phase, then MAC)"
+    elif mixed:
+        assume = [("German sites — " + a) if not a.startswith("Discount") else a for a in assume]
+    if de and (mixed or not de_sites):
+        assume.append("Sites outside Germany: site-supplied tariffs, emission factors, installed "
+                      "costs, PV/solar yields and SCOP, each with its source (workbook 'Coverage & "
+                      "Location'). German factors, CO₂ price, grants, benchmarks and rules are not "
+                      "applied. End-use split: generic building-type profiles (screening assumption).")
     doc.bullets(assume, numbered=False)
 
     footer = ("Generated by Veridis Platform  ·  German ECM database v1.0  ·  UBA emission factors  ·  "

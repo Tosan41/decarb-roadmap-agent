@@ -23,7 +23,9 @@ from src.weather import _ZIP_PREFIX_MAP, zip_to_climate_zone
 
 REQUIRED = ["name", "type", "state", "zip", "area_sf", "elec_kwh"]
 OPTIONAL = ["city", "climate_zone", "gas_therms", "floors", "year_built", "elec_rate", "gas_rate",
-            "demand_kw", "demand_charge", "hvac_type", "hvac_age", "lighting", "has_bms"]
+            "demand_kw", "demand_charge", "hvac_type", "hvac_age", "lighting", "has_bms",
+            # Country model (optional; blank = portfolio default, else US)
+            "country", "municipality", "electricity_market"]
 
 STATE_CODES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
@@ -208,13 +210,26 @@ def parse_portfolio_csv(data: bytes | str,
             has_bms=r.flag("has_bms"),
         )
         demand_kw = r.num("demand_kw", 0.0, lo=0)
+        site_country = None
+        if r.text("country"):
+            from src.country import normalise_country
+            try:
+                site_country = normalise_country(r.text("country"))
+            except ValueError as e:
+                errors.append(RowError(n, "country", str(e)))
+            else:
+                if site_country != "US":
+                    errors.append(RowError(n, "country", f"{site_country} is a European site — "
+                                                         "use the European portfolio CSV"))
         if len(errors) > before:
             continue
         try:
             buildings.append(BuildingProfile(
                 name=name, building_type=btype, climate_zone=cz, state=state,
                 city=r.text("city") or state, zip_code=z,
-                peak_demand_kw=demand_kw or None, budget_tier=budget_tier, **kw,
+                peak_demand_kw=demand_kw or None, budget_tier=budget_tier,
+                country=site_country, municipality=r.text("municipality") or None,
+                electricity_market=r.text("electricity_market") or None, **kw,
             ))
             seen.add(name.lower())
         except ValueError as e:

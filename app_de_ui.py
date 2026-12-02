@@ -16,9 +16,10 @@ from src.de.climate import plz_to_din_zone, zone_label
 from src.de.constants import (
     BUILDING_TYPE_DE, DEFAULT_RATES_EUR, EPC_BANDS, EPC_NONRESIDENTIAL_NOTE,
 )
-from src.de.models import AutomationClass, GermanBuilding, HeatingSystem, WaermeplanPathway
+from src.de.models import (AutomationClass, EpcEvidence, GermanBuilding, HeatingSystem,
+                           WaermeplanPathway)
 from src.de.portfolio_csv import OPTIONAL, REQUIRED, parse_german_portfolio_csv
-from src.de.regulatory import NO_PV_EXPLAINER, epc_after_lines
+from src.de.regulatory import NO_PV_EXPLAINER, REGULATORY_RULES, epc_after_lines
 from src.de.waermeplan import check_waermeplan
 
 import os
@@ -66,6 +67,13 @@ DE_DEFAULTS: dict = {
     "de_dh_rate":     DEFAULT_RATES_EUR["district_heating"],
     "de_dh_ef":       0.150,
     "de_dh_avail":    False,
+    "de_dh_evidence": "",
+    "de_dh_evidence_date": None,
+    "de_epc_id":      "",
+    "de_epc_issued":  None,
+    "de_epc_kind":    "Verbrauchsausweis",
+    "de_epc_primary": None,
+    "de_epc_final":   None,
     "de_flow_temp":   70,
     "de_boiler_age":  25,
     "de_units":       None,
@@ -97,6 +105,7 @@ DE_DEFAULTS: dict = {
 
 INPUT_MODES = ["Manual entry — single building", "Portfolio CSV — multiple buildings"]
 TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "examples", "sample_portfolio_de.csv")
+EUROPE_TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "examples", "portfolio_template_europe.csv")
 
 
 def is_portfolio_mode(S) -> bool:
@@ -109,13 +118,24 @@ def render_portfolio_upload(S, tip, fh) -> None:
         "<b>Portfolio CSV:</b> one row per building. The PLZ sets each building's DIN climate "
         "zone and Wärmeplan check. German Excel exports work as-is — semicolons, decimal commas "
         "(0,28) and umlauts are handled. Add a <code>waermeplan</code> column with each "
-        "municipality's designated pathway where you know it."
+        "municipality's designated pathway where you know it.<br>"
+        "<b>Other European countries:</b> add a <code>country</code> column (ISO code, e.g. FR). "
+        "Those rows run engineering screening and need their own tariffs, emission factors and "
+        "installed costs, each with a source column — see the Europe template. Rows without a "
+        "country use the portfolio default, else Germany, so existing German files load unchanged."
     )
     st.text_input("Portfolio / client name", key="de_client")
+    from app_eu_ui import render_default_country
+    render_default_country(S, fh)
     if os.path.exists(TEMPLATE_PATH):
         with open(TEMPLATE_PATH, "rb") as f:
             st.download_button("⬇ Download German portfolio template (CSV)", f.read(),
                                file_name="veridis_portfolio_template_de.csv", mime="text/csv")
+    if os.path.exists(EUROPE_TEMPLATE_PATH):
+        with open(EUROPE_TEMPLATE_PATH, "rb") as f:
+            st.download_button("⬇ Download Europe portfolio template — all columns (CSV)", f.read(),
+                               file_name="veridis_portfolio_template_europe.csv", mime="text/csv",
+                               key="dl_template_europe")
     st.markdown(
         '<div class="vrd-col-note"><b>Required:</b> '
         + ", ".join(f"<code>{c}</code>" for c in REQUIRED)
@@ -133,7 +153,8 @@ def render_portfolio_upload(S, tip, fh) -> None:
     up = st.file_uploader("Upload German portfolio CSV", type="csv", key="de_portfolio_file",
                           label_visibility="collapsed")
     if up is not None:
-        res = parse_german_portfolio_csv(up.getvalue())
+        from app_eu_ui import default_country_code
+        res = parse_german_portfolio_csv(up.getvalue(), default_country=default_country_code(S))
         if res.errors:
             S["de_csv_buildings"] = None
             st.error(f"{len(res.errors)} problem(s) in {up.name} — fix them and re-upload. "
@@ -158,9 +179,24 @@ def render_portfolio_upload(S, tip, fh) -> None:
 def preview_rows(buildings) -> list[dict]:
     rows = []
     for b in buildings:
+        if not b.is_germany and b.country is not None:
+            from src.country import country
+            li = b.local_inputs
+            rows.append({
+                "Building": b.name, "Country": f"{country(b.country).name} ({b.country})",
+                "Type": b.building_type.value, "Postcode": b.plz, "DIN zone": None,
+                "Area": f"{b.area_m2:,.0f} m²", "Heating": b.heating_system.value.split(" (")[0],
+                "Heat kWh": f"{b.heating_fuel_kwh:,.0f}", "Elec kWh": f"{b.electricity_kwh:,.0f}",
+                "Pathway to model": "engineering screening",
+                "Heat plan due": "not assessed",
+                "Local inputs": (f"{len(li.tariffs)} tariff(s), {len(li.emission_factors)} factor(s), "
+                                 f"{len(li.installed_costs)} cost(s)"),
+            })
+            continue
         wp = check_waermeplan(b.plz, b.municipality_population_class)
         rows.append({
             "Building": b.name,
+            "Country": "Germany (DE)" if b.country else "Germany (DE) — default",
             "Type": BUILDING_TYPE_DE.get(b.building_type, b.building_type.value),
             "PLZ": b.plz,
             "DIN zone": b.din_zone,
@@ -168,7 +204,7 @@ def preview_rows(buildings) -> list[dict]:
             "Heating": b.heating_system.value.split(" (")[0],
             "Heat kWh": f"{b.heating_fuel_kwh:,.0f}",
             "Elec kWh": f"{b.electricity_kwh:,.0f}",
-            "Wärmeplan pathway": b.waermeplan_pathway.value,
+            "Pathway to model": b.waermeplan_pathway.value,
             "Heat plan due": (f"{wp.deadline:%d %b %Y}" if wp.deadline else "set population"),
         })
     return rows
@@ -178,9 +214,21 @@ def portfolio_baseline_rows(rm, money) -> list[dict]:
     rows = []
     for b, n, d in zip(rm.portfolio.buildings, rm.normalized_buildings,
                        rm.locale_details["buildings"]):
+        if d.get("workflow") == "eu_screening":
+            rows.append({
+                "Building": f"{b.name} ({d['country']})",
+                "Benchmark band": "not assessed", "After (with PV credit)": "—",
+                "After (without PV credit)": "—",
+                "Final kWh/m²": round(n.final_eui_kwh_m2), "Primary kWh/m²": None,
+                "tCO₂e": round(n.total_co2_tons, 1), "Scope 1 t": round(n.scope1_tons, 1),
+                "Scope 2 t": round(n.scope2_tons, 1), "Energy cost": money(n.total_energy_cost),
+                "EPBD MEPS": "Local regulatory checks not assessed",
+                "Heat plan / designation / connection": "not assessed",
+            })
+            continue
         rows.append({
             "Building": b.name,
-            "EPC": n.epc_class + (" *" if n.epc_benchmark_only else ""),
+            "Benchmark band": n.epc_class + (" *" if n.epc_benchmark_only else ""),
             "After (with PV credit)": d["epc_after"],
             "After (without PV credit)": d["epc_after_no_pv"],
             "Final kWh/m²": round(n.final_eui_kwh_m2),
@@ -189,7 +237,9 @@ def portfolio_baseline_rows(rm, money) -> list[dict]:
             "Scope 1 t": round(n.scope1_tons, 1),
             "Scope 2 t": round(n.scope2_tons, 1),
             "Energy cost": money(n.total_energy_cost),
-            "MEPS": "2030" if n.epc_class in ("G", "H") else "2033" if n.epc_class == "F" else "—",
+            "EPBD MEPS": d["meps"].short(),
+            "Heat plan / designation / connection": " · ".join(
+                d["heat_planning"][k].state for k in ("plan", "designation", "connection")),
         })
     return rows
 
@@ -301,6 +351,22 @@ def render_building_form(S, section, fh) -> None:
         if S.get("de_owner"):
             st.checkbox("Household taxable income ≤ €40,000", key="de_income")
 
+    section("Energieausweis (optional evidence)")
+    fh("Only the building's issued energy performance certificate can show whether a "
+       "minimum-performance threshold applies. Without it, the roadmap shows a modelled "
+       "benchmark and what to verify.")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.text_input("Registration number", key="de_epc_id", placeholder="e.g. BY-2024-123456789")
+        st.selectbox("Certificate type", ["Verbrauchsausweis", "Bedarfsausweis"], key="de_epc_kind")
+    with c2:
+        st.date_input("Issued on", key="de_epc_issued", value=None, format="DD.MM.YYYY")
+    with c3:
+        st.number_input("Primary energy on certificate (kWh/(m²·a))", min_value=0.0, step=1.0,
+                        key="de_epc_primary", placeholder="Optional")
+        st.number_input("Final energy on certificate (kWh/(m²·a))", min_value=0.0, step=1.0,
+                        key="de_epc_final", placeholder="Optional")
+
     section("Wärmeplan check")
     render_waermeplan_check(S, fh)
 
@@ -323,12 +389,24 @@ def render_waermeplan_check(S, fh) -> None:
     )
     if res.designated_pathway and S.get("de_pathway") == WaermeplanPathway.UNKNOWN.value:
         S["de_pathway"] = res.designated_pathway.value
-    st.selectbox("Designated heating pathway (from the municipal Wärmeplan)", PATHWAY_LABELS,
-                 key="de_pathway")
+    st.selectbox("Heating pathway to model", PATHWAY_LABELS, key="de_pathway")
     fh("District heating area → district heating connection (H08). Hydrogen area → H₂-ready "
-       "boiler as a bridge (H05). Heat pump area or unknown → heat pump (H06/H07).")
+       "boiler as a bridge (H05). Heat pump area or unknown → heat pump (H06/H07). Unless the "
+       "site has a verified WPG §26 designation, a choice here is a scenario assumption and is "
+       "labelled as such in every output.")
     if S.get("de_heat") != HeatingSystem.DISTRICT_HEATING.value:
-        st.checkbox("District heating network available at this address", key="de_dh_avail")
+        st.checkbox("District heating connection available at this address", key="de_dh_avail")
+        if S.get("de_dh_avail"):
+            o1, o2 = st.columns([2, 1])
+            with o1:
+                st.text_input("Operator confirmation (reference)", key="de_dh_evidence",
+                              placeholder="e.g. connection offer no. / letter reference")
+            with o2:
+                st.date_input("Confirmed on", key="de_dh_evidence_date", value=None,
+                              format="DD.MM.YYYY")
+            fh("Without an operator confirmation the connection is modelled as a scenario "
+               "assumption" + (f" — check: {res.connection_check}" if res.connection_check else "")
+               + ".")
 
 
 def validate(S) -> list[str]:
@@ -347,6 +425,15 @@ def validate(S) -> list[str]:
     if HeatingSystem(S["de_heat"]) != HeatingSystem.HEAT_PUMP and S.get("de_fuel_kwh", 0) <= 0:
         errs.append("Heating fuel / district heat consumption must be greater than 0.")
     return errs
+
+
+def _epc_evidence(S):
+    """The Energieausweis as entered — only with a registration number and issue date."""
+    cid, issued = (S.get("de_epc_id") or "").strip(), S.get("de_epc_issued")
+    if not cid or not issued:
+        return None
+    return EpcEvidence(certificate_id=cid, issued=issued, kind=S.get("de_epc_kind", "Verbrauchsausweis"),
+                       primary_kwh_m2=S.get("de_epc_primary"), final_kwh_m2=S.get("de_epc_final"))
 
 
 def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
@@ -373,6 +460,9 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         district_heating_rate=float(S["de_dh_rate"]),
         district_heating_ef=float(S["de_dh_ef"]),
         district_heating_available=bool(S.get("de_dh_avail")),
+        dh_connection_evidence=(S.get("de_dh_evidence") or "").strip() if S.get("de_dh_avail") else "",
+        dh_connection_confirmed_on=S.get("de_dh_evidence_date") if S.get("de_dh_avail") else None,
+        epc_evidence=_epc_evidence(S),
         flow_temp_c=int(S["de_flow_temp"]),
         boiler_age_years=int(S["de_boiler_age"]),
         num_units=int(S["de_units"]) if S.get("de_units") is not None else None,
@@ -434,18 +524,53 @@ def epc_benchmark_html(norm, bd=None) -> str:
            if norm.geg_reference_primary_kwh_m2 else "")
     return (
         '<div class="vrd-sbti-box">'
-        '<h4>Energy performance (EPC class)</h4>'
+        '<h4>Energy performance — modelled benchmark</h4>'
         f'<div style="display:flex;border-radius:6px;overflow:hidden;margin:6px 0 10px">{cells}</div>'
-        f'Final energy <b>{norm.final_eui_kwh_m2:,.0f} kWh/(m²·a)</b> '
+        f'Modelled final energy <b>{norm.final_eui_kwh_m2:,.0f} kWh/(m²·a)</b> '
         f'(climate-adjusted to Potsdam: {norm.climate_adjusted_final_eui_kwh_m2:,.0f}) · '
-        f'Primary energy <b>{norm.primary_eui_kwh_m2:,.0f} kWh/(m²·a)</b>{ref}<br>'
-        f'Class <b>{norm.epc_class}</b> — {escape(norm.epc_rating)}. '
-        '<span class="note">Existing German offices average 150–180 kWh/(m²·a) final energy.</span>'
+        f'Modelled primary energy <b>{norm.primary_eui_kwh_m2:,.0f} kWh/(m²·a)</b>{ref}<br>'
+        f'Benchmark band <b>{norm.epc_class}</b> — {escape(norm.epc_rating)}. '
+        '<span class="note">Existing German offices average 150–180 kWh/(m²·a) final energy. '
+        'Values come from metered consumption, not from an Energieausweis.</span>'
         + (f'<div class="note" style="margin-top:6px">{escape(EPC_NONRESIDENTIAL_NOTE)}</div>'
            if norm.epc_benchmark_only else "")
+        + (meps_html(bd["meps"]) if bd else "")
         + (('<h4 style="margin-top:12px">After the roadmap</h4>' + epc_after_html(bd)) if bd else "")
         + '</div>'
     )
+
+
+def _rule_line(key: str) -> str:
+    r = REGULATORY_RULES[key]
+    return (f"<li><b>{escape(r.name)}</b> — {escape(r.jurisdiction)} · {escape(r.version)} · "
+            f"effective: {escape(r.effective)} · status: {escape(r.status)} · "
+            f"<span class='note'>{escape(r.source)}</span></li>")
+
+
+def meps_html(m) -> str:
+    """EPBD MEPS: a finding only with rule + threshold + evidence; otherwise what to verify."""
+    body = (f'<p>{escape(m.headline)}</p>'
+            + (f'<p><b>Finding:</b> {escape(m.finding)}</p>' if m.finding else "")
+            + ('<p><b>To verify:</b></p><ul>' + "".join(f"<li>{escape(v)}</li>" for v in m.verify)
+               + "</ul>" if m.verify else "")
+            + '<details><summary class="note">Sources and rule status (analysis date '
+            f'{m.analysis_date:%d %b %Y})</summary><ul>'
+            + "".join(_rule_line(k) for k in m.rule_keys if k in REGULATORY_RULES)
+            + "</ul></details>")
+    return f'<h4 style="margin-top:12px">EPBD minimum energy performance standards</h4>{body}'
+
+
+def heat_planning_html(hp: dict) -> str:
+    """The three heat-planning facts, kept separate, each with its evidence or source."""
+    rows = "".join(
+        f'<li><b>{escape(f.question)}: {escape(f.state)}</b> — {escape(f.detail)}'
+        + (f'<br><span class="note">{"Evidence" if f.verified else "Verify at"}: '
+           f'{escape(f.source)}</span>' if f.source else "")
+        + (f'<br><span class="note">Action: {escape(f.action)}</span>' if f.action else "")
+        + "</li>"
+        for f in (hp["plan"], hp["designation"], hp["connection"]))
+    return (f"<ul>{rows}</ul>Heating pathway modelled: <b>{escape(hp['pathway_basis'])}</b>"
+            f'<br><span class="note">Analysis date {hp["analysis_date"]:%d %b %Y}.</span>')
 
 
 def regulatory_panel_html(rm, money) -> str:
@@ -457,6 +582,10 @@ def regulatory_panels(rm, money) -> list[str]:
     """One regulatory panel (HTML) per building."""
     out = []
     for bd in rm.locale_details.get("buildings", []):
+        if bd.get("workflow") == "eu_screening":
+            from app_eu_ui import screening_site_html
+            out.append(screening_site_html(bd, money))
+            continue
         wp = bd["waermeplan"]
         steps = "".join(
             f"<li><b>{s['year'] or '—'} · {escape(s['ref'])}</b> — {escape(s['text'])}</li>"
@@ -467,13 +596,16 @@ def regulatory_panels(rm, money) -> list[str]:
                       + "".join(f"<li>{escape(n)}</li>" for n in notes) + "</ul>") if notes else ""
         out.append(
             '<div class="vrd-sbti-box">'
-            f'<h4>Wärmeplan — {escape(wp.municipality or "municipality not in bundled table")}</h4>'
-            + "<br>".join(escape(m) for m in wp.messages[1:])
-            + f'<br>Pathway used: <b>{escape(bd["pathway"])}</b>'
-            f'<h4>Heating law path (GModG, formerly GEG)</h4><ul>{steps}</ul>'
-            '<h4>EPC and funding</h4>'
-            f'EPC today <b>{bd["epc_before"]}</b> ({bd["primary_eui_before"]:,.0f} kWh/m² primary). '
-            f'{escape(bd["meps"])}'
+            '<h4>Municipal heat planning — '
+            + escape(f"{wp.municipality} (suggested by postcode)" if wp.municipality
+                     else "municipality not identified")
+            + '</h4>'
+            + heat_planning_html(bd["heat_planning"])
+            + f'<h4>Heating law path (GModG, formerly GEG)</h4><ul>{steps}</ul>'
+            '<h4>Energy benchmark and funding</h4>'
+            f'Modelled benchmark band today <b>{bd["epc_before"]}</b> '
+            f'({bd["primary_eui_before"]:,.0f} kWh/m² modelled primary energy).'
+            + meps_html(bd["meps"])
             + epc_after_html(bd)
             + (f'<span class="note">{escape(EPC_NONRESIDENTIAL_NOTE)}</span>'
                if bd["epc_benchmark_only"] else "")
@@ -491,85 +623,11 @@ def regulatory_panels(rm, money) -> list[str]:
 # Budget-constrained funded package (src/de/budget.py)
 # ─────────────────────────────────────────────────────────────────────
 
-BUDGET_PHASE_LABELS = ["Phase 1 only (near-term, default)", "Phases 1–2", "All phases (1–3)"]
-BUDGET_PHASES_OF = dict(zip(BUDGET_PHASE_LABELS, (1, 2, 3)))
+# Funded Package view is shared with the US locale (app_budget_ui.py)
+from app_budget_ui import BUDGET_PHASE_LABELS, BUDGET_PHASES_OF  # noqa: E402,F401
 
 
-def render_funded_package(rm, money) -> None:
-    """Funded package view: same FundedPackage object as the workbook and memo."""
-    fp = rm.funded_package
-    if fp is None:
-        return
-    multi = len(rm.portfolio.buildings) > 1
-    with st.expander(f"Funded Package ({money(fp.budget_gross)} budget) · {fp.budget_period}",
-                     expanded=True):
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Funded gross cost", money(fp.total_gross_cost),
-                  f"{money(fp.headroom)} headroom", delta_color="off")
-        c2.metric("Estimated grants (separate)", money(fp.total_estimated_grants),
-                  f"net {money(fp.net_cost_after_grants)} if approved", delta_color="off")
-        c3.metric("Funded CO₂ savings", f"{fp.funded_co2_savings_t:,.1f} t/yr",
-                  f"{fp.funded_energy_savings_kwh:,.0f} kWh/yr", delta_color="off")
-        c4.metric("SBTi target delivered", f"{min(fp.target_achieved_pct, 100):.0f}%",
-                  f"gap {fp.target_gap_t:,.1f} t/yr" if fp.target_gap_t > 0 else "target met",
-                  delta_color="off")
-        st.caption(
-            f"{len(fp.funded_measures)} measure(s) within {money(fp.budget_gross)} gross for "
-            f"{fp.budget_period}. Grants (BEG/iSFP) are estimates shown separately — they do not "
-            "expand the budget and require verification. Savings are recalculated for this "
-            "package alone, stacked sequentially, so they are lower than the full roadmap "
-            f"({fp.full_roadmap_co2_t:,.1f} t/yr) — the full roadmap remains below.")
-        bundle_of = {(b.building, m): b.label for b in fp.bundles
-                     if b.funded and len(b.member_ids) > 1 for m in b.member_ids}
-        rows = []
-        for a in fp.funded_measures:
-            row = {"Measure": f"{a.ecm.ecm_id[7:]} {a.ecm.name}"}
-            if multi:
-                row["Building"] = a.building.name
-            row.update({
-                "Domain": a.ecm.domain.split(" (")[0],
-                "Year": a.implementation_year,
-                "Gross cost": money(a.installed_cost),
-                "Est. grants": money(a.beg_subsidy_eur + a.isfp_bonus_eur),
-                "kWh/yr saved": f"{a.final_energy_savings_kwh:,.0f}",
-                "tCO₂e/yr": round(a.annual_co2_savings_tons, 2),
-                "Bundle": bundle_of.get((a.building.name, a.ecm.ecm_id), "—"),
-            })
-            rows.append(row)
-        if rows:
-            st.dataframe(rows, width="stretch", hide_index=True)
-        else:
-            st.info("No measure fits within this budget.")
-        if multi:
-            st.markdown("**Per building (shared budget)**")
-            st.dataframe([{"Building": r["building"], "Funded": r["funded"],
-                           "Deferred": r["deferred"], "Gross cost": money(r["gross_cost"]),
-                           "Est. grants": money(r["grants"]), "tCO₂e/yr": r["co2_t"]}
-                          for r in fp.per_building], width="stretch", hide_index=True)
-
-        st.markdown("**Deferred Measures**")
-        if fp.deferred_measures:
-            st.dataframe([{
-                "Measure": f"{a.ecm.ecm_id[7:]} {a.ecm.name}",
-                **({"Building": a.building.name} if multi else {}),
-                "Gross cost": money(a.installed_cost),
-                "MAC €/t": f"{a.mac:,.0f}",
-                "Why": fp.deferred_reason.get((a.building.name, a.ecm.ecm_id), ""),
-            } for a in fp.deferred_measures], width="stretch", hide_index=True)
-        else:
-            st.caption("None — every measure in the budget period is funded.")
-        if fp.out_of_period_count:
-            st.caption(f"{fp.out_of_period_count} further measure(s) fall after "
-                       f"{fp.budget_period} and appear in the full roadmap phases.")
-
-        if fp.urgent:
-            st.markdown("**Urgent — Outside Budget**")
-            for u in fp.urgent:
-                st.error(f"ATTENTION: {u.measure.ecm.ecm_id[7:]} {u.measure.ecm.name} "
-                         f"({u.measure.building.name}) has a regulatory deadline of "
-                         f"{u.deadline_year} ({u.rule.name}) but falls outside the current "
-                         f"budget. Shortfall: {money(u.shortfall)}.")
-        for note in fp.former_deadlines:
-            st.warning(note)
-        with st.popover("How measures were prioritised"):
-            st.markdown(escape(fp.prioritisation_method))
+def render_funded_package(rm, money=None) -> None:
+    """Kept for existing callers; the view is locale-neutral now."""
+    from app_budget_ui import render_funded_package as _render
+    _render(rm)

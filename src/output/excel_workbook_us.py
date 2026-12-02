@@ -144,6 +144,172 @@ def _cost_reference(e, qty: float) -> str:
             "contractor quote.")
 
 
+def _measure_row(ws, r: int, e) -> None:
+    """One measure row (inputs + live formulas) — phase sheets and the Funded Package."""
+    qty = e.quantity or _unit_quantity(e.ecm, e.building)
+    vals = {
+        "id": e.ecm.ecm_id, "name": e.ecm.name, "domain": e.ecm.domain,
+        "bld": e.building.name,
+        "scope": e.ecm.scope_impact.value if e.ecm.scope_impact else "Scope 1 & 2",
+        "year": e.implementation_year, "phase": e.recommended_phase,
+        "enduse": e.ecm.affected_end_use,
+        "demand": "Yes" if e.ecm.affected_end_use in DEMAND_END_USES else "No",
+        "kwh": e.elec_kwh_saved, "therms": e.gas_therms_saved,
+        "unit_cost": e.ecm.cost_per_unit, "unit": e.ecm.cost_unit, "qty": qty,
+        "region": e.ecm.regional_cost_factor,
+        "ira_flag": "Yes" if e.ecm.ira_eligible else "No", "ira_pct": e.ecm.ira_credit_pct,
+        "reb_flag": "Yes" if e.ecm.common_utility_rebate else "No",
+        "reb_unit": e.ecm.typical_rebate_per_unit,
+        "maint_pct": e.ecm.annual_maintenance_pct, "life": e.ecm.useful_life_years,
+        "note": e.interaction_note or "", "ref": _cost_reference(e, qty),
+    }
+    f = _row_formulas(r)
+    for j, (key, _h, _w, kind) in enumerate(COLS, start=1):
+        cell = ws.cell(r, j, f[key] if kind == "f" else vals.get(key, ""))
+        if kind == "in":
+            _input(cell)
+        fmt = {"energy": USD, "demand_usd": USD, "annual": USD, "cost": USD, "ira": USD,
+               "rebate": USD, "net": USD, "maint": USD, "net_annual": USD, "npv": USD,
+               "mac": USD, "unit_cost": '"$"#,##0.00', "reb_unit": '"$"#,##0.00',
+               "kbtu": NUM, "kwh": NUM, "therms": NUM, "qty": "#,##0.0",
+               "co2": T2, "s1": T2, "s2": T2, "ira_pct": PCT, "maint_pct": PCT,
+               "irr": PCT, "payback": "0.0"}.get(key)
+        if fmt:
+            cell.number_format = fmt
+
+
+FP = "Funded Package"
+FP_FIRST = 26                       # first measure row on the Funded Package sheet
+FP_CELLS = {   # summary cells on the Funded Package sheet (same layout as the DE workbook)
+    "budget": "B4", "period": "B5", "gross": "B6", "headroom": "B7", "ira": "B8",
+    "rebate": "B9", "grants": "B10", "net": "B11", "co2": "B12", "s1": "B13", "s2": "B14",
+    "kbtu": "B15", "target": "B16", "gap": "B17", "share": "B18", "full": "B19", "n": "B20",
+}
+
+
+def _funded_package_sheet(ws, fp) -> None:
+    """Gross-budget funded package: live formulas over the funded measures' re-run values
+    (same FundedPackage object as the app and memo)."""
+    from src.budget import short_id
+    from src.output.excel_workbook import _highlight, _write_header_row
+
+    ws["A1"] = f"Funded Package — ${fp.budget_gross:,.0f} gross budget · {fp.budget_period}"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = ("Budget is a gross installed-cost ceiling. Estimated IRA tax credits and utility "
+                "rebates are shown separately and do not expand it. Savings are recalculated with "
+                "only the funded measures, with their interactions — lower than the full roadmap "
+                "by design. The Phase sheets still show the full technical opportunity."
+                + (f" {fp.planning_note}" if fp.planning_note else ""))
+    ws["A2"].alignment = Alignment(wrap_text=True)
+    ws.merge_cells("A2:H2")
+    ws.row_dimensions[2].height = 60
+
+    n = len(fp.funded_measures)
+    last = FP_FIRST + max(n, 1) - 1
+    rng = lambda k: f"{C[k]}{FP_FIRST}:{C[k]}{last}"
+    es = _q("Executive Summary")
+    summary = [
+        ("budget", "Capital budget (gross $)", fp.budget_gross, USD),
+        ("period", "Budget period", fp.budget_period, None),
+        ("gross", "Funded gross cost", f"=SUM({rng('cost')})", USD),
+        ("headroom", "Remaining headroom", "=B4-B6", USD),
+        ("ira", "Estimated IRA tax credits (separate)", f"=SUM({rng('ira')})", USD),
+        ("rebate", "Estimated utility rebates (separate)", "=B10-B8", USD),
+        ("grants", "Estimated incentives total", f"=B6-SUM({rng('net')})", USD),
+        ("net", "Net cost if incentives are realised", "=MAX(0,B6-B10)", USD),
+        ("co2", "Funded CO₂ savings (t/yr, with interactions)", f"=SUM({rng('co2')})", T2),
+        ("s1", "  Scope 1", f"=SUM({rng('s1')})", T2),
+        ("s2", "  Scope 2", f"=SUM({rng('s2')})", T2),
+        ("kbtu", "Funded site energy savings (kBtu/yr)", f"=SUM({rng('kbtu')})", NUM),
+        ("target", "SBTi target reduction, Scope 1 + 2 (t/yr)", f"={es}!C11+{es}!C12", T2),
+        ("gap", "Remaining target gap (t/yr)",
+         f"=MAX(0,{es}!C11-B13)+MAX(0,{es}!C12-B14)", T2),
+        ("share", "Share of SBTi target delivered",
+         f"=IF(B16>0,(MIN(B13,{es}!C11)+MIN(B14,{es}!C12))/B16,1)", PCT),
+        ("full", "Full technical roadmap CO₂ (t/yr)", f"={es}!E25+{es}!E26+{es}!E27", T2),
+        ("n", "Measures funded", f"=COUNTA({rng('id')})", None),
+    ]
+    for key, label, val, fmt in summary:
+        ref = FP_CELLS[key]
+        ws[f"A{ref[1:]}"] = label
+        ws[f"A{ref[1:]}"].font = Font(bold=True)
+        ws[ref] = val
+        if key == "budget":
+            _input(ws[ref], USD)
+        elif fmt:
+            ws[ref].number_format = fmt
+    if fp.headroom < 0:
+        _highlight(ws["B7"])
+
+    _write_header_row(ws, FP_FIRST - 1, [h for _, h, _, _ in COLS])
+    for i, a in enumerate(fp.funded_measures):
+        _measure_row(ws, FP_FIRST + i, a)
+    for j, (_k, _h, w, _kind) in enumerate(COLS, start=1):
+        ws.column_dimensions[L(j)].width = max(w, 12) if j == 1 else w
+    ws.column_dimensions["A"].width = 44
+    for hk in ["brow"] + [f"irr{k}" for k in range(10)]:
+        ws.column_dimensions[C[hk]].hidden = True
+
+    r = last + 2
+    ws.cell(r, 1, "Deferred measures (inside the budget period, not funded)").font = Font(bold=True, size=11)
+    r += 1
+    if fp.deferred_measures:
+        _write_header_row(ws, r, ["ECM ID", "Measure", "Building", "Gross cost", "MAC ($/t)", "Why"])
+        for a in fp.deferred_measures:
+            r += 1
+            for j, v in enumerate([short_id(a.ecm.ecm_id), a.ecm.name, a.building.name,
+                                   a.installed_cost, a.mac,
+                                   fp.deferred_reason.get((a.building.name, a.ecm.ecm_id), "")],
+                                  start=1):
+                c = ws.cell(r, j, v)
+                if j in (4, 5):
+                    c.number_format = USD
+    else:
+        ws.cell(r, 1, "None — every measure in the budget period is funded.")
+    r += 1
+    if fp.out_of_period_count:
+        ws.cell(r, 1, f"{fp.out_of_period_count} further measure(s) fall after the budget period "
+                      "and appear on the Phase sheets.")
+        r += 1
+    r += 1
+    ws.cell(r, 1, "How measures were prioritised").font = Font(bold=True, size=11)
+    ws.cell(r + 1, 1, fp.prioritisation_method).alignment = Alignment(wrap_text=True)
+    ws.merge_cells(start_row=r + 1, start_column=1, end_row=r + 1, end_column=8)
+    ws.row_dimensions[r + 1].height = 75
+    ws.freeze_panes = "B4"
+
+
+def _budget_scenario_block(es, fp, nr: int) -> int:
+    """Executive Summary 'Budget Scenario' rows, all pulled from the Funded Package sheet."""
+    q = _q(FP)
+    ref = lambda k: f"={q}!{FP_CELLS[k]}"
+    es.cell(nr, 1, f"Budget Scenario — {fp.budget_period}").font = Font(bold=True, size=11)
+    nr += 1
+    if fp.planning_note:
+        es.cell(nr, 1, fp.planning_note).font = Font(italic=True, size=9)
+        nr += 1
+    for label, f, fmt in [
+        ("Capital budget (gross)", ref("budget"), USD),
+        ("Measures funded", ref("n"), None),
+        ("Funded gross cost", ref("gross"), USD),
+        ("Remaining headroom", ref("headroom"), USD),
+        ("Estimated incentives (separate)", ref("grants"), USD),
+        ("Funded CO₂ savings (t/yr)", ref("co2"), T2),
+        ("Remaining target gap (t/yr)", ref("gap"), T2),
+        ("Share of SBTi target delivered", ref("share"), PCT),
+    ]:
+        es.cell(nr, 1, label)
+        c = es.cell(nr, 2, f)
+        if fmt:
+            c.number_format = fmt
+        nr += 1
+    if fp.deferred_measures:
+        es.cell(nr, 1, f"{len(fp.deferred_measures)} measure(s) in the budget period deferred — "
+                       "see 'Funded Package'.")
+        nr += 1
+    return nr + 1
+
+
 def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     from src.output.excel_workbook import _apply_brand, _highlight, _write_header_row
 
@@ -271,36 +437,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                       key=lambda e: e.simple_payback_years)
         for i, e in enumerate(ecms):
             r = 2 + i
-            qty = e.quantity or _unit_quantity(e.ecm, e.building)
-            vals = {
-                "id": e.ecm.ecm_id, "name": e.ecm.name, "domain": e.ecm.domain,
-                "bld": e.building.name,
-                "scope": e.ecm.scope_impact.value if e.ecm.scope_impact else "Scope 1 & 2",
-                "year": e.implementation_year, "phase": e.recommended_phase,
-                "enduse": e.ecm.affected_end_use,
-                "demand": "Yes" if e.ecm.affected_end_use in DEMAND_END_USES else "No",
-                "kwh": e.elec_kwh_saved, "therms": e.gas_therms_saved,
-                "unit_cost": e.ecm.cost_per_unit, "unit": e.ecm.cost_unit, "qty": qty,
-                "region": e.ecm.regional_cost_factor,
-                "ira_flag": "Yes" if e.ecm.ira_eligible else "No", "ira_pct": e.ecm.ira_credit_pct,
-                "reb_flag": "Yes" if e.ecm.common_utility_rebate else "No",
-                "reb_unit": e.ecm.typical_rebate_per_unit,
-                "maint_pct": e.ecm.annual_maintenance_pct, "life": e.ecm.useful_life_years,
-                "note": e.interaction_note or "", "ref": _cost_reference(e, qty),
-            }
-            f = _row_formulas(r)
-            for j, (key, _h, _w, kind) in enumerate(COLS, start=1):
-                cell = ws.cell(r, j, f[key] if kind == "f" else vals.get(key, ""))
-                if kind == "in":
-                    _input(cell)
-                fmt = {"energy": USD, "demand_usd": USD, "annual": USD, "cost": USD, "ira": USD,
-                       "rebate": USD, "net": USD, "maint": USD, "net_annual": USD, "npv": USD,
-                       "mac": USD, "unit_cost": '"$"#,##0.00', "reb_unit": '"$"#,##0.00',
-                       "kbtu": NUM, "kwh": NUM, "therms": NUM, "qty": "#,##0.0",
-                       "co2": T2, "s1": T2, "s2": T2, "ira_pct": PCT, "maint_pct": PCT,
-                       "irr": PCT, "payback": "0.0"}.get(key)
-                if fmt:
-                    cell.number_format = fmt
+            _measure_row(ws, r, e)
             locs[id(e)] = (PHASE_TABS[n], r)
         for j, (_k, _h, w, _kind) in enumerate(COLS, start=1):
             ws.column_dimensions[L(j)].width = w
@@ -389,6 +526,9 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         for j, v in enumerate(row, start=1):
             es.cell(k, j, v)
     nr += 5
+    fp = getattr(rm, "funded_package", None)
+    if fp is not None:
+        nr = _budget_scenario_block(es, fp, nr)
 
     def block(title: str, lines: list[str], height: int = 15):
         nonlocal nr
@@ -510,6 +650,9 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     for c, w in enumerate([10, 36, 14, 18, 16, 16, 60], start=1):
         ws_in.column_dimensions[L(c)].width = w
 
+    if fp is not None:
+        _funded_package_sheet(wb.create_sheet(FP, 1), fp)
+
     # ── Charts ─────────────────────────────────────────────────────────
     if order:
         add_mac_chartsheet(wb, ws_mac, 1, 1 + len(order), name_col=9, mac_col=4,
@@ -517,6 +660,9 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     add_glide_chartsheet(wb, tr, 1, 1 + len(years), year_col=1, series=[
         (4, P.TEAL, "solid"), (6, P.TERRACOTTA, "dash"), (7, P.NAVY, "sysDash"), (5, P.FAINT, "sysDot")])
 
+    if getattr(rm, "locale_details", None) and rm.locale_details.get("coverage"):
+        from src.output.coverage_sheet import write_coverage_sheet
+        write_coverage_sheet(wb, rm)
     wb.calculation.fullCalcOnLoad = True
     _apply_brand(wb)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)

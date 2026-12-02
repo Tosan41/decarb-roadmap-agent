@@ -233,7 +233,8 @@ class TestExcelWorkbook:
         out = str(tmp_path / "roadmap_sheets.xlsx")
         generate_decarb_workbook(roadmap, out)
         wb = load_workbook(out)
-        assert len(wb.worksheets) == 10
+        # 10 analysis sheets + 'Coverage & Location' (country model, task 4)
+        assert len(wb.worksheets) == 11 and wb.worksheets[-1].title == "Coverage & Location"
         assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]
 
     def test_executive_summary_has_client_name(self, roadmap, tmp_path):

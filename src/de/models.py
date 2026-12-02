@@ -10,9 +10,11 @@ regulatory and financial detail.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from enum import Enum
 from typing import Optional
 
+from src.local_inputs import LocalInputs
 from src.models import AppliedECM, BudgetTier, BuildingType, ECMRecord, NormalizedEnergy
 
 
@@ -52,6 +54,21 @@ class WaermeplanPathway(Enum):
     UNKNOWN          = "Not yet designated / unknown"
 
 
+@dataclass
+class EpcEvidence:
+    """The building's actual Energieausweis (energy performance certificate) — the evidence
+    a minimum-performance rule is checked against (EPBD Art. 9(1)). Values as printed."""
+    certificate_id: str                       # Registriernummer
+    issued: date
+    kind: str = "Verbrauchsausweis"           # Verbrauchsausweis | Bedarfsausweis
+    primary_kwh_m2: Optional[float] = None
+    final_kwh_m2: Optional[float] = None
+    efficiency_class: Optional[str] = None    # only if printed on the certificate
+
+    def value(self, metric: str) -> Optional[float]:
+        return self.primary_kwh_m2 if metric == "primary" else self.final_kwh_m2
+
+
 class AutomationClass(Enum):
     """EN 15232 / ISO 52120-1 building automation efficiency class."""
     A = "A — High energy performance"
@@ -62,12 +79,18 @@ class AutomationClass(Enum):
 
 @dataclass
 class GermanBuilding:
-    """A building analysed under the EU-Germany locale. Units: m², kWh, €."""
+    """A site in the European workflow. Units: m², kWh, site currency.
+
+    Germany (country "DE", or no country) is fully localised. Any other European
+    country runs engineering screening: German tariffs, factors, costs, grants,
+    benchmarks and rules are NOT applied; ``local_inputs`` supplies what is needed.
+    ``plz`` holds the postcode for every country; ``din_zone`` applies to Germany only.
+    """
     name: str
     building_type: BuildingType
     plz: str
     city: str
-    din_zone: int
+    din_zone: Optional[int]
     area_m2: float
 
     num_floors: int = 3
@@ -81,7 +104,11 @@ class GermanBuilding:
     heating_fuel_rate: float = 0.085
     district_heating_rate: float = 0.115
     district_heating_ef: float = 0.150  # kg CO₂/kWh of the local network
+    # User-stated: a network connection is available at the site. Without an operator
+    # confirmation (dh_connection_evidence) it is treated as a scenario assumption.
     district_heating_available: bool = False
+    dh_connection_evidence: str = ""             # operator confirmation reference, e.g. letter no.
+    dh_connection_confirmed_on: Optional[date] = None
 
     # Systems & condition
     flow_temp_c: int = 70               # design supply (Vorlauf) temperature
@@ -109,19 +136,40 @@ class GermanBuilding:
     income_bonus_eligible: bool = False
     heat_pump_efficiency_bonus: bool = True     # natural refrigerant / ground source planned
 
-    # Heat planning
+    # The actual Energieausweis, if provided — needed for any building-level MEPS finding
+    epc_evidence: Optional[EpcEvidence] = None
+
+    # Heat planning. The pathway to MODEL: a verified designation, or a labelled scenario.
     waermeplan_pathway: WaermeplanPathway = WaermeplanPathway.UNKNOWN
     municipality_population_class: Optional[str] = None   # "over_100k" | "up_to_100k"
 
     budget_tier: BudgetTier = BudgetTier.MODERATE
+
+    # Country & location (site-level). None = portfolio default, else Germany.
+    country: Optional[str] = None
+    currency: Optional[str] = None               # ISO 4217; None = country default
+    municipality: str = ""
+    region: str = ""                             # region / Bundesland, optional
+    electricity_market: Optional[str] = None     # bidding zone of the buyer load
+    local_inputs: LocalInputs = field(default_factory=LocalInputs)
+
+    @property
+    def is_germany(self) -> bool:
+        """Fully localised German workflow (no country = Germany for legacy inputs)."""
+        return self.country in (None, "DE")
 
     def __post_init__(self):
         if self.area_m2 <= 0:
             raise ValueError(f"area_m2 must be positive, got {self.area_m2}")
         if self.electricity_kwh < 0 or self.heating_fuel_kwh < 0:
             raise ValueError("energy consumption must be non-negative")
-        if self.din_zone not in range(1, 16):
+        if self.din_zone is not None and self.din_zone not in range(1, 16):
             raise ValueError(f"din_zone must be 1–15, got {self.din_zone}")
+        if self.country is not None:
+            from src.country import normalise_country, country
+            self.country = normalise_country(self.country)
+            if self.country and not country(self.country).is_european:
+                raise ValueError(f"{self.country} sites use the US workflow, not the European one")
         if self.num_floors < 1:
             raise ValueError("num_floors must be at least 1")
         if self.num_units is not None and self.num_units < 1:
@@ -207,6 +255,7 @@ class GermanNormalizedEnergy(NormalizedEnergy):
     epc_class: str = ""
     epc_rating: str = ""
     epc_benchmark_only: bool = True      # non-residential: no official letter class
+    benchmark_assessed: bool = True      # False outside Germany: no benchmark applied
     geg_reference_primary_kwh_m2: Optional[float] = None
     co2_levy_eur: float = 0.0
     end_use_kwh: dict = field(default_factory=dict)  # end use → {carrier: kWh}
