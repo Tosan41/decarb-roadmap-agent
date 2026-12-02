@@ -403,6 +403,31 @@ div[data-testid="stDeployButton"] { display: none !important; }
 .vrd-dl-type  { font-size: 11px; color: var(--faint); }
 .vrd-dl-badge { display:inline-block; margin-top:6px; padding:2px 10px; border-radius:4px; font-size:11px; font-weight:500; background:var(--slate-soft); color:var(--slate); }
 .vrd-dl-badge.xl { background: var(--accent-soft); color: var(--accent-dark); }
+.vrd-dl-off { opacity: 0.55; }
+.vrd-dl-hint { font-size:11px; color:var(--faint); margin:-8px 0 4px; }
+/* Clickable cards: the download button is stretched invisibly over the card */
+[class*="st-key-dlcard_"] { position: relative; margin: 16px 0 4px; }
+[class*="st-key-dlcard_"] .vrd-dl-card {
+    height: 100%; transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+[class*="st-key-dlcard_"]:hover .vrd-dl-card {
+    border-color: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px);
+}
+[class*="st-key-dlcard_"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+[class*="st-key-dlcard_"] [class*="st-key-dl_"] {
+    position: absolute; inset: 0; z-index: 2; margin: 0;
+}
+[class*="st-key-dlcard_"] [class*="st-key-dl_"] > div,
+[class*="st-key-dlcard_"] [data-testid="stDownloadButton"] { height: 100%; }
+[class*="st-key-dlcard_"] [data-testid="stDownloadButton"] button {
+    width: 100%; height: 100%; cursor: pointer;
+    background: transparent !important; border: none !important; color: transparent !important;
+    box-shadow: none !important;
+}
+[class*="st-key-dlcard_"] [data-testid="stDownloadButton"] button * { color: transparent !important; }
+[class*="st-key-dlcard_"] [data-testid="stDownloadButton"] button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px;
+}
 .vrd-dl-section { font-size:11px; font-weight:700; color:var(--muted); margin:16px 0 8px; text-transform:uppercase; letter-spacing:0.07em; }
 
 /* ── PORTFOLIO NOTE ──────────────────────────────────────── */
@@ -2403,125 +2428,67 @@ elif _step == 4:
         "formatting on every tab — File → Save As → PDF produces a professional document.",
     )
 
-    # ── What's available grid ─────────────────────────────────────────
-    st.markdown(
-        '<div class="vrd-dl-grid">'
+    # ── Download cards: each card is the download button itself ─────────
+    def _render_file(make, suffix: str) -> bytes:
+        """Write a deliverable to a temp file via make(path) and return its bytes."""
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as _t:
+            _path = _t.name
+        try:
+            make(_path)
+            with open(_path, "rb") as _f:
+                return _f.read()
+        finally:
+            if os.path.exists(_path): os.unlink(_path)
 
-        '<div class="vrd-dl-card">'
-        '<div class="vrd-dl-icon">📄</div>'
-        '<div class="vrd-dl-name">Executive memo</div>'
-        '<div class="vrd-dl-type">2-page board summary</div>'
-        '<div class="vrd-dl-badge">PDF</div>'
-        '</div>'
+    def _download_card(key, icon, name, kind, badge, make, suffix, file_name, mime,
+                       badge_cls=""):
+        """A preview card that downloads its file when clicked. The real
+        st.download_button is stretched transparently over the card (CSS
+        .st-key-dlcard_*), so it stays keyboard-focusable and screen-readable."""
+        card = (f'<div class="vrd-dl-card">'
+                f'<div class="vrd-dl-icon">{icon}</div>'
+                f'<div class="vrd-dl-name">{name}</div>'
+                f'<div class="vrd-dl-type">{kind}</div>'
+                f'<div class="vrd-dl-badge {badge_cls}">{badge}</div>'
+                f'</div>')
+        try:
+            data = _render_file(make, suffix)
+        except Exception as _e:
+            st.markdown(card.replace("vrd-dl-card", "vrd-dl-card vrd-dl-off", 1),
+                        unsafe_allow_html=True)
+            st.caption(f"Could not generate {name.lower()}: {_e}")
+            return
+        with st.container(key=f"dlcard_{key}"):
+            st.markdown(card, unsafe_allow_html=True)
+            st.download_button(f"Download {name} ({badge})", data, file_name=file_name,
+                               mime=mime, key=f"dl_{key}", width="stretch")
 
-        '<div class="vrd-dl-card">'
-        '<div class="vrd-dl-icon">📈</div>'
-        '<div class="vrd-dl-name">MAC curve</div>'
-        '<div class="vrd-dl-type">Marginal abatement cost chart</div>'
-        '<div class="vrd-dl-badge">PNG</div>'
-        '</div>'
-
-        '<div class="vrd-dl-card">'
-        '<div class="vrd-dl-icon">📉</div>'
-        '<div class="vrd-dl-name">Glide path</div>'
-        '<div class="vrd-dl-type">Scope 1+2 stacked trajectory</div>'
-        '<div class="vrd-dl-badge">PNG</div>'
-        '</div>'
-
-        '<div class="vrd-dl-card">'
-        '<div class="vrd-dl-icon">📊</div>'
-        '<div class="vrd-dl-name">Full workbook</div>'
-        '<div class="vrd-dl-type">10 tabs, print-ready</div>'
-        '<div class="vrd-dl-badge xl">Excel</div>'
-        '</div>'
-
-        '</div>',
-        unsafe_allow_html=True,
-    )
-
-    # ── Generate + download buttons ───────────────────────────────────
-    st.markdown('<div class="vrd-dl-section">Download files</div>', unsafe_allow_html=True)
+    _cur = profile_for(_rm.portfolio.locale).currency
     _dl0, _dl1, _dl2, _dl3 = st.columns(4)
-
     with _dl0:
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as _t:
-            _memo_pdf = _t.name
-        try:
-            _generate_exec_memo(_rm, _memo_pdf)
-            with open(_memo_pdf, "rb") as _f:
-                st.download_button(
-                    "⬇ Exec Memo (PDF)",
-                    _f.read(),
-                    file_name=f"{_slug}_exec_memo.pdf",
-                    mime="application/pdf",
-                    width="stretch",
-                )
-        except Exception as _e:
-            st.caption(f"Could not generate memo: {_e}")
-        finally:
-            if os.path.exists(_memo_pdf): os.unlink(_memo_pdf)
-
+        _download_card("memo", "📄", "Executive memo", "2-page board summary", "PDF",
+                       lambda p: _generate_exec_memo(_rm, p), ".pdf",
+                       f"{_slug}_exec_memo.pdf", "application/pdf")
     with _dl1:
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as _t:
-            _mac_png = _t.name
-        try:
-            generate_mac_curve(
-                _rm.all_ecms, _mac_png,
-                title=f"{_rm.portfolio.client_name} — MAC Curve",
-        currency=profile_for(_rm.portfolio.locale).currency,
-            )
-            with open(_mac_png, "rb") as _f:
-                st.download_button(
-                    "⬇ MAC Curve (PNG)",
-                    _f.read(),
-                    file_name=f"{_slug}_mac_curve.png",
-                    mime="image/png",
-                    width="stretch",
-                )
-        except Exception as _e:
-            st.caption(f"Could not generate MAC curve: {_e}")
-        finally:
-            if os.path.exists(_mac_png): os.unlink(_mac_png)
-
+        _download_card("mac", "📈", "MAC curve", "Marginal abatement cost chart", "PNG",
+                       lambda p: generate_mac_curve(
+                           _rm.all_ecms, p, title=f"{_rm.portfolio.client_name} — MAC Curve",
+                           currency=_cur),
+                       ".png", f"{_slug}_mac_curve.png", "image/png")
     with _dl2:
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as _t:
-            _glide_png = _t.name
-        try:
-            generate_glide_path(
-                _rm, _glide_png,
-                title=f"{_rm.portfolio.client_name} — Decarbonization Glide Path",
-            )
-            with open(_glide_png, "rb") as _f:
-                st.download_button(
-                    "⬇ Glide Path (PNG)",
-                    _f.read(),
-                    file_name=f"{_slug}_glide_path.png",
-                    mime="image/png",
-                    width="stretch",
-                )
-        except Exception as _e:
-            st.caption(f"Could not generate glide path: {_e}")
-        finally:
-            if os.path.exists(_glide_png): os.unlink(_glide_png)
-
+        _download_card("glide", "📉", "Glide path", "Scope 1+2 stacked trajectory", "PNG",
+                       lambda p: generate_glide_path(
+                           _rm, p,
+                           title=f"{_rm.portfolio.client_name} — Decarbonization Glide Path"),
+                       ".png", f"{_slug}_glide_path.png", "image/png")
     with _dl3:
-        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as _t:
-            _xl_path = _t.name
-        try:
-            generate_decarb_workbook(_rm, _xl_path)
-            with open(_xl_path, "rb") as _f:
-                _xl_bytes = _f.read()
-            st.download_button(
-                "⬇ Full Workbook (Excel)",
-                _xl_bytes,
-                file_name=f"{_slug}_decarb_roadmap.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                width="stretch",
-            )
-        except Exception as _e:
-            st.caption(f"Could not generate workbook: {_e}")
-        finally:
-            if os.path.exists(_xl_path): os.unlink(_xl_path)
+        _download_card("xlsx", "📊", "Full workbook", "10 tabs, print-ready", "Excel",
+                       lambda p: generate_decarb_workbook(_rm, p), ".xlsx",
+                       f"{_slug}_decarb_roadmap.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       badge_cls="xl")
+    st.markdown('<div class="vrd-dl-hint">Click a card to download the file.</div>',
+                unsafe_allow_html=True)
 
     # ── Workbook tab guide ────────────────────────────────────────────
     st.markdown('<div class="vrd-dl-section">What\'s in the workbook</div>',
