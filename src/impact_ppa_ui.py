@@ -9,6 +9,7 @@ scripts/vendor_impact_ppa.py.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import threading
@@ -29,12 +30,15 @@ from src.impact_ppa.output.pdf_onepager import generate_onepager
 from src.impact_ppa.pilot_cli import RULES as DE_RULES
 from src.impact_ppa.scope2.comparison import compare_bids, evidence_checklist, render_markdown
 from src.impact_ppa.scope2.de_pilot import GERMAN_CITIES, LOAD_CASES, german_buyer, pilot_bids
+from src.impact_ppa.scope2.models import BuyerProfile, HourlyProfile, Location, ProfileBasis
+from src.impact_ppa.scope2.profiles import flat_load_profile, office_load_profile
 
 SAMPLE_CSV = os.path.join(os.path.dirname(__file__), "impact_ppa", "examples", "sample_projects.csv")
 
 __all__ = [
     "DE_RULES", "GERMAN_CITIES", "LOAD_CASES", "SAMPLE_CSV",
-    "api_key", "run_us", "projects_from_dataframe", "run_de_pilot",
+    "api_key", "run_us", "projects_from_dataframe", "run_de_pilot", "run_comparison",
+    "imported_buyer", "source_scenario", "parse_hourly_csv", "de_lu_sites", "hourly_note",
     "onepager_bytes", "workbook_bytes", "ej_report_bytes", "rfp_comparison_bytes",
 ]
 
@@ -112,15 +116,149 @@ def run_de_pilot(load_case: str, city: str = "Munich", annual_mwh: float = 100_0
                  marginal_ef: Optional[float] = None, weights: Optional[dict] = None) -> dict:
     """German two-bid pilot for one buyer load case — same calls as de_pilot.py.
     Returns {"comparison", "markdown", "json", "checklist"}."""
-    buyer = german_buyer(load_case, city, annual_mwh)
+    return run_comparison(german_buyer(load_case, city, annual_mwh), rule, carbon_value,
+                          marginal_ef, weights)
+
+
+def run_comparison(buyer: BuyerProfile, rule: str = "de_lu_zonal",
+                   carbon_value: Optional[float] = 300.0, marginal_ef: Optional[float] = None,
+                   weights: Optional[dict] = None, source: Optional[dict] = None) -> dict:
+    """The two pilot bids against ``buyer``. ``source`` (from source_scenario()) is
+    stamped into the comparison dict, the Markdown report, the JSON and the checklist."""
     comp = compare_bids(buyer, pilot_bids(carbon_value=carbon_value), weights=weights,
                         rule=DE_RULES[rule], marginal_ef_t_per_mwh=marginal_ef)
+    title = f"German two-bid pilot — {buyer.name}"
+    checklist = evidence_checklist(comp)
+    if source:
+        comp = {"source_scenario": source, **comp}
+        title += f" — Decarb scenario {source['scenario_id']}"
+        checklist = [{"source_scenario_id": source["scenario_id"], **row} for row in checklist]
+    md = render_markdown(comp, title=title)
+    if source:
+        head, _, rest = md.partition("\n")
+        md = head + "\n\n" + _source_markdown(source) + rest
     return {
         "comparison": comp,
-        "markdown": render_markdown(comp, title=f"German two-bid pilot — {buyer.name}"),
+        "markdown": md,
         "json": json.dumps(comp, indent=2, default=str),
-        "checklist": evidence_checklist(comp),
+        "checklist": checklist,
     }
+
+
+# ── Demand imported from a Decarb scenario (src/procurement_handoff.py) ─────────────
+
+IMPORT_ANNUAL, IMPORT_OFFICE, IMPORT_FLAT, IMPORT_UPLOAD = "annual", "office", "flat", "upload"
+BIDDING_ZONE_DE = "DE-LU"
+
+
+def hourly_note(building_type: str, location: str) -> str:
+    return ("Hourly matching assessment requires an hourly load profile. The imported demand is "
+            "annual only. To run hourly matching, upload an hourly profile or use a representative "
+            f"profile for {building_type} in {location}.")
+
+
+def de_lu_sites(h: dict) -> list[dict]:
+    """Imported sites the pilot can take: the two pilot bids are in DE-LU."""
+    return [s for s in h["sites"] if s["grid_region"] == BIDDING_ZONE_DE]
+
+
+def parse_hourly_csv(data: bytes) -> list[float]:
+    """One column of 8,760 hourly kWh values (header optional; first numeric column used)."""
+    df = pd.read_csv(io.BytesIO(data), header=None)
+    col = next((c for c in df.columns if pd.to_numeric(df[c], errors="coerce").notna().sum() >= 8760), None)
+    if col is None:
+        raise ValueError("No column with 8,760 numeric hourly values found")
+    vals = pd.to_numeric(df[col], errors="coerce").dropna().tolist()
+    if len(vals) != 8760:
+        raise ValueError(f"Expected 8,760 hourly values (non-leap year), found {len(vals):,}")
+    if any(v < 0 for v in vals):
+        raise ValueError("Hourly values must be non-negative")
+    return [float(v) for v in vals]
+
+
+def imported_buyer(h: dict, annual_mwh: float, location_name: str, bidding_zone: str,
+                   region: str, profile: str = IMPORT_ANNUAL,
+                   upload_kwh: Optional[list[float]] = None, upload_name: str = "") -> BuyerProfile:
+    """Buyer for the pilot from an imported scenario plus the user's overrides.
+
+    profile: annual (no hourly profile, so hourly matching stays open), office/flat (a
+    representative shape scaled to ``annual_mwh``, labelled ESTIMATE) or upload (the
+    user's 8,760 kWh values; annual consumption becomes the file's total)."""
+    sites = de_lu_sites(h) or h["sites"]
+    s0 = sites[0]
+    hourly = None
+    if profile in (IMPORT_OFFICE, IMPORT_FLAT):
+        shape = (office_load_profile if profile == IMPORT_OFFICE else flat_load_profile)(annual_mwh)
+        what = ("office weekday-daytime shape (Mon–Fri 07–19 = 1.0, other hours 0.3)"
+                if profile == IMPORT_OFFICE else "flat 24/7 shape")
+        hourly = HourlyProfile(
+            values_mwh=shape.values_mwh, basis=ProfileBasis.SYNTHETIC, year=shape.year,
+            basis_label=(f"ESTIMATE — representative {what} scaled to the annual demand imported "
+                         f"from Decarb scenario {h['scenario_id']}; not this building's metered load"),
+            qualified=True)
+    elif profile == IMPORT_UPLOAD:
+        if not upload_kwh:
+            raise ValueError("Upload an hourly profile first")
+        hourly = HourlyProfile(
+            values_mwh=[v / 1000 for v in upload_kwh], basis=ProfileBasis.METERED, year=2025,
+            basis_label=(f"Uploaded by user ({upload_name or 'CSV'}): hourly kWh, hour 1 = "
+                         "1 Jan 00:00 local; not verified by this tool"),
+            qualified=True)
+        annual_mwh = hourly.total_mwh
+    name = (f"{h['client_name']} — {s0['building']}" if len(sites) == 1
+            else f"{h['client_name']} — {len(sites)} sites")
+    return BuyerProfile(
+        name=name,
+        load_location=Location(location_name, None, None, s0["country"], bidding_zone, region),
+        annual_consumption_mwh=annual_mwh,
+        reporting_year=2025,
+        hourly_load=hourly,
+    )
+
+
+def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
+    """What the comparison carries about its source: the scenario ID, what was imported
+    and what the user changed."""
+    sites = de_lu_sites(h) or h["sites"]
+    imported_mwh = sum(s["net_grid_demand_kwh"] for s in sites) / 1000
+    used = buyer.annual_consumption_mwh
+    return {
+        "scenario_id": h["scenario_id"],
+        "scenario": h["scenario_label"],
+        "client": h["client_name"],
+        "analysis_date": h["analysis_date"],
+        "time_resolution": h["time_resolution"],
+        "sites": [{k: s[k] for k in ("building", "building_type", "location_text", "grid_region",
+                                     "post_retrofit_grid_demand_kwh", "onsite_generation_kwh",
+                                     "net_grid_demand_kwh")} for s in sites],
+        "sites_not_in_bidding_zone": [s["building"] for s in h["sites"] if s not in sites],
+        "imported_net_grid_demand_mwh": round(imported_mwh, 1),
+        "annual_consumption_used_mwh": round(used, 1),
+        "consumption_overridden": abs(used - imported_mwh) > 0.05,
+        "imported_location": sites[0]["location_text"],
+        "location_used": f"{buyer.load_location.name} ({buyer.load_location.bidding_zone})",
+        "hourly_profile": {IMPORT_ANNUAL: "none — annual only (hourly matching not quantified)",
+                           IMPORT_OFFICE: "ESTIMATE — representative office shape",
+                           IMPORT_FLAT: "ESTIMATE — representative flat 24/7 shape",
+                           IMPORT_UPLOAD: "uploaded hourly profile"}[profile],
+        "measures": len(h["measures"]),
+    }
+
+
+def _source_markdown(src: dict) -> str:
+    L = ["## Source scenario", "",
+         f"- **Decarb scenario ID:** {src['scenario_id']} ({src['scenario']})",
+         f"- **Client:** {src['client']} · analysis date {src['analysis_date']} · "
+         f"{len(src['sites'])} site(s), {src['measures']} measure(s)",
+         f"- **Imported demand:** {src['imported_net_grid_demand_mwh']:,.1f} MWh/yr net grid "
+         f"(post-retrofit, after on-site generation); time resolution {src['time_resolution']}",
+         f"- **Annual consumption used:** {src['annual_consumption_used_mwh']:,.1f} MWh/yr"
+         + (" (overridden by user)" if src["consumption_overridden"] else " (as imported)"),
+         f"- **Location:** imported {src['imported_location']}; used {src['location_used']}",
+         f"- **Hourly profile:** {src['hourly_profile']}"]
+    if src["sites_not_in_bidding_zone"]:
+        L.append("- **Not included (outside DE-LU):** " + ", ".join(src["sites_not_in_bidding_zone"]))
+    return "\n".join(L) + "\n"
 
 
 def _to_bytes(fn: Callable, *args) -> bytes:

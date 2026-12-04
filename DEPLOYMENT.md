@@ -67,3 +67,24 @@ ephemeral.
 ```bash
 .venv/bin/python -m pytest -m "not integration"   # whole suite, no live API calls
 ```
+
+## Decarb scenario → RE procurement handoff
+
+The results page (step 4, Roadmap) has a **Use this scenario in RE Procurement** button
+for the full roadmap, plus one inside the Funded Package panel when a budget is set.
+`src/procurement_handoff.py` builds the record and stores it in
+`st.session_state["procurement_handoff"]` (schema `veridis.procurement_handoff/1`).
+The record holds:
+
+- the scenario ID (`DS-` + content hash) and view
+- sites, with location from `src/country.site_location` and grid region (EU: bidding
+  zone; US: eGRID subregion)
+- post-retrofit grid demand, on-site generation and net grid demand (kWh/yr). These come
+  from re-running each building's measure sequence with exactly the scenario's measures.
+- time resolution (`"annual"`), the measures and the analysis date
+
+The RE Procurement page pre-fills the German pilot buyer from it. Every value can be
+overridden. The scenario ID goes into the comparison dict, the Markdown report, the JSON
+and the evidence-checklist CSV. An annual-only import leaves hourly matching open. A
+representative profile or an uploaded 8,760-hour CSV can be chosen instead, and
+representative profiles are labelled ESTIMATE.

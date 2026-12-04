@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.impact_ppa.models import OfftakeStructure, ProjectProfile, Technology
 from src.impact_ppa.profiles import list_profiles, load_profile
 from src import impact_ppa_ui as ui
+from src.procurement_handoff import HANDOFF_KEY, handoff_title
 
 st.set_page_config(page_title="Veridis — RE Procurement & Co-Benefits", page_icon="⚡", layout="wide")
 
@@ -65,6 +66,13 @@ _PPA_DEFAULTS: dict = {
     "ppa_de_carbon":    300.0,
     "ppa_de_mef_on":    False,
     "ppa_de_mef":       0.40,
+    # Buyer demand imported from a Decarb scenario (keys reset when a new import arrives)
+    "ppa_de_buyer_src":   "manual",
+    "ppa_de_imp_mwh":     1.0,
+    "ppa_de_imp_loc":     "",
+    "ppa_de_imp_zone":    ui.BIDDING_ZONE_DE,
+    "ppa_de_imp_region":  "",
+    "ppa_de_imp_profile": ui.IMPORT_ANNUAL,
 }
 for _k, _v in _PPA_DEFAULTS.items():
     if _k not in st.session_state:
@@ -85,6 +93,70 @@ st.caption(
     "dimensions (public health, economic development, ecosystem services, community benefits, "
     "grid & reliability) and compare PPA bids on Scope 2 evidence and co-benefits."
 )
+
+# ─────────────────────────────────────────────────────────────────────
+# Demand imported from a Decarb scenario ("Use this scenario in RE Procurement")
+# ─────────────────────────────────────────────────────────────────────
+
+handoff = S.get(HANDOFF_KEY)
+_imp_sites = ui.de_lu_sites(handoff) if handoff else []
+if handoff and S.get("ppa_de_import_seen") != handoff["scenario_id"]:
+    # A new import pre-fills the German buyer; every field stays editable.
+    _mwh = sum(s["net_grid_demand_kwh"] for s in (_imp_sites or handoff["sites"])) / 1000
+    _s0 = (_imp_sites or handoff["sites"])[0]
+    S.ppa_de_buyer_src = "imported" if _imp_sites else "manual"
+    S.ppa_de_imp_mwh = max(round(_mwh, 3), 0.001)
+    S.ppa_de_imp_loc = " ".join(x for x in (_s0["location"]["municipality"], _s0["location"]["postcode"]) if x)
+    S.ppa_de_imp_zone = _s0["grid_region"] or ""
+    S.ppa_de_imp_region = _s0["location"]["region"] or ""
+    S.ppa_de_imp_profile = ui.IMPORT_ANNUAL
+    S.pop("ppa_de_imp_upload_kwh", None)
+    S.pop("ppa_de_results", None)          # results of a previous source would be mislabelled
+    S["ppa_de_import_seen"] = handoff["scenario_id"]
+
+
+def _clear_import() -> None:
+    S.pop(HANDOFF_KEY, None)
+    S.pop("ppa_de_import_seen", None)
+    S.ppa_de_buyer_src = "manual"
+
+
+if handoff:
+    _t = handoff["totals"]
+    _gen = _t["onsite_generation_kwh"]
+    st.info(
+        f"**Demand imported from Decarb Scenario {handoff['scenario_id']}** — {handoff_title(handoff)}. "
+        f"**{_t['net_grid_demand_kwh']:,} kWh/yr** post-retrofit grid demand"
+        + (f" (net of {_gen:,} kWh/yr on-site generation; {_t['post_retrofit_grid_demand_kwh']:,} kWh/yr "
+           "before it)." if _gen else ".")
+    )
+    st.markdown("**Procurement sizing** — annual figures from the decarb scenario")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Annual MWh to procure", f"{_t['net_grid_demand_kwh'] / 1000:,.1f}",
+              help="Post-retrofit grid electricity net of the scenario's on-site generation.")
+    m2.metric("Post-retrofit grid demand", f"{_t['post_retrofit_grid_demand_kwh'] / 1000:,.1f} MWh")
+    m3.metric("On-site generation (self-used)", f"{_gen / 1000:,.1f} MWh")
+    _base = _t["baseline_grid_kwh"]
+    m4.metric("Baseline grid electricity", f"{_base / 1000:,.1f} MWh",
+              f"{(_t['net_grid_demand_kwh'] - _base) / max(_base, 1):+.0%} to procure vs baseline",
+              delta_color="off")
+    with st.expander(f"Scenario details — {handoff['scenario_label']}"):
+        st.caption(f"Client: {handoff['client_name']} · analysis date {handoff['analysis_date']} · "
+                   f"time resolution: {handoff['time_resolution']}")
+        st.dataframe(pd.DataFrame([{
+            "Building": s["building"], "Type": s["building_type"], "Location": s["location_text"],
+            "Grid region": s["grid_region"] or "not determined",
+            "Baseline grid kWh/yr": s["baseline_grid_kwh"],
+            "Post-retrofit grid kWh/yr": s["post_retrofit_grid_demand_kwh"],
+            "On-site generation kWh/yr": s["onsite_generation_kwh"],
+            "Net grid kWh/yr": s["net_grid_demand_kwh"], "Measures": s["measure_count"],
+        } for s in handoff["sites"]]), width="stretch", hide_index=True)
+        if handoff["measures"]:
+            st.markdown("**Measures in the scenario**")
+            st.dataframe(pd.DataFrame(handoff["measures"]), width="stretch", hide_index=True)
+        for _n in handoff["notes"]:
+            st.caption(_n)
+    st.button("Clear imported demand", key="ppa_btn_clear_import", on_click=_clear_import)
 
 # ─────────────────────────────────────────────────────────────────────
 # Sidebar — client profile & weights
@@ -371,14 +443,78 @@ with tab_de:
         "Generation profiles are SMARD DE-LU 2025 fleet shapes scaled to each bid's stated output. "
         "Co-benefit weights come from the sidebar."
     )
+    _src_opts = ["imported", "manual"] if _imp_sites else ["manual"]
+    if handoff and not _imp_sites:
+        st.caption(f"The imported scenario's sites are in {', '.join(sorted({s['grid_region'] or 'an undetermined zone' for s in handoff['sites']}))}; "
+                   f"both pilot bids are in {ui.BIDDING_ZONE_DE}, so this comparison uses manual buyer entry.")
+    if _imp_sites:
+        st.radio("Buyer demand", _src_opts, horizontal=True, key="ppa_de_buyer_src",
+                 format_func=lambda k: (f"Imported — Decarb scenario {handoff['scenario_id']}"
+                                        if k == "imported" else "Manual entry"))
+    imported = _imp_sites and S.ppa_de_buyer_src == "imported"
+
+    if imported:
+        _imp_mwh = sum(s["net_grid_demand_kwh"] for s in _imp_sites) / 1000
+        _s0 = _imp_sites[0]
+        if len(_imp_sites) < len(handoff["sites"]):
+            st.caption("Only sites in DE-LU are included: "
+                       + ", ".join(s["building"] for s in _imp_sites) + ".")
+        b1, b2 = st.columns(2)
+        with b1:
+            st.number_input("Annual consumption to procure (MWh/yr)", min_value=0.001, step=1.0,
+                            format="%.1f", key="ppa_de_imp_mwh",
+                            disabled=S.ppa_de_imp_profile == ui.IMPORT_UPLOAD)
+            _over = abs(S.ppa_de_imp_mwh - _imp_mwh) > 0.05
+            st.caption(f"Imported: {_imp_mwh:,.1f} MWh/yr net grid demand"
+                       + (" — **overridden**" if _over and S.ppa_de_imp_profile != ui.IMPORT_UPLOAD else ""))
+            st.text_input("Buyer load location", key="ppa_de_imp_loc")
+        with b2:
+            st.text_input("Bidding zone", key="ppa_de_imp_zone",
+                          help=f"Imported: {_s0['grid_region']} ({_s0['grid_region_basis']})")
+            st.text_input("Region", key="ppa_de_imp_region")
+        st.radio("Hourly load profile", [ui.IMPORT_ANNUAL, ui.IMPORT_OFFICE, ui.IMPORT_FLAT, ui.IMPORT_UPLOAD],
+                 key="ppa_de_imp_profile", format_func={
+                     ui.IMPORT_ANNUAL: "None — annual only (as imported)",
+                     ui.IMPORT_OFFICE: "Representative office profile — ESTIMATE",
+                     ui.IMPORT_FLAT: "Representative flat 24/7 profile — ESTIMATE",
+                     ui.IMPORT_UPLOAD: "Upload hourly profile (CSV, 8,760 kWh values)"}.get)
+        if S.ppa_de_imp_profile == ui.IMPORT_ANNUAL:
+            st.info(ui.hourly_note(_s0["building_type"], _s0["location_text"]))
+        elif S.ppa_de_imp_profile == ui.IMPORT_UPLOAD:
+            _up = st.file_uploader("Hourly load profile (kWh per hour, one column, 8,760 rows)",
+                                   type="csv", key="ppa_de_imp_upload")
+            if _up is not None and S.get("ppa_de_imp_upload_id") != _up.file_id:
+                try:
+                    S["ppa_de_imp_upload_kwh"] = ui.parse_hourly_csv(_up.getvalue())
+                    S["ppa_de_imp_upload_name"] = _up.name
+                    S["ppa_de_imp_upload_id"] = _up.file_id
+                except Exception as exc:
+                    S.pop("ppa_de_imp_upload_kwh", None)
+                    st.error(f"Could not read the hourly profile: {exc}")
+            if S.get("ppa_de_imp_upload_kwh"):
+                _tot = sum(S["ppa_de_imp_upload_kwh"]) / 1000
+                st.caption(f"Uploaded {S['ppa_de_imp_upload_name']}: {_tot:,.1f} MWh/yr. The comparison "
+                           f"uses this total (imported annual figure: {_imp_mwh:,.1f} MWh/yr).")
+        else:
+            st.warning("**ESTIMATE.** A representative shape scaled to the annual demand. It is not this "
+                       "building's metered load, and the report and exports label it as an estimate.")
+        _bid_mwh = [b.contracted_annual_mwh for b in ui.pilot_bids()]
+        if S.ppa_de_imp_mwh < 0.5 * min(_bid_mwh):
+            st.warning(f"**Sizing:** the two illustrative pilot bids contract "
+                       f"{' and '.join(f'{v:,.0f}' for v in _bid_mwh)} MWh/yr, which is many times the "
+                       f"{S.ppa_de_imp_mwh:,.1f} MWh/yr to procure. Volume coverage and hourly matching "
+                       "will show the bids oversized for this buyer.")
+
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.selectbox("Buyer load case", ["all", *ui.LOAD_CASES], format_func=_CASE_LABELS.get,
-                     key="ppa_de_case")
-        st.selectbox("Buyer city", sorted(ui.GERMAN_CITIES), key="ppa_de_city")
+        if not imported:
+            st.selectbox("Buyer load case", ["all", *ui.LOAD_CASES], format_func=_CASE_LABELS.get,
+                         key="ppa_de_case")
+            st.selectbox("Buyer city", sorted(ui.GERMAN_CITIES), key="ppa_de_city")
     with c2:
-        st.number_input("Buyer annual consumption (MWh)", min_value=1_000.0, step=10_000.0,
-                        format="%.0f", key="ppa_de_mwh")
+        if not imported:
+            st.number_input("Buyer annual consumption (MWh)", min_value=1_000.0, step=10_000.0,
+                            format="%.0f", key="ppa_de_mwh")
         st.selectbox("Deliverability rule", sorted(ui.DE_RULES),
                      format_func=lambda k: f"{ui.DE_RULES[k].name} — {ui.DE_RULES[k].status_label.split(' (')[0]}",
                      key="ppa_de_rule")
@@ -392,16 +528,23 @@ with tab_de:
                         format="%.3f", key="ppa_de_mef", disabled=not S.ppa_de_mef_on)
 
     if st.button("Run bid comparison", type="primary", width="stretch", key="ppa_btn_de") and _weights_ok():
-        cases = ui.LOAD_CASES if S.ppa_de_case == "all" else (S.ppa_de_case,)
+        _opts = dict(carbon_value=S.ppa_de_carbon if S.ppa_de_carbon_on else None,
+                     marginal_ef=S.ppa_de_mef if S.ppa_de_mef_on else None, weights=weights)
         try:
-            S["ppa_de_results"] = {
-                case: ui.run_de_pilot(
-                    case, S.ppa_de_city, S.ppa_de_mwh, S.ppa_de_rule,
-                    carbon_value=S.ppa_de_carbon if S.ppa_de_carbon_on else None,
-                    marginal_ef=S.ppa_de_mef if S.ppa_de_mef_on else None,
-                    weights=weights,
-                ) for case in cases
-            }
+            if imported:
+                buyer = ui.imported_buyer(
+                    handoff, S.ppa_de_imp_mwh, S.ppa_de_imp_loc.strip() or _s0["location_text"],
+                    S.ppa_de_imp_zone.strip(), S.ppa_de_imp_region.strip(), S.ppa_de_imp_profile,
+                    upload_kwh=S.get("ppa_de_imp_upload_kwh"), upload_name=S.get("ppa_de_imp_upload_name", ""))
+                r = ui.run_comparison(buyer, S.ppa_de_rule,
+                                      source=ui.source_scenario(handoff, buyer, S.ppa_de_imp_profile), **_opts)
+                S["ppa_de_results"] = {f"scenario_{handoff['scenario_id']}": r}
+            else:
+                cases = ui.LOAD_CASES if S.ppa_de_case == "all" else (S.ppa_de_case,)
+                S["ppa_de_results"] = {
+                    case: ui.run_de_pilot(case, S.ppa_de_city, S.ppa_de_mwh, S.ppa_de_rule, **_opts)
+                    for case in cases
+                }
         except Exception as exc:
             st.error(f"Comparison failed: {exc}")
 
@@ -417,10 +560,22 @@ with tab_de:
                                file_name="de_pilot.zip", mime="application/zip", width="stretch",
                                key="ppa_de_dl_zip")
 
-        for case, case_tab in zip(de_results, st.tabs([_CASE_LABELS[c] for c in de_results])):
+        def _case_label(c: str) -> str:
+            src = de_results[c]["comparison"].get("source_scenario")
+            return f"Decarb scenario {src['scenario_id']}" if src else _CASE_LABELS[c]
+
+        for case, case_tab in zip(de_results, st.tabs([_case_label(c) for c in de_results])):
             r = de_results[case]
             comp = r["comparison"]
+            src = comp.get("source_scenario")
+            fname = f"de_pilot_{src['scenario_id']}" if src else case
             with case_tab:
+                if src:
+                    st.success(f"**Source: Decarb scenario {src['scenario_id']}** — {src['scenario']}. "
+                               f"{src['annual_consumption_used_mwh']:,.1f} MWh/yr used "
+                               + ("(overridden; " if src["consumption_overridden"] else "(as imported; ")
+                               + f"imported {src['imported_net_grid_demand_mwh']:,.1f}). Hourly profile: "
+                               f"{src['hourly_profile']}. The scenario ID is in every export below.")
                 st.caption(f"**Buyer:** {comp['buyer']['name']} — {comp['buyer']['annual_consumption_mwh']:,.0f} "
                            f"MWh/yr · load profile: {comp['buyer']['load_profile']}")
                 st.caption(f"**Deliverability rule:** {comp['deliverability_rule']['name']} "
@@ -458,10 +613,10 @@ with tab_de:
                     st.markdown(r["markdown"])
 
                 d1, d2, d3 = st.columns(3)
-                d1.download_button("📄 Report (Markdown)", data=r["markdown"], file_name=f"{case}.md",
+                d1.download_button("📄 Report (Markdown)", data=r["markdown"], file_name=f"{fname}.md",
                                    mime="text/markdown", width="stretch", key=f"ppa_de_dl_md_{case}")
-                d2.download_button("🧾 Full results (JSON)", data=r["json"], file_name=f"{case}.json",
+                d2.download_button("🧾 Full results (JSON)", data=r["json"], file_name=f"{fname}.json",
                                    mime="application/json", width="stretch", key=f"ppa_de_dl_json_{case}")
                 d3.download_button("✅ Evidence checklist (CSV)", data=checklist.to_csv(index=False),
-                                   file_name=f"{case}_evidence_checklist.csv", mime="text/csv",
+                                   file_name=f"{fname}_evidence_checklist.csv", mime="text/csv",
                                    width="stretch", key=f"ppa_de_dl_csv_{case}")

@@ -1045,6 +1045,33 @@ def _guide(title: str, body: str) -> None:
     )
 
 
+def _procurement_button(rm, view: str, key: str) -> None:
+    """'Use this scenario in RE Procurement': stores the scenario's post-retrofit grid
+    demand (src/procurement_handoff.py) and opens the RE Procurement page."""
+    from src.procurement_handoff import HANDOFF_KEY, build_handoff
+    # Cached per view; the stored roadmap object is compared by identity, so a re-run
+    # (a new roadmap object) always recomputes.
+    cache = st.session_state.setdefault("_handoff_cache", {})
+    if view not in cache or cache[view][0] is not rm:
+        try:
+            cache[view] = (rm, build_handoff(rm, view))
+        except Exception as exc:          # never block the results page
+            st.caption(f"RE procurement handoff not available for this scenario: {exc}")
+            return
+    h = cache[view][1]
+    t = h["totals"]
+    txt = f"Post-retrofit grid electricity: **{t['post_retrofit_grid_demand_kwh']:,} kWh/yr**"
+    if t["onsite_generation_kwh"]:
+        txt += (f" · net of on-site generation: **{t['net_grid_demand_kwh']:,} kWh/yr** "
+                f"({t['onsite_generation_kwh']:,} kWh/yr self-used)")
+    c_txt, c_btn = st.columns([3, 2], vertical_alignment="center")
+    c_txt.markdown(f"{txt}  \n<span style='font-size:12px'>Scenario {h['scenario_id']} · "
+                   "annual figures</span>", unsafe_allow_html=True)
+    if c_btn.button("Use this scenario in RE Procurement", key=key, width="stretch"):
+        st.session_state[HANDOFF_KEY] = h
+        st.switch_page("views/impact_ppa.py")
+
+
 # ─────────────────────────────────────────────────────────────────────
 # Page config + CSS
 # ─────────────────────────────────────────────────────────────────────
@@ -2307,7 +2334,8 @@ elif _step == 3:
                     unsafe_allow_html=True)
 
     if _rm.funded_package is not None:
-        app_budget_ui.render_funded_package(_rm)
+        app_budget_ui.render_funded_package(
+            _rm, actions=lambda: _procurement_button(_rm, "funded_package", "btn_proc_funded"))
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_gap_html(_rm), unsafe_allow_html=True)
@@ -2439,6 +2467,10 @@ elif _step == 3:
         f"({_target_t:,.0f} tCO₂e). "
         f"Final year: {_final_t:,.0f} t — {_gap_note}"
     )
+
+    # ── RE procurement handoff (full roadmap) ─────────────────────────
+    _section("RE procurement — full roadmap")
+    _procurement_button(_rm, "full_roadmap", "btn_proc_full")
 
     # ── Navigation ────────────────────────────────────────────────────
     st.markdown("<br>", unsafe_allow_html=True)

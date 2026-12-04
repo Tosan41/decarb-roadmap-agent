@@ -25,7 +25,9 @@ def overlay_note(fp) -> str:
             "The full technical roadmap is shown in the phases.")
 
 
-def render_funded_package(rm) -> None:
+def render_funded_package(rm, actions=None) -> None:
+    """``actions``: optional callable drawn at the end of the panel (e.g. the
+    "Use this scenario in RE Procurement" button)."""
     fp = rm.funded_package
     if fp is None:
         return
@@ -105,3 +107,5 @@ def render_funded_package(rm) -> None:
             st.warning(note)
         with st.popover("How measures were prioritised"):
             st.markdown(escape(fp.prioritisation_method))
+        if actions is not None:
+            actions()
