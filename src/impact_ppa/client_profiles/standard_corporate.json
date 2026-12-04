@@ -1,0 +1,25 @@
+{
+    "client_name": "Standard Corporate",
+    "contact": "",
+    "dimension_weights": {
+        "public_health": 0.20,
+        "economic_development": 0.20,
+        "ecosystem_services": 0.20,
+        "community_benefits": 0.20,
+        "grid_reliability": 0.20
+    },
+    "enable_microsoft_overlay": false,
+    "thresholds": {
+        "min_composite_score": 50,
+        "require_ej_screening": false,
+        "ej_flag_percentile": 80,
+        "max_engagement_priority": "standard"
+    },
+    "output_preferences": {
+        "include_ej_report": false,
+        "include_stakeholder_map": false,
+        "include_microsoft_branding": false,
+        "pdf_footer": "Prepared by WSP Impact PPA Advisory"
+    },
+    "notes": ""
+}

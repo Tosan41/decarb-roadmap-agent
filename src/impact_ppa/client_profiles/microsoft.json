@@ -1,0 +1,25 @@
+{
+    "client_name": "Microsoft",
+    "contact": "Sustainability Procurement Team",
+    "dimension_weights": {
+        "public_health": 0.15,
+        "economic_development": 0.15,
+        "ecosystem_services": 0.10,
+        "community_benefits": 0.40,
+        "grid_reliability": 0.20
+    },
+    "enable_microsoft_overlay": true,
+    "thresholds": {
+        "min_composite_score": 60,
+        "require_ej_screening": true,
+        "ej_flag_percentile": 80,
+        "max_engagement_priority": "enhanced"
+    },
+    "output_preferences": {
+        "include_ej_report": true,
+        "include_stakeholder_map": true,
+        "include_microsoft_branding": true,
+        "pdf_footer": "Prepared for Microsoft Sustainability Procurement"
+    },
+    "notes": "Client requires community benefit agreement for projects in EJ communities. Workforce inclusion index must be reported."
+}

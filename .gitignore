@@ -33,3 +33,7 @@ htmlcov/
 # Generated deliverables (keep the folder itself)
 output/**
 !output/.gitkeep
+
+# Impact PPA runtime data (API cache, logs, audit trail)
+data/impact_ppa/
+.streamlit/secrets.toml

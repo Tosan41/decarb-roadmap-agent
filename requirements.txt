@@ -8,3 +8,4 @@ streamlit>=1.46
 click>=8.1
 python-dotenv>=1.0
 plotly>=5.18
+requests>=2.31   # Impact PPA live data connectors (EPA, Census, EIA)

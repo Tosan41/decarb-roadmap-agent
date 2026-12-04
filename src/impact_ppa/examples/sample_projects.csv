@@ -1,0 +1,6 @@
+name,lat,lng,state,county,capacity_mw,tech,offtake,term,cod,developer
+Bid A - West Texas Solar,31.45,-100.45,Texas,Tom Green,150,solar_utility,vppa,15,2027,NextEra
+Bid B - Georgia Wind,32.80,-83.20,Georgia,Bibb,200,onshore_wind,physical_ppa,20,2026,Invenergy
+Bid C - AZ Solar+Storage,33.50,-112.10,Arizona,Maricopa,100,solar_storage,vppa,15,2027,AES
+Bid D - NC Community Solar,35.70,-79.00,North Carolina,Randolph,25,solar_distributed,community_solar,20,2026,Summit Ridge
+Bid E - IL Wind Farm,40.10,-89.30,Illinois,McLean,180,onshore_wind,aggregated_ppa,15,2027,EDP Renewables

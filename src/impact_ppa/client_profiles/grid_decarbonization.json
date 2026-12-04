@@ -1,0 +1,25 @@
+{
+    "client_name": "Grid Decarbonization Focus",
+    "contact": "",
+    "dimension_weights": {
+        "public_health": 0.10,
+        "economic_development": 0.20,
+        "ecosystem_services": 0.10,
+        "community_benefits": 0.10,
+        "grid_reliability": 0.50
+    },
+    "enable_microsoft_overlay": false,
+    "thresholds": {
+        "min_composite_score": 45,
+        "require_ej_screening": false,
+        "ej_flag_percentile": 80,
+        "max_engagement_priority": "standard"
+    },
+    "output_preferences": {
+        "include_ej_report": false,
+        "include_stakeholder_map": false,
+        "include_microsoft_branding": false,
+        "pdf_footer": "Prepared by WSP Impact PPA Advisory"
+    },
+    "notes": "Client prioritizes maximum grid emission displacement and capacity value. Cost and grid impact are primary decision drivers."
+}

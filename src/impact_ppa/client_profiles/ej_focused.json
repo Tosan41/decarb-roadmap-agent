@@ -1,0 +1,25 @@
+{
+    "client_name": "EJ-Focused Client",
+    "contact": "",
+    "dimension_weights": {
+        "public_health": 0.25,
+        "economic_development": 0.15,
+        "ecosystem_services": 0.15,
+        "community_benefits": 0.35,
+        "grid_reliability": 0.10
+    },
+    "enable_microsoft_overlay": false,
+    "thresholds": {
+        "min_composite_score": 55,
+        "require_ej_screening": true,
+        "ej_flag_percentile": 70,
+        "max_engagement_priority": "critical"
+    },
+    "output_preferences": {
+        "include_ej_report": true,
+        "include_stakeholder_map": true,
+        "include_microsoft_branding": false,
+        "pdf_footer": "Prepared by WSP Impact PPA Advisory"
+    },
+    "notes": "Client has Justice40 commitments. All projects must include EJ screening regardless of location."
+}
