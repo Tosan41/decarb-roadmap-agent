@@ -1,5 +1,6 @@
 {
     "client_name": "Grid Decarbonization Focus",
+    "description": "Buyer focused on displacing the most grid emissions and adding firm capacity value. Weights grid & reliability at 50% and economic development at 20%, with no EJ screening requirement.",
     "contact": "",
     "dimension_weights": {
         "public_health": 0.10,
@@ -8,7 +9,7 @@
         "community_benefits": 0.10,
         "grid_reliability": 0.50
     },
-    "enable_microsoft_overlay": false,
+    "enable_enterprise_tech_buyer_overlay": false,
     "thresholds": {
         "min_composite_score": 45,
         "require_ej_screening": false,
@@ -18,7 +19,7 @@
     "output_preferences": {
         "include_ej_report": false,
         "include_stakeholder_map": false,
-        "include_microsoft_branding": false,
+        "include_client_branding": false,
         "pdf_footer": "Prepared by WSP Impact PPA Advisory"
     },
     "notes": "Client prioritizes maximum grid emission displacement and capacity value. Cost and grid impact are primary decision drivers."

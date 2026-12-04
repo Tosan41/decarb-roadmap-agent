@@ -1,4 +1,4 @@
-"""Unit tests for src/scoring/synthesis.py — synthesize() and apply_microsoft_overlay()."""
+"""Unit tests for src/scoring/synthesis.py — synthesize() and apply_enterprise_tech_buyer_overlay()."""
 
 import pytest
 from src.impact_ppa.demo_fixtures import (
@@ -11,7 +11,7 @@ from src.impact_ppa.scoring.ecosystem_services import score_ecosystem_services
 from src.impact_ppa.scoring.grid_reliability import score_grid_reliability
 from src.impact_ppa.scoring.public_health import score_public_health
 from src.impact_ppa.scoring.synthesis import (
-    DEFAULT_WEIGHTS, apply_microsoft_overlay, synthesize,
+    DEFAULT_WEIGHTS, apply_enterprise_tech_buyer_overlay, synthesize,
 )
 
 
@@ -190,58 +190,58 @@ class TestEngagementPriority:
 
 
 # ---------------------------------------------------------------------------
-# apply_microsoft_overlay()
+# apply_enterprise_tech_buyer_overlay()
 # ---------------------------------------------------------------------------
 
-class TestMicrosoftOverlay:
+class TestEnterpriseTechBuyerOverlay:
     def _overlay(self, **kwargs):
         project = kwargs.pop("project", base_project())
         health, econ, eco, comm, gr = _all_scores(project=project, **kwargs)
         synthesis = synthesize(health, econ, eco, comm, gr)
-        return apply_microsoft_overlay(synthesis, econ, comm, project)
+        return apply_enterprise_tech_buyer_overlay(synthesis, econ, comm, project)
 
     def test_returns_dict_with_overlay_key(self):
         result = self._overlay()
-        assert "microsoft_overlay" in result
+        assert "enterprise_tech_buyer_overlay" in result
 
     def test_overlay_has_required_keys(self):
-        overlay = self._overlay()["microsoft_overlay"]
+        overlay = self._overlay()["enterprise_tech_buyer_overlay"]
         for key in ("workforce_inclusion_index", "secondary_benefits_multiplier",
                     "secondary_benefits_value", "adjusted_gusn_npv", "enabled"):
             assert key in overlay, f"Missing overlay key '{key}'"
 
     def test_overlay_enabled_is_true(self):
-        assert self._overlay()["microsoft_overlay"]["enabled"] is True
+        assert self._overlay()["enterprise_tech_buyer_overlay"]["enabled"] is True
 
     def test_adjusted_npv_greater_than_base(self):
         result = self._overlay()
-        assert (result["microsoft_overlay"]["adjusted_gusn_npv"]
+        assert (result["enterprise_tech_buyer_overlay"]["adjusted_gusn_npv"]
                 > result["grand_unified_npv"])
 
     def test_secondary_value_is_80pct_of_econ_npv(self):
         """RIMS multiplier 1.8 → secondary = econ_npv × 0.8."""
         health, econ, eco, comm, gr = _all_scores()
         synthesis = synthesize(health, econ, eco, comm, gr)
-        apply_microsoft_overlay(synthesis, econ, comm, base_project())
+        apply_enterprise_tech_buyer_overlay(synthesis, econ, comm, base_project())
         expected_secondary = econ.monetized_npv * 0.8
-        assert (synthesis["microsoft_overlay"]["secondary_benefits_value"]
+        assert (synthesis["enterprise_tech_buyer_overlay"]["secondary_benefits_value"]
                 == pytest.approx(expected_secondary, rel=0.01))
 
     def test_workforce_inclusion_in_range(self):
-        score = self._overlay()["microsoft_overlay"]["workforce_inclusion_index"]
+        score = self._overlay()["enterprise_tech_buyer_overlay"]["workforce_inclusion_index"]
         assert 0 <= score <= 100
 
     def test_large_project_gets_higher_apprenticeship_component(self):
         """Projects ≥ 50 MW get apprenticeship_score=60; smaller get 30."""
         r_large = self._overlay(project=base_project(capacity_mw=100.0))
         r_small = self._overlay(project=base_project(capacity_mw=10.0))
-        assert (r_large["microsoft_overlay"]["workforce_inclusion_index"]
-                > r_small["microsoft_overlay"]["workforce_inclusion_index"])
+        assert (r_large["enterprise_tech_buyer_overlay"]["workforce_inclusion_index"]
+                > r_small["enterprise_tech_buyer_overlay"]["workforce_inclusion_index"])
 
     def test_synthesis_dict_mutated_in_place(self):
         health, econ, eco, comm, gr = _all_scores()
         synthesis = synthesize(health, econ, eco, comm, gr)
-        returned  = apply_microsoft_overlay(synthesis, econ, comm, base_project())
+        returned  = apply_enterprise_tech_buyer_overlay(synthesis, econ, comm, base_project())
         assert returned is synthesis   # same object, not a copy
 
 

@@ -1,5 +1,6 @@
 {
     "client_name": "Standard Corporate",
+    "description": "General corporate buyer with no single procurement priority. Weights all five dimensions equally (20% each) and does not require EJ screening.",
     "contact": "",
     "dimension_weights": {
         "public_health": 0.20,
@@ -8,7 +9,7 @@
         "community_benefits": 0.20,
         "grid_reliability": 0.20
     },
-    "enable_microsoft_overlay": false,
+    "enable_enterprise_tech_buyer_overlay": false,
     "thresholds": {
         "min_composite_score": 50,
         "require_ej_screening": false,
@@ -18,7 +19,7 @@
     "output_preferences": {
         "include_ej_report": false,
         "include_stakeholder_map": false,
-        "include_microsoft_branding": false,
+        "include_client_branding": false,
         "pdf_footer": "Prepared by WSP Impact PPA Advisory"
     },
     "notes": ""

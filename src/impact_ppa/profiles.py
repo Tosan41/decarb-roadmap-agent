@@ -18,6 +18,7 @@ _REQUIRED_WEIGHT_KEYS = {
 
 _DEFAULT_PROFILE = {
     "client_name": "Default",
+    "description": "",
     "contact": "",
     "dimension_weights": {
         "public_health": 0.20,
@@ -26,7 +27,7 @@ _DEFAULT_PROFILE = {
         "community_benefits": 0.20,
         "grid_reliability": 0.20,
     },
-    "enable_microsoft_overlay": False,
+    "enable_enterprise_tech_buyer_overlay": False,
     "thresholds": {
         "min_composite_score": 50,
         "require_ej_screening": False,
@@ -36,7 +37,7 @@ _DEFAULT_PROFILE = {
     "output_preferences": {
         "include_ej_report": False,
         "include_stakeholder_map": False,
-        "include_microsoft_branding": False,
+        "include_client_branding": False,
         "pdf_footer": "Prepared by Impact PPA Co-Benefits Agent",
     },
     "notes": "",
@@ -75,8 +76,8 @@ def load_profile(profile_path: str) -> dict:
 
 def list_profiles() -> list:
     """
-    Return a list of {filename, path, client_name} dicts for every .json
-    file found in client_profiles/.
+    Return a list of {filename, path, client_name, description} dicts for every
+    .json file found in client_profiles/.
     """
     profiles = []
     if not os.path.isdir(PROFILES_DIR):
@@ -92,6 +93,7 @@ def list_profiles() -> list:
                 "filename": filename,
                 "path": path,
                 "client_name": data.get("client_name", filename),
+                "description": data.get("description", ""),
             })
         except (OSError, json.JSONDecodeError):
             pass
@@ -108,14 +110,15 @@ def create_profile(
     Create a new client profile JSON and write it to disk.
 
     Extra kwargs accepted:
-        contact, microsoft_overlay, min_score, ej_screening,
+        description, contact, enterprise_tech_buyer_overlay, min_score, ej_screening,
         ej_percentile, engagement, ej_report, stakeholder_map, footer, notes
     """
     profile = {
         "client_name": client_name,
+        "description": kwargs.get("description", ""),
         "contact": kwargs.get("contact", ""),
         "dimension_weights": weights,
-        "enable_microsoft_overlay": kwargs.get("microsoft_overlay", False),
+        "enable_enterprise_tech_buyer_overlay": kwargs.get("enterprise_tech_buyer_overlay", False),
         "thresholds": {
             "min_composite_score": kwargs.get("min_score", 50),
             "require_ej_screening": kwargs.get("ej_screening", False),
@@ -125,7 +128,7 @@ def create_profile(
         "output_preferences": {
             "include_ej_report": kwargs.get("ej_report", False),
             "include_stakeholder_map": kwargs.get("stakeholder_map", False),
-            "include_microsoft_branding": False,
+            "include_client_branding": False,
             "pdf_footer": kwargs.get("footer", "Prepared by Impact PPA Co-Benefits Agent"),
         },
         "notes": kwargs.get("notes", ""),

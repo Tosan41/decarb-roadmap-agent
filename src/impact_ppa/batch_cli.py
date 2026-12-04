@@ -9,8 +9,8 @@ Usage:
     .venv/bin/python batch.py --input examples/sample_projects.csv
 
     .venv/bin/python batch.py --input rfp_bids.csv \\
-        --profile client_profiles/microsoft.json \\
-        --microsoft-overlay --comparison-only
+        --profile client_profiles/enterprise_tech_buyer.json \\
+        --enterprise-tech-buyer-overlay --comparison-only
 """
 
 import argparse
@@ -86,8 +86,8 @@ def _parse_args(argv=None):
                         help="Root output directory (default: output/batch/)")
     parser.add_argument("--profile",          default=None,
                         help="Client profile JSON path")
-    parser.add_argument("--microsoft-overlay", action="store_true",
-                        help="Enable Microsoft overlay for all projects")
+    parser.add_argument("--enterprise-tech-buyer-overlay", action="store_true",
+                        help="Enable Enterprise Tech Buyer overlay for all projects")
     parser.add_argument("--comparison-only",  action="store_true",
                         help="Skip individual PDFs; only generate comparison workbook")
     parser.add_argument("--formats",          nargs="+", default=["pdf", "excel"],
@@ -109,8 +109,8 @@ def main(argv=None):
     if args.profile:
         profile = load_profile(args.profile)
         weights = get_weights(profile)
-        if profile.get("enable_microsoft_overlay"):
-            args.microsoft_overlay = True
+        if profile.get("enable_enterprise_tech_buyer_overlay"):
+            args.enterprise_tech_buyer_overlay = True
         logger.info("Loaded profile: %s", profile.get("client_name", args.profile))
 
     # Load projects
@@ -140,7 +140,7 @@ def main(argv=None):
                 census_api_key=os.getenv("CENSUS_API_KEY", ""),
                 eia_api_key=os.getenv("EIA_API_KEY", ""),
                 weights=weights,
-                enable_microsoft_overlay=args.microsoft_overlay,
+                enable_enterprise_tech_buyer_overlay=args.enterprise_tech_buyer_overlay,
             )
         except Exception as exc:
             log_run_error(run_id, project.name, exc)

@@ -147,3 +147,34 @@ class TestNavigation:
         assert "Hamburg" in app.session_state["ppa_de_results"]["office"]["comparison"]["buyer"]["name"]
         app.switch_page(DECARB_PAGE).run()
         assert app.session_state["bld_name"] == "Munich Tower"
+
+
+class TestClientProfiles:
+    def test_description_shown_for_each_profile(self, app):
+        from src.impact_ppa.profiles import list_profiles
+        app.switch_page(PPA_PAGE).run()
+        options = app.selectbox(key="ppa_profile").options
+        assert "Enterprise Tech Buyer" in options and not any("microsoft" in o.lower() for o in options)
+        assert any("Set your own dimension weights" in c.value for c in app.sidebar.caption)
+        for p in list_profiles():
+            app.selectbox(key="ppa_profile").set_value(p["client_name"]).run()
+            _ok(app)
+            assert p["description"] and any(c.value == p["description"] for c in app.sidebar.caption)
+
+    def test_enterprise_tech_buyer_profile_applies_its_overlay_and_weights(self, app):
+        app.switch_page(PPA_PAGE).run()
+        app.selectbox(key="ppa_profile").set_value("Enterprise Tech Buyer").run()
+        app.radio(key="ppa_data_mode").set_value(DEMO).run()
+        app.button(key=SUBMIT_SINGLE).click().run()
+        _ok(app)
+        r = app.session_state["ppa_single_result"]
+        assert any("Community Benefits: 40%" in c.value for c in app.sidebar.caption)
+        assert r.composite_score > 0
+
+    def test_session_holding_the_old_profile_name_falls_back_to_custom(self, app):
+        """A session from before the rename still holds "Microsoft" (set server-side,
+        before this page has drawn the dropdown, as in a session that predates the deploy)."""
+        app.session_state["ppa_profile"] = "Microsoft"
+        app.switch_page(PPA_PAGE).run()
+        _ok(app)
+        assert app.selectbox(key="ppa_profile").value == "Custom"

@@ -2,7 +2,7 @@
 Main pipeline orchestrator — Section 6.
 
 Calls all API connectors, runs five-dimension scoring, synthesises results,
-and optionally applies the Microsoft overlay.
+and optionally applies the Enterprise Tech Buyer overlay.
 """
 
 from src.impact_ppa.models import (
@@ -19,7 +19,7 @@ from src.impact_ppa.scoring.economic_development import score_economic_developme
 from src.impact_ppa.scoring.ecosystem_services import score_ecosystem_services
 from src.impact_ppa.scoring.community_benefits import score_community_benefits
 from src.impact_ppa.scoring.grid_reliability import score_grid_reliability
-from src.impact_ppa.scoring.synthesis import apply_microsoft_overlay, synthesize
+from src.impact_ppa.scoring.synthesis import apply_enterprise_tech_buyer_overlay, synthesize
 
 
 def run_impact_analysis(
@@ -27,7 +27,7 @@ def run_impact_analysis(
     census_api_key: str,
     eia_api_key: str,
     weights: dict = None,
-    enable_microsoft_overlay: bool = False,
+    enable_enterprise_tech_buyer_overlay: bool = False,
     scope2_context=None,
 ) -> ImpactAnalysis:
     """
@@ -38,7 +38,7 @@ def run_impact_analysis(
     2. Pull contextual data from all API connectors.
     3. Run the five-dimension scoring engine.
     4. Synthesise composite score and Grand Unified Societal NPV.
-    5. Optionally apply the Microsoft community-benefits overlay.
+    5. Optionally apply the Enterprise Tech Buyer community-benefits overlay.
     6. Return a fully-populated ImpactAnalysis object.
     """
     # Step 1: Geocode to FIPS
@@ -103,9 +103,9 @@ def run_impact_analysis(
     # Step 4: Synthesise
     synthesis = synthesize(health, econ, eco, comm, grid, weights)
 
-    # Step 5: Microsoft overlay (optional)
-    if enable_microsoft_overlay:
-        apply_microsoft_overlay(synthesis, econ, comm, project)
+    # Step 5: Enterprise Tech Buyer overlay (optional)
+    if enable_enterprise_tech_buyer_overlay:
+        apply_enterprise_tech_buyer_overlay(synthesis, econ, comm, project)
 
     # Step 6: Assemble and return
     return ImpactAnalysis(

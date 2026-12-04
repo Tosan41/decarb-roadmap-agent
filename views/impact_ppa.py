@@ -166,12 +166,16 @@ with st.sidebar:
     st.header("Client configuration")
 
     profiles = list_profiles()
+    _desc = {p["client_name"]: p["description"] for p in profiles}
+    if S.ppa_profile not in _desc and S.ppa_profile != "Custom":
+        S.ppa_profile = "Custom"          # e.g. a session that still holds a renamed profile
     st.selectbox("Client profile", ["Custom"] + [p["client_name"] for p in profiles], key="ppa_profile")
+    st.caption(_desc.get(S.ppa_profile) or "Set your own dimension weights with the sliders below.")
 
     if S.ppa_profile != "Custom":
         profile = load_profile(next(p["path"] for p in profiles if p["client_name"] == S.ppa_profile))
         weights = profile["dimension_weights"]
-        ms_overlay = profile.get("enable_microsoft_overlay", False)
+        ms_overlay = profile.get("enable_enterprise_tech_buyer_overlay", False)
         st.info(f"Loaded: **{S.ppa_profile}**")
         if profile.get("notes"):
             st.caption(profile["notes"])
@@ -188,7 +192,7 @@ with st.sidebar:
             st.warning(f"Weights sum to {total:.2f} — must equal 1.00")
         else:
             st.success(f"Weights sum to {total:.2f} ✓")
-        st.checkbox("Enable Microsoft overlay", key="ppa_ms_overlay")
+        st.checkbox("Enable Enterprise Tech Buyer overlay", key="ppa_ms_overlay")
         ms_overlay = S.ppa_ms_overlay
 
     st.divider()

@@ -270,11 +270,11 @@ class TestRFPScorer:
 # ---------------------------------------------------------------------------
 
 class TestProfiles:
-    def test_load_microsoft_profile(self):
+    def test_load_enterprise_tech_buyer_profile(self):
         from src.impact_ppa.profiles import load_profile
-        path = os.path.join(os.path.dirname(__file__), "..", "..", "src", "impact_ppa", "client_profiles", "microsoft.json")
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "src", "impact_ppa", "client_profiles", "enterprise_tech_buyer.json")
         p = load_profile(path)
-        assert p["client_name"] == "Microsoft"
+        assert p["client_name"] == "Enterprise Tech Buyer"
         assert abs(sum(p["dimension_weights"].values()) - 1.0) < 0.01
 
     def test_load_all_profiles_valid(self):

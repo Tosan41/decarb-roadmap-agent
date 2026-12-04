@@ -80,7 +80,7 @@ def run_us(project: ProjectProfile, weights: dict, ms_overlay: bool = False,
             census_api_key="" if demo else api_key("CENSUS_API_KEY"),
             eia_api_key="" if demo else api_key("EIA_API_KEY"),
             weights=weights,
-            enable_microsoft_overlay=ms_overlay,
+            enable_enterprise_tech_buyer_overlay=ms_overlay,
         )
 
 

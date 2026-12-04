@@ -1,5 +1,6 @@
 {
     "client_name": "EJ-Focused Client",
+    "description": "Buyer with Justice40-style environmental-justice commitments. Weights community benefits (35%) and public health (25%) highest and screens every project for EJ, flagging communities from the 70th percentile.",
     "contact": "",
     "dimension_weights": {
         "public_health": 0.25,
@@ -8,7 +9,7 @@
         "community_benefits": 0.35,
         "grid_reliability": 0.10
     },
-    "enable_microsoft_overlay": false,
+    "enable_enterprise_tech_buyer_overlay": false,
     "thresholds": {
         "min_composite_score": 55,
         "require_ej_screening": true,
@@ -18,7 +19,7 @@
     "output_preferences": {
         "include_ej_report": true,
         "include_stakeholder_map": true,
-        "include_microsoft_branding": false,
+        "include_client_branding": false,
         "pdf_footer": "Prepared by WSP Impact PPA Advisory"
     },
     "notes": "Client has Justice40 commitments. All projects must include EJ screening regardless of location."

@@ -1,5 +1,6 @@
 {
-    "client_name": "Microsoft",
+    "client_name": "Enterprise Tech Buyer",
+    "description": "Large technology company buying renewable power at scale with a strong community-benefits commitment. Weights community benefits highest (40%), then grid & reliability (20%); applies the Enterprise Tech Buyer overlay (workforce inclusion index, regional secondary benefits) and requires EJ screening.",
     "contact": "Sustainability Procurement Team",
     "dimension_weights": {
         "public_health": 0.15,
@@ -8,7 +9,7 @@
         "community_benefits": 0.40,
         "grid_reliability": 0.20
     },
-    "enable_microsoft_overlay": true,
+    "enable_enterprise_tech_buyer_overlay": true,
     "thresholds": {
         "min_composite_score": 60,
         "require_ej_screening": true,
@@ -18,8 +19,8 @@
     "output_preferences": {
         "include_ej_report": true,
         "include_stakeholder_map": true,
-        "include_microsoft_branding": true,
-        "pdf_footer": "Prepared for Microsoft Sustainability Procurement"
+        "include_client_branding": true,
+        "pdf_footer": "Prepared for Enterprise Tech Buyer Sustainability Procurement"
     },
     "notes": "Client requires community benefit agreement for projects in EJ communities. Workforce inclusion index must be reported."
 }

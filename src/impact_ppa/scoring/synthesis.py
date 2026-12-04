@@ -6,8 +6,8 @@ synthesize()
     the monetised NPVs into the Grand Unified Societal NPV (GUSN NPV), after
     removing any quantity valued in more than one dimension (monetised_overlap).
 
-apply_microsoft_overlay()  [optional module]
-    Adds three Microsoft-specific scoring layers on top of the base synthesis:
+apply_enterprise_tech_buyer_overlay()  [optional module]
+    Adds three Enterprise Tech Buyer scoring layers on top of the base synthesis:
       1. Workforce inclusion index
       2. Secondary benefits multiplier (RIMS II regional input-output)
       3. Adjusted GUSN NPV
@@ -137,14 +137,14 @@ def synthesize(
     }
 
 
-def apply_microsoft_overlay(
+def apply_enterprise_tech_buyer_overlay(
     synthesis: dict,
     econ:      DimensionScore,
     comm:      DimensionScore,
     project:   ProjectProfile,
 ) -> dict:
     """
-    Apply Microsoft-specific community benefits framework (Section 5.2).
+    Apply Enterprise Tech Buyer community benefits framework (Section 5.2).
 
     Adds three layers on top of the base synthesis dict and returns the
     augmented dict (the input dict is mutated in place and also returned).
@@ -172,7 +172,7 @@ def apply_microsoft_overlay(
     Returns
     -------
     dict
-        The same synthesis dict with a ``microsoft_overlay`` key added.
+        The same synthesis dict with a ``enterprise_tech_buyer_overlay`` key added.
     """
     # Workforce inclusion index (0–100)
     local_hiring_potential = min(
@@ -186,7 +186,7 @@ def apply_microsoft_overlay(
     secondary_value  = econ.monetized_npv * (_RIMS_MULTIPLIER - 1)
     adjusted_gusn    = synthesis["grand_unified_npv"] + secondary_value
 
-    synthesis["microsoft_overlay"] = {
+    synthesis["enterprise_tech_buyer_overlay"] = {
         "workforce_inclusion_index":    round(workforce_inclusion, 1),
         "secondary_benefits_multiplier": _RIMS_MULTIPLIER,
         "secondary_benefits_value":      round(secondary_value),

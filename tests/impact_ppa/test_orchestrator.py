@@ -174,21 +174,21 @@ class TestCustomWeights:
 
 
 # ---------------------------------------------------------------------------
-# Microsoft overlay
+# Enterprise Tech Buyer overlay
 # ---------------------------------------------------------------------------
 
-class TestMicrosoftOverlay:
+class TestEnterpriseTechBuyerOverlay:
     def _run_overlay(self):
         patches = _patch_apis()
         with patches[0], patches[1], patches[2], patches[3], patches[4]:
             return run_impact_analysis(
                 base_project(), "key", "key",
-                enable_microsoft_overlay=True,
+                enable_enterprise_tech_buyer_overlay=True,
             )
 
     def test_overlay_not_present_by_default(self):
         r = _run_mocked()
-        # ImpactAnalysis has no microsoft_overlay field — check via
+        # ImpactAnalysis has no enterprise_tech_buyer_overlay field — check via
         # dimension scores that the base run works cleanly
         assert r.composite_score >= 0
 
