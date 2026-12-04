@@ -14,7 +14,16 @@ import sys
 import streamlit as st
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ROOT)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+# A deploy that updates files in a running process must not leave pages calling the
+# previous commit's modules (src/stale_modules.py).
+from src.stale_modules import purge_stale_modules
+
+if _dropped := purge_stale_modules(ROOT):
+    print(f"[veridis] source changed since import — reloading {len(_dropped)} project modules",
+          file=sys.stderr)
 
 try:   # local API keys for the Impact PPA live mode; Streamlit Cloud uses secrets instead
     from dotenv import load_dotenv
