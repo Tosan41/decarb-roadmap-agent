@@ -1060,9 +1060,9 @@ def _procurement_button(rm, view: str, key: str) -> None:
             return
     h = cache[view][1]
     t = h["totals"]
-    txt = f"Post-retrofit grid electricity: **{t['post_retrofit_grid_demand_kwh']:,} kWh/yr**"
+    txt = f"Post-retrofit electricity demand: **{t['post_retrofit_grid_demand_kwh']:,} kWh/yr**"
     if t["onsite_generation_kwh"]:
-        txt += (f" · net of on-site generation: **{t['net_grid_demand_kwh']:,} kWh/yr** "
+        txt += (f" · forecast grid imports after on-site generation: **{t['net_grid_demand_kwh']:,} kWh/yr** "
                 f"({t['onsite_generation_kwh']:,} kWh/yr self-used)")
     c_txt, c_btn = st.columns([3, 2], vertical_alignment="center")
     c_txt.markdown(f"{txt}  \n<span style='font-size:12px'>Scenario {h['scenario_id']} · "

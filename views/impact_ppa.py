@@ -66,6 +66,8 @@ _PPA_DEFAULTS: dict = {
     "ppa_de_carbon":    300.0,
     "ppa_de_mef_on":    False,
     "ppa_de_mef":       0.40,
+    "ppa_de_existing_mwh": 0.0,              # buyer load already covered by existing contracts
+    "ppa_de_bid_sizing":   ui.SIZING_AUTO,
     # Buyer demand imported from a Decarb scenario (keys reset when a new import arrives)
     "ppa_de_buyer_src":   "manual",
     "ppa_de_imp_mwh":     1.0,
@@ -126,19 +128,23 @@ if handoff:
     _gen = _t["onsite_generation_kwh"]
     st.info(
         f"**Demand imported from Decarb Scenario {handoff['scenario_id']}** — {handoff_title(handoff)}. "
-        f"**{_t['net_grid_demand_kwh']:,} kWh/yr** post-retrofit grid demand"
-        + (f" (net of {_gen:,} kWh/yr on-site generation; {_t['post_retrofit_grid_demand_kwh']:,} kWh/yr "
-           "before it)." if _gen else ".")
+        f"**{_t['net_grid_demand_kwh']:,} kWh/yr** forecast grid imports after on-site generation "
+        f"({ui.scenario_basis(handoff)}). "
+        + (f"{ui.LABEL_POST_RETROFIT}: {_t['post_retrofit_grid_demand_kwh']:,} kWh/yr, less {_gen:,} kWh/yr "
+           "on-site generation." if _gen else
+           f"No on-site generation in the scenario, so this equals the {ui.LABEL_POST_RETROFIT.lower()}.")
     )
-    st.markdown("**Procurement sizing** — annual figures from the decarb scenario")
+    st.markdown(f"**Procurement sizing** — annual figures from the decarb scenario ({ui.scenario_basis(handoff)})")
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Annual MWh to procure", f"{_t['net_grid_demand_kwh'] / 1000:,.1f}",
-              help="Post-retrofit grid electricity net of the scenario's on-site generation.")
-    m2.metric("Post-retrofit grid demand", f"{_t['post_retrofit_grid_demand_kwh'] / 1000:,.1f} MWh")
+    m1.metric(ui.LABEL_GRID_IMPORTS, f"{_t['net_grid_demand_kwh'] / 1000:,.1f} MWh",
+              help=f"{ui.LABEL_POST_RETROFIT} less the scenario's self-used on-site generation: "
+                   "the annual volume to procure.")
+    m2.metric(ui.LABEL_POST_RETROFIT, f"{_t['post_retrofit_grid_demand_kwh'] / 1000:,.1f} MWh",
+              help="Total electricity the buildings need after the scenario's measures, before on-site generation.")
     m3.metric("On-site generation (self-used)", f"{_gen / 1000:,.1f} MWh")
     _base = _t["baseline_grid_kwh"]
     m4.metric("Baseline grid electricity", f"{_base / 1000:,.1f} MWh",
-              f"{(_t['net_grid_demand_kwh'] - _base) / max(_base, 1):+.0%} to procure vs baseline",
+              f"{(_t['net_grid_demand_kwh'] - _base) / max(_base, 1):+.0%} grid imports vs baseline",
               delta_color="off")
     with st.expander(f"Scenario details — {handoff['scenario_label']}"):
         st.caption(f"Client: {handoff['client_name']} · analysis date {handoff['analysis_date']} · "
@@ -147,9 +153,9 @@ if handoff:
             "Building": s["building"], "Type": s["building_type"], "Location": s["location_text"],
             "Grid region": s["grid_region"] or "not determined",
             "Baseline grid kWh/yr": s["baseline_grid_kwh"],
-            "Post-retrofit grid kWh/yr": s["post_retrofit_grid_demand_kwh"],
+            f"{ui.LABEL_POST_RETROFIT} kWh/yr": s["post_retrofit_grid_demand_kwh"],
             "On-site generation kWh/yr": s["onsite_generation_kwh"],
-            "Net grid kWh/yr": s["net_grid_demand_kwh"], "Measures": s["measure_count"],
+            "Forecast grid imports kWh/yr": s["net_grid_demand_kwh"], "Measures": s["measure_count"],
         } for s in handoff["sites"]]), width="stretch", hide_index=True)
         if handoff["measures"]:
             st.markdown("**Measures in the scenario**")
@@ -441,6 +447,157 @@ _CASE_LABELS = {
     "flat_24_7":   "Flat 24/7 — synthetic flat shape",
 }
 
+def _mwh(v: float) -> str:
+    return f"{v:,.1f}" if abs(v) < 10_000 else f"{v:,.0f}"
+
+
+def _render_de_results(r: dict, comp: dict, src: dict | None, case: str, fname: str) -> None:
+    """Results of one comparison, in reading order: how much do we need, how does each
+    bid fit, what are the trade-offs and missing evidence — then the detail."""
+    ps = comp["procurement_summary"]
+    kt = ps["key_tradeoffs"]
+    bids = comp["bids"]
+    names = [b["name"] for b in bids]
+
+    # ── 1 · Procurement summary ──────────────────────────────────────
+    st.subheader("1 · Procurement summary")
+    cards = []
+    if ps["post_retrofit_electricity_demand_mwh"] is not None:
+        cards += [(ui.LABEL_POST_RETROFIT, ps["post_retrofit_electricity_demand_mwh"],
+                   "Total electricity the buildings need after the scenario's measures."),
+                  (ui.LABEL_GRID_IMPORTS, ps["forecast_grid_imports_after_onsite_generation_mwh"],
+                   "Post-retrofit electricity demand less self-used on-site generation.")]
+    if src is None or src["consumption_overridden"] or src["hourly_profile"] == "uploaded hourly profile":
+        cards.append(("Buyer demand in this comparison", ps["buyer_demand_used_mwh"], None))
+    if ps["existing_contracts_mwh"]:
+        cards += [("Covered by existing contracts", ps["existing_contracts_mwh"], None),
+                  ("Remaining volume to procure", ps["remaining_volume_to_procure_mwh"],
+                   "Buyer demand in this comparison less existing contracts; bid fit is measured against it.")]
+    for col, (label, v, hlp) in zip(st.columns(len(cards)), cards):
+        col.metric(label, f"{_mwh(v)} MWh/yr", help=hlp)
+    st.caption(f"**Basis:** {ps['demand_source']} — {ps['forecast_basis']} · **Buyer:** {comp['buyer']['name']} · "
+               f"load profile: {comp['buyer']['load_profile']} · **Deliverability rule:** "
+               f"{comp['deliverability_rule']['name']} [{comp['deliverability_rule']['status']}]")
+    if src:
+        st.caption(f"Source: Decarb scenario {src['scenario_id']} — {src['scenario']}; "
+                   f"{src['annual_consumption_used_mwh']:,.1f} MWh/yr used "
+                   + ("(overridden; " if src["consumption_overridden"] else "(as imported; ")
+                   + f"imported {src['imported_net_grid_demand_mwh']:,.1f}). Hourly profile: "
+                   f"{src['hourly_profile']}. The scenario ID is in every export below.")
+
+    # ── 2 · Bid fit ──────────────────────────────────────────────────
+    st.subheader("2 · Bid fit")
+    st.dataframe(pd.DataFrame([{
+        "Bid": f["bid"],
+        "Technology · instrument": f"{f['technology']} · {f['instrument']}",
+        "Contracted volume (MWh/yr)": _mwh(f["contracted_mwh_yr"]),
+        "Indicative annual coverage (% of buyer demand)": f"{f['indicative_annual_coverage_pct']:,.1f}%",
+        "Surplus (+) / shortfall (−) (MWh/yr)": f"{f['surplus_shortfall_mwh_yr']:+,.1f}",
+        "Hourly matching": ps["hourly_matching"][f["bid"]]["label"],
+    } for f in ps["bid_fit"]]), width="stretch", hide_index=True)
+    notes = []
+    if ps["bid_sizing"]["mode"] == "scaled":
+        notes.append("**Demo sizing:** the illustrative bids are scaled pro rata ("
+                     + ", ".join(f"{n} offered {v:,} MWh/yr" for n, v in ps["bid_sizing"]["offered_contracted_mwh"].items())
+                     + ") so their average contracted volume equals the remaining volume. Co-benefit and "
+                       "Scope 2 evidence findings are unchanged; volumes, hourly matching and monetised items scale.")
+    if any(f["oversized"] for f in ps["bid_fit"]):
+        notes.append(f"⚠️ **Oversized:** a bid contracts more than {ui.OVERSIZED_FACTOR}× the remaining "
+                     "volume, so coverage and surplus mostly reflect bid size. Choose *Scaled to the remaining "
+                     "volume* under Bid volumes for a demo comparison.")
+    notes.append("Surplus/shortfall is measured against the remaining volume to procure. Annual volumes only — "
+                 "see the hourly column for the time match.")
+    for n in notes:
+        st.caption(n)
+
+    # ── 3 · Key trade-offs ───────────────────────────────────────────
+    st.subheader("3 · Key trade-offs")
+    st.markdown(kt["headline"])
+    st.caption(f"**Buyer profile:** {ps['buyer_profile']} · **Weights applied:** "
+               + ", ".join(f"{d.replace('_', ' ')} {w:.0%}" for d, w in ps["weights_applied"].items()))
+    if kt["buyer_side_gaps"]:
+        st.caption("**Buyer-side gaps (apply to every bid):** " + "; ".join(kt["buyer_side_gaps"]))
+    for col, b in zip(st.columns(len(bids)), bids):
+        v = kt["bids"][b["name"]]
+        hm = ps["hourly_matching"][b["name"]]
+        ov = b["cobenefits"]["overlap_check"]
+        with col, st.container(border=True):
+            st.markdown(f"**{b['name']}**")
+            st.caption(f"{b['summary']['technology']} · {b['summary']['instrument']}")
+            m1, m2 = st.columns(2)
+            cs = b["cobenefits"]["assessment"]["composite_score"]
+            m1.metric("Co-benefit composite", "—" if cs is None else f"{cs:.1f}")
+            if hm["assessed"]:
+                m2.metric(f"Hourly matched ({hm['load_profile_kind']} load)", f"{hm['matched_pct_no_storage']}%",
+                          help=f"PROPOSED view, without storage. Load profile: {hm['load_profile']}")
+                st.caption(f"Hourly matching: {hm['load_profile_kind']} load profile; {hm['detail']}.")
+            else:
+                m2.markdown(f"**{ui.HOURLY_NOT_ASSESSED}**")
+                m2.caption(hm["detail"])
+            st.markdown("**Reasons to consider**\n" + "\n".join(f"- {x}" for x in v["reasons_to_consider"]))
+            st.markdown("**Top evidence gaps**\n" + ("\n".join(f"- {x}" for x in v["top_evidence_gaps"])
+                                                      or "- none identified"))
+            if v["evidence_gap_count"] > len(v["top_evidence_gaps"]):
+                st.caption(f"+{v['evidence_gap_count'] - len(v['top_evidence_gaps'])} more in Detailed evidence")
+            st.caption("**ADOPTED (2015):** " + b["scope2_accounting"]["adopted_view"]["instrument_qualification"]["summary"]
+                       + " · **Additionality:** " + b["electricity_system"]["additionality"]["conclusion"]
+                       + f" · **Monetised (€/yr):** {ov['gross_sum_all_items']:,.0f} gross → "
+                       f"{ov['combined_after_overlap_check']:,.0f} after overlap check")
+
+    # ── 4 · Detailed evidence ────────────────────────────────────────
+    st.subheader("4 · Detailed evidence")
+    checklist = pd.DataFrame(r["checklist"])
+    with st.expander("Scope 2 evidence checklist"):
+        t_ad, t_pr, t_pe = st.tabs(["Adopted guidance (GHG Protocol 2015)", "Proposed (draft — not adopted)",
+                                    "Project evidence (additionality)"])
+        for tab, view in ((t_ad, "ADOPTED 2015"), (t_pr, "PROPOSED"), (t_pe, "Project evidence")):
+            with tab:
+                st.dataframe(checklist[checklist["view"] == view].drop(columns="view"),
+                             width="stretch", hide_index=True)
+        st.caption("Adopted = GHG Protocol Scope 2 Guidance (2015), in force. Proposed = public consultation "
+                   "draft (Oct 2025) and TWG direction — shown separately because it is not adopted.")
+    with st.expander("Co-benefits by dimension, with gaps"):
+        dims = bids[0]["cobenefits"]["assessment"]["dimensions"]
+        rows = []
+        for d in dims:
+            row = {"Dimension": d.replace("_", " ").capitalize(), "Weight": f"{dims[d]['weight']:.0%}"}
+            for b in bids:
+                v = b["cobenefits"]["assessment"]["dimensions"][d]
+                row[f"{b['name']} — score"] = "—" if v["score"] is None else f"{v['score']:.1f}"
+                row[f"{b['name']} — coverage"] = v["indicator_coverage"]
+                row[f"{b['name']} — gaps"] = "; ".join(v["gaps"]) or "—"
+            rows.append(row)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        for b in bids:
+            ov = b["cobenefits"]["overlap_check"]
+            st.caption(f"**{b['name']}** — composite: {b['cobenefits']['assessment']['composite_basis']}. "
+                       f"Monetised: {ov['gross_sum_all_items']:,.0f} {ov['currency']}/yr gross → "
+                       f"{ov['combined_after_overlap_check']:,.0f} after overlap check.")
+    with st.expander("Weight sensitivity"):
+        sens = comp["weight_sensitivity"]
+        st.caption(f"Co-benefit ranking ({sens['base_weight_set']}): " + " > ".join(sens["base_ranking"]) +
+                   (f" — changes under: {', '.join(sens['weight_sets_that_change_ranking'])}"
+                    if sens["ranking_changes"] else " — stable across all standard weight sets"))
+        st.dataframe(pd.DataFrame([{"Weight set": n, "Ranking": " > ".join(x["ranking"]),
+                                    **{f"{k} composite": round(c, 1) for k, c in x["composites"].items()}}
+                                   for n, x in sens["rankings"].items()]), width="stretch", hide_index=True)
+    with st.expander("Source register"):
+        st.dataframe(pd.DataFrame(comp["sources"])[["id", "title", "publisher", "version", "jurisdiction",
+                                                     "effective_date", "status", "verification", "url"]],
+                     width="stretch", hide_index=True)
+    with st.expander("Full comparison report"):
+        st.markdown(r["markdown"])
+
+    d1, d2, d3 = st.columns(3)
+    d1.download_button("📄 Report (Markdown)", data=r["markdown"], file_name=f"{fname}.md",
+                       mime="text/markdown", width="stretch", key=f"ppa_de_dl_md_{case}")
+    d2.download_button("🧾 Full results (JSON)", data=r["json"], file_name=f"{fname}.json",
+                       mime="application/json", width="stretch", key=f"ppa_de_dl_json_{case}")
+    d3.download_button("✅ Evidence checklist (CSV)", data=checklist.to_csv(index=False),
+                       file_name=f"{fname}_evidence_checklist.csv", mime="text/csv",
+                       width="stretch", key=f"ppa_de_dl_csv_{case}")
+
+
 with tab_de:
     st.warning(
         "**Illustrative pilot.** Both bids are ILLUSTRATIVE — not real projects, developers or offers. "
@@ -465,11 +622,11 @@ with tab_de:
                        + ", ".join(s["building"] for s in _imp_sites) + ".")
         b1, b2 = st.columns(2)
         with b1:
-            st.number_input("Annual consumption to procure (MWh/yr)", min_value=0.001, step=1.0,
+            st.number_input("Buyer demand for this comparison (MWh/yr)", min_value=0.001, step=1.0,
                             format="%.1f", key="ppa_de_imp_mwh",
                             disabled=S.ppa_de_imp_profile == ui.IMPORT_UPLOAD)
             _over = abs(S.ppa_de_imp_mwh - _imp_mwh) > 0.05
-            st.caption(f"Imported: {_imp_mwh:,.1f} MWh/yr net grid demand"
+            st.caption(f"Imported: {_imp_mwh:,.1f} MWh/yr {ui.LABEL_GRID_IMPORTS.lower()}"
                        + (" — **overridden**" if _over and S.ppa_de_imp_profile != ui.IMPORT_UPLOAD else ""))
             st.text_input("Buyer load location", key="ppa_de_imp_loc")
         with b2:
@@ -502,12 +659,6 @@ with tab_de:
         else:
             st.warning("**ESTIMATE.** A representative shape scaled to the annual demand. It is not this "
                        "building's metered load, and the report and exports label it as an estimate.")
-        _bid_mwh = [b.contracted_annual_mwh for b in ui.pilot_bids()]
-        if S.ppa_de_imp_mwh < 0.5 * min(_bid_mwh):
-            st.warning(f"**Sizing:** the two illustrative pilot bids contract "
-                       f"{' and '.join(f'{v:,.0f}' for v in _bid_mwh)} MWh/yr, which is many times the "
-                       f"{S.ppa_de_imp_mwh:,.1f} MWh/yr to procure. Volume coverage and hourly matching "
-                       "will show the bids oversized for this buyer.")
 
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -517,7 +668,7 @@ with tab_de:
             st.selectbox("Buyer city", sorted(ui.GERMAN_CITIES), key="ppa_de_city")
     with c2:
         if not imported:
-            st.number_input("Buyer annual consumption (MWh)", min_value=1_000.0, step=10_000.0,
+            st.number_input("Buyer annual consumption (MWh)", min_value=1.0, step=1_000.0,
                             format="%.0f", key="ppa_de_mwh")
         st.selectbox("Deliverability rule", sorted(ui.DE_RULES),
                      format_func=lambda k: f"{ui.DE_RULES[k].name} — {ui.DE_RULES[k].status_label.split(' (')[0]}",
@@ -531,9 +682,24 @@ with tab_de:
         st.number_input("Marginal EF (tCO₂/MWh) — ASSUMPTION", min_value=0.0, max_value=2.0, step=0.05,
                         format="%.3f", key="ppa_de_mef", disabled=not S.ppa_de_mef_on)
 
+    e1, e2 = st.columns(2)
+    e1.number_input("Already covered by existing contracts (MWh/yr)", min_value=0.0, step=10.0,
+                    format="%.1f", key="ppa_de_existing_mwh",
+                    help="Load already covered by PPAs, green tariffs or certificates you hold. "
+                         "Bid fit is measured against the remaining volume.")
+    e2.selectbox("Bid volumes", [ui.SIZING_AUTO, ui.SIZING_OFFERED, ui.SIZING_SCALED], key="ppa_de_bid_sizing",
+                 format_func={
+                     ui.SIZING_AUTO: "Auto — scale the demo bids when they dwarf the buyer",
+                     ui.SIZING_OFFERED: "As offered (illustrative ~90–95 GWh/yr contracted)",
+                     ui.SIZING_SCALED: "Scaled to the remaining volume (demo)"}.get,
+                 help="The pilot bids are illustrative utility-scale offers. Scaling sizes both pro rata "
+                      "(relative sizes kept) so a building or small portfolio sees a real trade-off; "
+                      "co-benefit and Scope 2 evidence findings do not change.")
+
     if st.button("Run bid comparison", type="primary", width="stretch", key="ppa_btn_de") and _weights_ok():
         _opts = dict(carbon_value=S.ppa_de_carbon if S.ppa_de_carbon_on else None,
-                     marginal_ef=S.ppa_de_mef if S.ppa_de_mef_on else None, weights=weights)
+                     marginal_ef=S.ppa_de_mef if S.ppa_de_mef_on else None, weights=weights,
+                     existing_mwh=S.ppa_de_existing_mwh, sizing=S.ppa_de_bid_sizing, client_profile=S.ppa_profile)
         try:
             if imported:
                 buyer = ui.imported_buyer(
@@ -554,16 +720,6 @@ with tab_de:
 
     de_results = S.get("ppa_de_results")
     if de_results:
-        if len(de_results) > 1:
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-                for case, r in de_results.items():
-                    zf.writestr(f"{case}.md", r["markdown"])
-                    zf.writestr(f"{case}.json", r["json"])
-            st.download_button("🗂 Download all load cases (ZIP: Markdown + JSON)", data=buf.getvalue(),
-                               file_name="de_pilot.zip", mime="application/zip", width="stretch",
-                               key="ppa_de_dl_zip")
-
         def _case_label(c: str) -> str:
             src = de_results[c]["comparison"].get("source_scenario")
             return f"Decarb scenario {src['scenario_id']}" if src else _CASE_LABELS[c]
@@ -574,53 +730,14 @@ with tab_de:
             src = comp.get("source_scenario")
             fname = f"de_pilot_{src['scenario_id']}" if src else case
             with case_tab:
-                if src:
-                    st.success(f"**Source: Decarb scenario {src['scenario_id']}** — {src['scenario']}. "
-                               f"{src['annual_consumption_used_mwh']:,.1f} MWh/yr used "
-                               + ("(overridden; " if src["consumption_overridden"] else "(as imported; ")
-                               + f"imported {src['imported_net_grid_demand_mwh']:,.1f}). Hourly profile: "
-                               f"{src['hourly_profile']}. The scenario ID is in every export below.")
-                st.caption(f"**Buyer:** {comp['buyer']['name']} — {comp['buyer']['annual_consumption_mwh']:,.0f} "
-                           f"MWh/yr · load profile: {comp['buyer']['load_profile']}")
-                st.caption(f"**Deliverability rule:** {comp['deliverability_rule']['name']} "
-                           f"[{comp['deliverability_rule']['status']}]")
-                bid_cols = st.columns(len(comp["bids"]))
-                for col, b in zip(bid_cols, comp["bids"]):
-                    hm = b["scope2_accounting"]["proposed_view"]["hourly_matching"]
-                    ov = b["cobenefits"]["overlap_check"]
-                    with col:
-                        st.markdown(f"**{b['name']}**")
-                        st.caption(f"{b['summary']['technology']} · {b['summary']['instrument']} · "
-                                   f"{b['summary']['contracted_annual_mwh']:,} MWh/yr contracted")
-                        m1, m2 = st.columns(2)
-                        cs = b["cobenefits"]["assessment"]["composite_score"]
-                        m1.metric("Co-benefit composite", "—" if cs is None else f"{cs:.1f}")
-                        m2.metric("Hourly matched (no storage)",
-                                  "open" if hm["matched_pct_no_storage"] is None else f"{hm['matched_pct_no_storage']}%",
-                                  help="PROPOSED view — " + ("; ".join(hm["reasons_not_quantified"]) or hm["status"]))
-                        st.caption("**ADOPTED (2015):** " +
-                                   b["scope2_accounting"]["adopted_view"]["instrument_qualification"]["summary"])
-                        st.caption("**Additionality:** " + b["electricity_system"]["additionality"]["conclusion"])
-                        st.caption(f"**Monetised (€/yr):** {ov['gross_sum_all_items']:,.0f} gross → "
-                                   f"{ov['combined_after_overlap_check']:,.0f} after overlap check")
+                _render_de_results(r, comp, src, case, fname)
 
-                sens = comp["weight_sensitivity"]
-                st.caption(f"**Co-benefit ranking ({sens['base_weight_set']}):** " + " > ".join(sens["base_ranking"]) +
-                           (f" — changes under: {', '.join(sens['weight_sets_that_change_ranking'])}"
-                            if sens["ranking_changes"] else " — stable across all standard weight sets"))
-
-                st.markdown("**Evidence checklist**")
-                checklist = pd.DataFrame(r["checklist"])
-                st.dataframe(checklist, width="stretch", hide_index=True)
-
-                with st.expander("Full comparison report"):
-                    st.markdown(r["markdown"])
-
-                d1, d2, d3 = st.columns(3)
-                d1.download_button("📄 Report (Markdown)", data=r["markdown"], file_name=f"{fname}.md",
-                                   mime="text/markdown", width="stretch", key=f"ppa_de_dl_md_{case}")
-                d2.download_button("🧾 Full results (JSON)", data=r["json"], file_name=f"{fname}.json",
-                                   mime="application/json", width="stretch", key=f"ppa_de_dl_json_{case}")
-                d3.download_button("✅ Evidence checklist (CSV)", data=checklist.to_csv(index=False),
-                                   file_name=f"{fname}_evidence_checklist.csv", mime="text/csv",
-                                   width="stretch", key=f"ppa_de_dl_csv_{case}")
+        if len(de_results) > 1:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for case, r in de_results.items():
+                    zf.writestr(f"{case}.md", r["markdown"])
+                    zf.writestr(f"{case}.json", r["json"])
+            st.download_button("🗂 Download all load cases (ZIP: Markdown + JSON)", data=buf.getvalue(),
+                               file_name="de_pilot.zip", mime="application/zip", width="stretch",
+                               key="ppa_de_dl_zip")

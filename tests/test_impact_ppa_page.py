@@ -33,6 +33,7 @@ class TestEngineGlue:
             pilot_cli.main(["--out", tmp, "--load-case", "office"])
             cli = json.loads((Path(tmp) / "office.json").read_text())
         page = json.loads(ui.run_de_pilot("office")["json"])
+        assert page.pop("procurement_summary")["bid_sizing"]["mode"] == "as_offered"   # added by the page layer
         assert page == cli
 
     def test_de_pilot_carbon_none_and_rules(self):
@@ -75,6 +76,59 @@ class TestEngineGlue:
         assert ui.api_key("EIA_API_KEY") == ""
 
 
+class TestResultsSummary:
+    """Procurement summary, bid fit and key trade-offs: a layout layer over the engine."""
+
+    def test_scaling_keeps_findings_and_gives_a_real_volume_comparison(self):
+        offered = ui.run_de_pilot("office", annual_mwh=1_500, sizing=ui.SIZING_OFFERED)["comparison"]
+        scaled = ui.run_de_pilot("office", annual_mwh=1_500, sizing=ui.SIZING_AUTO)["comparison"]
+        ps = scaled["procurement_summary"]
+        assert ps["bid_sizing"]["mode"] == "scaled"
+        assert all(50 < f["indicative_annual_coverage_pct"] < 150 and not f["oversized"] for f in ps["bid_fit"])
+        assert {f["fit"] for f in ps["bid_fit"]} == {"surplus", "shortfall"}
+        assert all(f["oversized"] for f in offered["procurement_summary"]["bid_fit"])
+        for a, b in zip(offered["bids"], scaled["bids"]):     # scoring and evidence unchanged
+            assert a["cobenefits"]["assessment"]["composite_score"] == b["cobenefits"]["assessment"]["composite_score"]
+            assert [c["finding"] for c in a["scope2_accounting"]["adopted_view"]["checks"]] == \
+                   [c["finding"] for c in b["scope2_accounting"]["adopted_view"]["checks"]]
+            assert "DEMO SIZING" in b["data_label"]
+        assert offered["weight_sensitivity"]["base_ranking"] == scaled["weight_sensitivity"]["base_ranking"]
+
+    def test_auto_keeps_bids_as_offered_for_a_large_buyer(self):
+        ps = ui.run_de_pilot("office", annual_mwh=100_000, sizing=ui.SIZING_AUTO)["comparison"]["procurement_summary"]
+        assert ps["bid_sizing"]["mode"] == "as_offered"
+        assert [f["indicative_annual_coverage_pct"] for f in ps["bid_fit"]] == [90.0, 95.0]
+
+    def test_existing_contracts_leave_a_remaining_volume(self):
+        ps = ui.run_de_pilot("annual_only", annual_mwh=100_000, existing_mwh=20_000)["comparison"]["procurement_summary"]
+        assert ps["remaining_volume_to_procure_mwh"] == 80_000
+        assert [f["surplus_shortfall_mwh_yr"] for f in ps["bid_fit"]] == [10_000, 15_000]
+
+    def test_hourly_labels(self):
+        annual = ui.run_de_pilot("annual_only")
+        hm = annual["comparison"]["procurement_summary"]["hourly_matching"]
+        assert {h["label"] for h in hm.values()} == {ui.HOURLY_NOT_ASSESSED}
+        hourly_row = next(r for r in annual["checklist"] if r["item"] == "Hourly matching")
+        assert all(v.startswith(ui.HOURLY_NOT_ASSESSED) for k, v in hourly_row.items() if "(" in k)
+        md_hourly = [l for l in annual["markdown"].splitlines()
+                     if l.startswith(("| Hourly matching |", "| PROPOSED: hourly matched %"))]
+        assert len(md_hourly) == 3 and not any("open" in l.lower() for l in md_hourly)
+        office = ui.run_de_pilot("office")["comparison"]["procurement_summary"]["hourly_matching"]
+        wind, solar = office.values()
+        assert wind["load_profile_kind"] == "modelled" and not wind["storage_dispatch_included"]
+        assert solar["storage_dispatch_included"] and "storage dispatch" in solar["detail"]
+
+    def test_trade_offs_give_each_bid_a_reason_and_come_before_the_detail(self):
+        r = ui.run_de_pilot("office", client_profile="Enterprise Tech Buyer")
+        kt = r["comparison"]["procurement_summary"]["key_tradeoffs"]
+        assert "leads on co-benefits" in kt["headline"] and "stronger Scope 2 evidence" in kt["headline"]
+        assert all(v["reasons_to_consider"] and v["top_evidence_gaps"] for v in kt["bids"].values())
+        md = r["markdown"]
+        order = [md.index(h) for h in ("## Procurement summary", "## Bid fit", "## Key trade-offs",
+                                        "## Side-by-side", "## Evidence checklist")]
+        assert order == sorted(order) and "Enterprise Tech Buyer" in md
+
+
 # ── Streamlit pages ──────────────────────────────────────────────────
 
 @pytest.fixture
@@ -105,6 +159,9 @@ class TestNavigation:
         assert list(app.session_state["ppa_de_results"]) == ["annual_only", "office", "flat_24_7"]
         keys = {d.proto.id for d in app.get("download_button")}
         assert len(keys) == 1 + 3 * 3 + 1   # zip + md/json/csv per case + sample CSV
+        heads = [h.value for h in app.subheader]
+        sections = ["1 · Procurement summary", "2 · Bid fit", "3 · Key trade-offs", "4 · Detailed evidence"]
+        assert [h for h in heads if h in sections][:4] == sections
 
     def test_us_single_and_batch_demo(self, app):
         app.switch_page(PPA_PAGE).run()

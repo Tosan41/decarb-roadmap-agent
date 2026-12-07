@@ -172,6 +172,8 @@ def build_handoff(rm, view: str = FULL) -> dict:
         "client_name": port.client_name,
         "workflow": "us" if us else "europe",
         "analysis_date": an,
+        "base_year": port.base_year,          # baseline year of the roadmap
+        "target_year": port.target_year,      # horizon by which the scenario's measures are in place
         "time_resolution": "annual",
         "sites": sites,
         "totals": totals,

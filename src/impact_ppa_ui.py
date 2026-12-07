@@ -14,6 +14,7 @@ import json
 import os
 import threading
 from contextlib import ExitStack
+from dataclasses import replace
 from io import BytesIO
 from typing import Callable, Optional
 from unittest.mock import patch
@@ -30,7 +31,7 @@ from src.impact_ppa.output.pdf_onepager import generate_onepager
 from src.impact_ppa.pilot_cli import RULES as DE_RULES
 from src.impact_ppa.scope2.comparison import compare_bids, evidence_checklist, render_markdown
 from src.impact_ppa.scope2.de_pilot import GERMAN_CITIES, LOAD_CASES, german_buyer, pilot_bids
-from src.impact_ppa.scope2.models import BuyerProfile, HourlyProfile, Location, ProfileBasis
+from src.impact_ppa.scope2.models import Bid, BuyerProfile, HourlyProfile, Location, ProfileBasis
 from src.impact_ppa.scope2.profiles import flat_load_profile, office_load_profile
 
 SAMPLE_CSV = os.path.join(os.path.dirname(__file__), "impact_ppa", "examples", "sample_projects.csv")
@@ -39,6 +40,7 @@ __all__ = [
     "DE_RULES", "GERMAN_CITIES", "LOAD_CASES", "SAMPLE_CSV",
     "api_key", "run_us", "projects_from_dataframe", "run_de_pilot", "run_comparison",
     "imported_buyer", "source_scenario", "parse_hourly_csv", "de_lu_sites", "hourly_note",
+    "sized_pilot_bids", "procurement_summary", "scenario_basis",
     "onepager_bytes", "workbook_bytes", "ej_report_bytes", "rfp_comparison_bytes",
 ]
 
@@ -113,27 +115,41 @@ def projects_from_dataframe(df: pd.DataFrame) -> tuple[list[ProjectProfile], lis
 
 def run_de_pilot(load_case: str, city: str = "Munich", annual_mwh: float = 100_000.0,
                  rule: str = "de_lu_zonal", carbon_value: Optional[float] = 300.0,
-                 marginal_ef: Optional[float] = None, weights: Optional[dict] = None) -> dict:
+                 marginal_ef: Optional[float] = None, weights: Optional[dict] = None,
+                 **summary_opts) -> dict:
     """German two-bid pilot for one buyer load case — same calls as de_pilot.py.
     Returns {"comparison", "markdown", "json", "checklist"}."""
     return run_comparison(german_buyer(load_case, city, annual_mwh), rule, carbon_value,
-                          marginal_ef, weights)
+                          marginal_ef, weights, **summary_opts)
 
 
 def run_comparison(buyer: BuyerProfile, rule: str = "de_lu_zonal",
                    carbon_value: Optional[float] = 300.0, marginal_ef: Optional[float] = None,
-                   weights: Optional[dict] = None, source: Optional[dict] = None) -> dict:
+                   weights: Optional[dict] = None, source: Optional[dict] = None,
+                   existing_mwh: float = 0.0, sizing: str = None,
+                   client_profile: Optional[str] = None) -> dict:
     """The two pilot bids against ``buyer``. ``source`` (from source_scenario()) is
-    stamped into the comparison dict, the Markdown report, the JSON and the checklist."""
-    comp = compare_bids(buyer, pilot_bids(carbon_value=carbon_value), weights=weights,
+    stamped into the comparison dict, the Markdown report, the JSON and the checklist.
+
+    ``existing_mwh``: buyer load already covered by existing contracts; the rest is the
+    remaining volume to procure. ``sizing``: bid volumes as offered (default), scaled to
+    the remaining volume, or auto (see sized_pilot_bids). The engine's results are
+    unchanged; a ``procurement_summary`` (demand, bid fit, key trade-offs) is added."""
+    used = buyer.annual_consumption_mwh
+    remaining = max(used - max(existing_mwh or 0.0, 0.0), 0.0)
+    bids, sizing_rec = sized_pilot_bids(remaining or used, sizing or SIZING_OFFERED, carbon_value)
+    comp = compare_bids(buyer, bids, weights=weights,
                         rule=DE_RULES[rule], marginal_ef_t_per_mwh=marginal_ef)
+    summary = procurement_summary(comp, buyer, source, existing_mwh, sizing_rec, client_profile)
     title = f"German two-bid pilot — {buyer.name}"
-    checklist = evidence_checklist(comp)
+    checklist = _relabel_checklist(evidence_checklist(comp), comp)
     if source:
         comp = {"source_scenario": source, **comp}
         title += f" — Decarb scenario {source['scenario_id']}"
         checklist = [{"source_scenario_id": source["scenario_id"], **row} for row in checklist]
-    md = render_markdown(comp, title=title)
+    comp = {"procurement_summary": summary, **comp}
+    md = _relabel_markdown(render_markdown(comp, title=title), comp)
+    md = md.replace("## Side-by-side", _summary_markdown(summary) + "## Side-by-side", 1)
     if source:
         head, _, rest = md.partition("\n")
         md = head + "\n\n" + _source_markdown(source) + rest
@@ -143,6 +159,293 @@ def run_comparison(buyer: BuyerProfile, rule: str = "de_lu_zonal",
         "json": json.dumps(comp, indent=2, default=str),
         "checklist": checklist,
     }
+
+
+# ── Procurement summary, bid fit and key trade-offs (layout layer; no scoring) ────────
+
+LABEL_POST_RETROFIT = "Post-retrofit electricity demand"
+LABEL_GRID_IMPORTS = "Forecast grid imports after on-site generation"
+HOURLY_NOT_ASSESSED = "Hourly matching not assessed"
+OVERSIZED_FACTOR = 10            # a bid contracting >10x the remaining volume is flagged
+SIZING_AUTO, SIZING_OFFERED, SIZING_SCALED = "auto", "offered", "scaled"
+
+
+def _scale_bid(bid: Bid, f: float, note: str) -> Bid:
+    """The same illustrative bid, sized pro rata: capacity, output, hourly profile,
+    storage and monetised items × f. Indicator scores are project ratings, unchanged."""
+    gp = bid.generation_profile
+    return replace(
+        bid,
+        capacity_mw=bid.capacity_mw * f,
+        annual_generation_mwh=bid.annual_generation_mwh * f,
+        storage=replace(bid.storage, power_mw=bid.storage.power_mw * f,
+                        energy_mwh=bid.storage.energy_mwh * f) if bid.storage else None,
+        generation_profile=replace(gp, values_mwh=[v * f for v in gp.values_mwh],
+                                   basis_label=f"{gp.basis_label}; {note}") if gp else None,
+        monetised=[replace(m, annual_value=m.annual_value * f,
+                           quantity_value=None if m.quantity_value is None else m.quantity_value * f,
+                           basis=f"{m.basis}; scaled ×{f:.4g}" if m.basis else f"scaled ×{f:.4g}")
+                   for m in bid.monetised],
+        data_label=f"{bid.data_label} — {note}",
+    )
+
+
+def sized_pilot_bids(target_mwh: float, sizing: str = SIZING_AUTO,
+                     carbon_value: Optional[float] = 300.0) -> tuple[list[Bid], dict]:
+    """The two illustrative pilot bids, as offered (~90-95 GWh/yr contracted) or scaled
+    by one common factor so their average contracted volume equals ``target_mwh`` (the
+    relative sizes, and so the trade-off between them, are kept). Auto scales when the
+    target is under half the smaller bid."""
+    bids = pilot_bids(carbon_value=carbon_value)
+    offered = {b.name: round(b.contracted_annual_mwh) for b in bids}
+    scale = sizing == SIZING_SCALED or (sizing == SIZING_AUTO and target_mwh < 0.5 * min(offered.values()))
+    if not scale or target_mwh <= 0:
+        return bids, {"mode": "as_offered", "factor": 1.0, "offered_contracted_mwh": offered,
+                      "note": "Illustrative pilot bid volumes as offered."}
+    f = target_mwh / (sum(b.contracted_annual_mwh for b in bids) / len(bids))
+    note = (f"DEMO SIZING — illustrative bid scaled ×{f:.4g} so the two bids' average contracted "
+            f"volume equals {target_mwh:,.1f} MWh/yr; relative bid sizes kept; co-benefit "
+            "indicator scores are project-level ratings and are not rescaled")
+    return [_scale_bid(b, f, note) for b in bids], {
+        "mode": "scaled", "factor": f, "target_mwh": round(target_mwh, 1),
+        "offered_contracted_mwh": offered, "note": note}
+
+
+def scenario_basis(h: dict) -> str:
+    """'2024 baseline, forecast year 2035, funded package, 4 measures'."""
+    n = len(h["measures"])
+    parts = [f"{h['base_year']} baseline" if h.get("base_year") else None,
+             f"forecast year {h['target_year']}" if h.get("target_year") else None,
+             "funded package" if h["scenario_view"] == "funded_package" else "full roadmap",
+             f"{n} measure{'' if n == 1 else 's'}"]
+    return ", ".join(p for p in parts if p)
+
+
+def _hm(b: dict) -> dict:
+    return b["scope2_accounting"]["proposed_view"]["hourly_matching"]
+
+
+def _hourly(b: dict, buyer: BuyerProfile) -> dict:
+    hm = _hm(b)
+    if hm["status"] != "quantified":
+        return {"assessed": False, "label": HOURLY_NOT_ASSESSED,
+                "detail": "; ".join(hm["reasons_not_quantified"]) or hm["status"]}
+    lp = buyer.hourly_load
+    kind = "metered" if lp.basis == ProfileBasis.METERED else "modelled"
+    storage = hm["matched_pct_with_storage"] is not None
+    return {"assessed": True, "label": f"Hourly matched: {hm['matched_pct_no_storage']}% of load",
+            "matched_pct_no_storage": hm["matched_pct_no_storage"],
+            "matched_pct_with_storage": hm["matched_pct_with_storage"],
+            "load_profile": f"{kind} — {lp.describe()}", "load_profile_kind": kind,
+            "storage_dispatch_included": storage,
+            "detail": (f"{hm['matched_pct_with_storage']}% with assumed storage dispatch" if storage
+                       else "storage dispatch not included (no storage in this bid)")}
+
+
+def _bid_fit(comp: dict, remaining: float) -> list[dict]:
+    rows = []
+    for b in comp["bids"]:
+        hm = _hm(b)
+        c = hm["annual_contracted_mwh"]
+        diff = round(c - remaining, 1)
+        rows.append({
+            "bid": b["name"],
+            "technology": b["summary"]["technology"],
+            "instrument": b["summary"]["instrument"],
+            "contracted_mwh_yr": c,
+            "indicative_annual_coverage_pct": hm["annual_volume_coverage_pct"],
+            "surplus_shortfall_mwh_yr": diff,
+            "fit": "surplus" if diff > 0 else "shortfall" if diff < 0 else "matches",
+            "oversized": remaining > 0 and c > OVERSIZED_FACTOR * remaining,
+        })
+    return rows
+
+
+def _evidence_gaps(b: dict) -> list[str]:
+    """Missing or contradicted evidence for one bid, most material first."""
+    a = b["scope2_accounting"]["adopted_view"]
+    q = a["instrument_qualification"]
+    checks = {c["id"]: c for c in a["checks"]}
+    out = [f"{i} contradicted: " + ("; ".join(checks[i]["gaps"]) or checks[i]["finding"]) for i in q["contradicted"]]
+    out += [f"{i}: " + ("; ".join(checks[i]["gaps"]) or checks[i]["criterion"]) for i in q["gaps"]]
+    out += [f"Additionality: {m}" for m in b["electricity_system"]["additionality"]["missing_evidence"]]
+    out += [f"Co-benefit data ({d.replace('_', ' ')}): {g}"
+            for d, v in b["cobenefits"]["assessment"]["dimensions"].items() for g in v["gaps"]]
+    out += [f"PROPOSED {c['id']}: {g}" for c in b["scope2_accounting"]["proposed_view"]["checks"]
+            if c["id"] == "P-QC4" for g in c["gaps"]]
+    return out
+
+
+def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> dict:
+    bids = comp["bids"]
+    ws = comp["weight_sensitivity"]
+    cs = {b["name"]: b["cobenefits"]["assessment"]["composite_score"] or 0.0 for b in bids}
+    cb_lead = max(cs, key=cs.get)
+    n_sets = len(ws["rankings"])
+    robust = (f"across all {n_sets} standard weight sets" if not ws["ranking_changes"] else
+              "under the applied weights (the ranking changes under "
+              + ", ".join(ws["weight_sets_that_change_ranking"]) + ")")
+
+    def s2_key(b):
+        q = b["scope2_accounting"]["adopted_view"]["instrument_qualification"]
+        return (len(q["contradicted"]), len(q["gaps"]),
+                len(b["electricity_system"]["additionality"]["missing_evidence"]))
+    s2 = {b["name"]: s2_key(b) for b in bids}
+    best_s2 = min(s2.values())
+    s2_leads = [n for n, k in s2.items() if k == best_s2]
+    s2_lead = s2_leads[0] if len(s2_leads) == 1 else None
+
+    def n_ev(name):
+        q = next(b for b in bids if b["name"] == name)["scope2_accounting"]["adopted_view"]["instrument_qualification"]
+        return f"{len(q['evidenced'])} of {len(q['evidenced']) + len(q['gaps']) + len(q['contradicted'])}"
+
+    if s2_lead is None:
+        head = f"{cb_lead} leads on co-benefits {robust}; Scope 2 evidence is comparable across the bids."
+    elif s2_lead == cb_lead:
+        head = f"{cb_lead} leads on both co-benefits ({robust}) and Scope 2 evidence in this comparison."
+    else:
+        others = ", ".join(f"{n_ev(n)} for {n}" for n in s2 if n != s2_lead)
+        head = (f"{cb_lead} leads on co-benefits {robust}, while {s2_lead} has stronger Scope 2 "
+                f"evidence in this comparison ({n_ev(s2_lead)} applicable adopted (2015) instrument "
+                f"criteria evidenced, vs {others}).")
+    best_h = None
+    if all(h["assessed"] for h in hourly.values()):
+        hv = {n: (h["matched_pct_with_storage"] if h["matched_pct_with_storage"] is not None
+                  else h["matched_pct_no_storage"]) for n, h in hourly.items()}
+        best_h = max(hv, key=hv.get)
+        head += (f" On hourly matching ({next(iter(hourly.values()))['load_profile_kind']} load profile), "
+                 f"{best_h} matches more of the buyer's load ({hv[best_h]}%"
+                 + (" with assumed storage dispatch" if hourly[best_h]["storage_dispatch_included"] else "")
+                 + ").")
+    else:
+        head += " Hourly matching was not assessed (no hourly load profile), so the time match is open."
+    # Volume fit is a reason only for bids as offered: scaled demo bids are sized to the
+    # buyer by construction, and an oversized bid fits no better for being less oversized.
+    gaps_by = sorted((abs(r["surplus_shortfall_mwh_yr"]), r["bid"]) for r in fit if not r["oversized"])
+    closest = (gaps_by[0][1] if not scaled and gaps_by and (len(gaps_by) == 1 or gaps_by[0][0] < gaps_by[1][0])
+               else None)
+
+    per_bid = {}
+    for b in bids:
+        n = b["name"]
+        ad = b["electricity_system"]["additionality"]
+        reasons = []
+        if n == cb_lead:
+            reasons.append(f"Highest co-benefit composite under the applied weights ({cs[n]:.1f})")
+        if n == s2_lead or (s2_lead is None):
+            reasons.append("Adopted (2015) instrument qualification: "
+                           + b["scope2_accounting"]["adopted_view"]["instrument_qualification"]["summary"])
+        if not ad["missing_evidence"]:
+            reasons.append(f"Additionality: {ad['conclusion']}")
+        if n == best_h:
+            reasons.append(f"Better hourly match ({hourly[n]['label'].split(': ')[1]}; {hourly[n]['detail']})")
+        others = [o for o in bids if o["name"] != n]
+        for d, v in b["cobenefits"]["assessment"]["dimensions"].items():
+            if v["score"] is not None and all((o["cobenefits"]["assessment"]["dimensions"][d]["score"] or 0) < v["score"]
+                                              for o in others) and n != cb_lead:
+                reasons.append(f"Higher {d.replace('_', ' ')} score ({v['score']:.1f})")
+        if n == closest:
+            r = next(r for r in fit if r["bid"] == n)
+            reasons.append(f"Closest volume fit ({r['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr vs remaining volume)")
+        gaps = _evidence_gaps(b)
+        per_bid[n] = {"reasons_to_consider": reasons or [f"Co-benefit composite {cs[n]:.1f}"],
+                      "top_evidence_gaps": gaps[:3], "evidence_gap_count": len(gaps)}
+    buyer_side = sorted({g for b in bids for g in b["scope2_accounting"]["adopted_view"]["buyer_accounting_gaps"]})
+    return {"headline": head, "co_benefit_leader": cb_lead, "scope2_evidence_leader": s2_lead,
+            "hourly_match_leader": best_h, "bids": per_bid, "buyer_side_gaps": buyer_side}
+
+
+def procurement_summary(comp: dict, buyer: BuyerProfile, source: Optional[dict] = None,
+                        existing_mwh: float = 0.0, sizing: Optional[dict] = None,
+                        client_profile: Optional[str] = None) -> dict:
+    """How much do we need, how does each bid fit, what evidence is still missing.
+    Built from the engine's results only; nothing here feeds back into them."""
+    used = buyer.annual_consumption_mwh
+    existing = max(existing_mwh or 0.0, 0.0)
+    remaining = max(used - existing, 0.0)
+    hourly = {b["name"]: _hourly(b, buyer) for b in comp["bids"]}
+    fit = _bid_fit(comp, remaining)
+    out = {
+        "demand_source": f"Decarb scenario {source['scenario_id']}" if source else "manual entry",
+        "post_retrofit_electricity_demand_mwh": source.get("imported_post_retrofit_electricity_demand_mwh") if source else None,
+        "onsite_generation_mwh": source.get("imported_onsite_generation_mwh") if source else None,
+        "forecast_grid_imports_after_onsite_generation_mwh": source["imported_net_grid_demand_mwh"] if source else None,
+        "forecast_basis": (source.get("forecast_basis") if source else None)
+                          or f"reporting year {buyer.reporting_year}",
+        "buyer_demand_used_mwh": round(used, 1),
+        "existing_contracts_mwh": round(existing, 1),
+        "remaining_volume_to_procure_mwh": round(remaining, 1),
+        "buyer_profile": client_profile or "Custom",
+        "weights_applied": comp["bids"][0]["cobenefits"]["assessment"]["weights"],
+        "bid_sizing": sizing or {"mode": "as_offered"},
+        "bid_fit": fit,
+        "hourly_matching": hourly,
+    }
+    out["key_tradeoffs"] = _key_tradeoffs(comp, fit, hourly, out["bid_sizing"].get("mode") == "scaled")
+    return out
+
+
+def _mwh(v: float) -> str:
+    return f"{v:,.1f}" if abs(v) < 10_000 else f"{v:,.0f}"
+
+
+def _summary_markdown(s: dict) -> str:
+    L = ["## Procurement summary", ""]
+    if s["post_retrofit_electricity_demand_mwh"] is not None:
+        L += [f"- **{LABEL_POST_RETROFIT}:** {_mwh(s['post_retrofit_electricity_demand_mwh'])} MWh/yr",
+              f"- **On-site generation (self-used):** {_mwh(s['onsite_generation_mwh'] or 0)} MWh/yr",
+              f"- **{LABEL_GRID_IMPORTS}:** {_mwh(s['forecast_grid_imports_after_onsite_generation_mwh'])} MWh/yr"]
+    L += [f"- **Basis:** {s['demand_source']} — {s['forecast_basis']}",
+          f"- **Buyer demand used in this comparison:** {_mwh(s['buyer_demand_used_mwh'])} MWh/yr"]
+    if s["existing_contracts_mwh"]:
+        L += [f"- **Covered by existing contracts:** {_mwh(s['existing_contracts_mwh'])} MWh/yr",
+              f"- **Remaining volume to procure:** {_mwh(s['remaining_volume_to_procure_mwh'])} MWh/yr"]
+    L += [f"- **Bid volumes:** {s['bid_sizing']['note']}", "", "## Bid fit", "",
+          "| Bid | Contracted MWh/yr | Indicative annual coverage (% of buyer demand) | "
+          "Surplus (+) / shortfall (−) vs remaining volume, MWh/yr | Hourly matching |",
+          "|---|---|---|---|---|"]
+    for r in s["bid_fit"]:
+        h = s["hourly_matching"][r["bid"]]
+        L.append(f"| {r['bid']} | {_mwh(r['contracted_mwh_yr'])} | {r['indicative_annual_coverage_pct']:,.1f}% | "
+                 f"{r['surplus_shortfall_mwh_yr']:+,.1f} | {h['label']} ({h['detail']}) |")
+    if any(r["oversized"] for r in s["bid_fit"]):
+        L += ["", f"_Oversized: at least one bid contracts more than {OVERSIZED_FACTOR}× the remaining volume._"]
+    k = s["key_tradeoffs"]
+    L += ["", "## Key trade-offs", "", k["headline"], "",
+          f"- **Buyer profile:** {s['buyer_profile']} — weights applied: "
+          + ", ".join(f"{d.replace('_', ' ')} {w:.0%}" for d, w in s["weights_applied"].items())]
+    if k["buyer_side_gaps"]:
+        L.append("- **Buyer-side gaps (all bids):** " + "; ".join(k["buyer_side_gaps"]))
+    for n, v in k["bids"].items():
+        L += ["", f"**{n}**", ""]
+        L += [f"- Reason to consider: {r}" for r in v["reasons_to_consider"]]
+        L += [f"- Evidence gap: {g}" for g in v["top_evidence_gaps"]]
+        if v["evidence_gap_count"] > len(v["top_evidence_gaps"]):
+            L.append(f"- …{v['evidence_gap_count'] - len(v['top_evidence_gaps'])} more in the detail below")
+    return "\n".join(L) + "\n\n"
+
+
+def _relabel_checklist(rows: list[dict], comp: dict) -> list[dict]:
+    """'OPEN — …' on the hourly row means the match was not assessed (no qualified
+    hourly profile): say so."""
+    for row in rows:
+        if row["item"] == "Hourly matching":
+            for b in comp["bids"]:
+                v = row.get(b["name"], "")
+                if v.startswith("OPEN — "):
+                    row[b["name"]] = f"{HOURLY_NOT_ASSESSED} — " + v[len("OPEN — "):]
+    return rows
+
+
+def _relabel_markdown(md: str, comp: dict) -> str:
+    out = []
+    for line in md.split("\n"):
+        if line.startswith("| PROPOSED: hourly matched %"):
+            line = line.replace("| open ", "| not assessed ")
+        elif line.startswith("| Hourly matching | PROPOSED |"):
+            line = line.replace("| OPEN — ", f"| {HOURLY_NOT_ASSESSED} — ")
+        out.append(line)
+    return "\n".join(out)
 
 
 # ── Demand imported from a Decarb scenario (src/procurement_handoff.py) ─────────────
@@ -232,7 +535,13 @@ def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
                                      "post_retrofit_grid_demand_kwh", "onsite_generation_kwh",
                                      "net_grid_demand_kwh")} for s in sites],
         "sites_not_in_bidding_zone": [s["building"] for s in h["sites"] if s not in sites],
-        "imported_net_grid_demand_mwh": round(imported_mwh, 1),
+        "imported_net_grid_demand_mwh": round(imported_mwh, 1),   # forecast grid imports after on-site generation
+        "imported_post_retrofit_electricity_demand_mwh": round(
+            sum(s["post_retrofit_grid_demand_kwh"] for s in sites) / 1000, 1),
+        "imported_onsite_generation_mwh": round(sum(s["onsite_generation_kwh"] for s in sites) / 1000, 1),
+        "base_year": h.get("base_year"),
+        "target_year": h.get("target_year"),
+        "forecast_basis": scenario_basis(h),
         "annual_consumption_used_mwh": round(used, 1),
         "consumption_overridden": abs(used - imported_mwh) > 0.05,
         "imported_location": sites[0]["location_text"],
@@ -250,8 +559,9 @@ def _source_markdown(src: dict) -> str:
          f"- **Decarb scenario ID:** {src['scenario_id']} ({src['scenario']})",
          f"- **Client:** {src['client']} · analysis date {src['analysis_date']} · "
          f"{len(src['sites'])} site(s), {src['measures']} measure(s)",
-         f"- **Imported demand:** {src['imported_net_grid_demand_mwh']:,.1f} MWh/yr net grid "
-         f"(post-retrofit, after on-site generation); time resolution {src['time_resolution']}",
+         f"- **{LABEL_POST_RETROFIT} (imported):** {src['imported_post_retrofit_electricity_demand_mwh']:,.1f} MWh/yr",
+         f"- **{LABEL_GRID_IMPORTS} (imported):** {src['imported_net_grid_demand_mwh']:,.1f} MWh/yr "
+         f"({src['forecast_basis']}); time resolution {src['time_resolution']}",
          f"- **Annual consumption used:** {src['annual_consumption_used_mwh']:,.1f} MWh/yr"
          + (" (overridden by user)" if src["consumption_overridden"] else " (as imported)"),
          f"- **Location:** imported {src['imported_location']}; used {src['location_used']}",

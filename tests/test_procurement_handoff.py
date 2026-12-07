@@ -120,6 +120,14 @@ class TestImportedComparison:
         assert r["comparison"]["source_scenario"]["scenario_id"] == sid
         assert json.loads(r["json"])["source_scenario"]["scenario_id"] == sid
         assert r["markdown"].splitlines()[0].endswith(sid) and "## Source scenario" in r["markdown"]
+        for label in (ui.LABEL_POST_RETROFIT, ui.LABEL_GRID_IMPORTS):      # exports carry the labels
+            assert label in r["markdown"]
+        ps = json.loads(r["json"])["procurement_summary"]
+        assert ps["forecast_grid_imports_after_onsite_generation_mwh"] == pytest.approx(
+            h["totals"]["net_grid_demand_kwh"] / 1000, abs=0.05)
+        assert ps["post_retrofit_electricity_demand_mwh"] == pytest.approx(
+            h["totals"]["post_retrofit_grid_demand_kwh"] / 1000, abs=0.05)
+        assert ps["forecast_basis"] == ui.scenario_basis(h) and "baseline" in ps["forecast_basis"]
         assert all(row["source_scenario_id"] == sid for row in r["checklist"])
         assert r["comparison"]["buyer"]["annual_consumption_mwh"] == pytest.approx(
             h["totals"]["net_grid_demand_kwh"] / 1000)
@@ -208,10 +216,19 @@ def test_connected_flow_end_to_end(app):
     banner = next(i.value for i in at.info if "Demand imported" in i.value)
     assert h50["scenario_id"] in banner and "Bürogebäude München, München 80331, Germany" in banner and f"{h50['totals']['net_grid_demand_kwh']:,}" in banner
     assert any(i.value.startswith("Hourly matching assessment requires") for i in at.info)
+    assert "forecast grid imports after on-site generation" in banner and "funded package" in banner
+    assert f"{h50['base_year']} baseline" in banner
 
     at.button(key="ppa_btn_de").click().run()
     assert not at.exception, at.exception
     (r,) = at.session_state["ppa_de_results"].values()
+    ps = r["comparison"]["procurement_summary"]
+    # A single building against utility-scale demo bids: auto-scaled, so coverage is meaningful
+    assert ps["bid_sizing"]["mode"] == "scaled"
+    assert all(f["indicative_annual_coverage_pct"] < 200 for f in ps["bid_fit"])
+    assert any(m.value == ui.HOURLY_NOT_ASSESSED.join("**" * 2) or ui.HOURLY_NOT_ASSESSED in m.value
+               for m in at.markdown)
+    assert not any("Hourly matched (no storage)" in m.label for m in at.metric)
     assert r["comparison"]["source_scenario"]["scenario_id"] == h50["scenario_id"]
     assert h50["scenario_id"] in r["markdown"] and h50["scenario_id"] in r["json"]
     assert all(b["scope2_accounting"]["proposed_view"]["hourly_matching"]["status"] != "quantified"
