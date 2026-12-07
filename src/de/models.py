@@ -26,6 +26,7 @@ class HeatingSystem(Enum):
     WOOD_PELLETS     = "Wood pellet boiler (Pelletkessel)"
     DISTRICT_HEATING = "District heating (Fernwärme)"
     HEAT_PUMP        = "Heat pump (Wärmepumpe)"
+    ELECTRIC_RESISTANCE = "Electric resistance heating (Elektroheizung / Nachtspeicher)"
 
 
 HEATING_CARRIER: dict[HeatingSystem, str] = {
@@ -36,6 +37,7 @@ HEATING_CARRIER: dict[HeatingSystem, str] = {
     HeatingSystem.WOOD_PELLETS:     "wood_pellets",
     HeatingSystem.DISTRICT_HEATING: "district_heating",
     HeatingSystem.HEAT_PUMP:        "electricity",
+    HeatingSystem.ELECTRIC_RESISTANCE: "electricity",
 }
 
 FOSSIL_BOILERS = {
@@ -45,6 +47,27 @@ FOSSIL_BOILERS = {
 NON_CONDENSING_BOILERS = {
     HeatingSystem.GAS_BOILER, HeatingSystem.OIL_BOILER, HeatingSystem.LPG_BOILER,
 }
+
+
+# Cooling system of the site. "none" is the European default: most German non-residential
+# buildings are heated only. "unknown" counts as cooled only for building types where
+# cooling is expected (COOLING_EXPECTED_TYPES) — a labelled assumption.
+COOLING_SYSTEMS: dict[str, str] = {
+    "none":     "None",
+    "split":    "Split / multi-split AC",
+    "chiller":  "Chiller (central)",
+    "vrf":      "VRF system",
+    "fan_coil": "Fan coil units",
+    "other":    "Other",
+    "unknown":  "Don't know",
+}
+COOLING_EXPECTED_TYPES = {BuildingType.DATA_CENTER, BuildingType.HEALTHCARE,
+                          BuildingType.LABORATORY}
+
+# How the heating system was stated: chosen directly, or modelled from the main fuel
+# because the user picked "Other / mixed" or "Don't know".
+HEATING_BASIS = ("stated", "other_mixed", "unknown")
+HEAT_PUMP_SOURCES = ("air", "ground")
 
 
 class WaermeplanPathway(Enum):
@@ -67,6 +90,15 @@ class EpcEvidence:
 
     def value(self, metric: str) -> Optional[float]:
         return self.primary_kwh_m2 if metric == "primary" else self.final_kwh_m2
+
+
+def cooling_present(cooling_system: str, building_type: BuildingType) -> bool:
+    """Whether the site counts as mechanically cooled for measure eligibility."""
+    if cooling_system == "none":
+        return False
+    if cooling_system == "unknown":
+        return building_type in COOLING_EXPECTED_TYPES
+    return True
 
 
 class AutomationClass(Enum):
@@ -125,6 +157,12 @@ class GermanBuilding:
     ventilation_heat_recovery: bool = False
     has_mechanical_cooling: bool = False
     cooling_system_age_years: int = 0
+    # Cooling system type (COOLING_SYSTEMS key). When given it decides has_mechanical_cooling;
+    # None (legacy inputs) keeps the flag as supplied.
+    cooling_system: Optional[str] = None
+    # How heating_system was stated (HEATING_BASIS); heat pump source if one is installed.
+    heating_system_basis: str = "stated"
+    heat_pump_source: Optional[str] = None
     lighting_led: bool = False
     automation_class: AutomationClass = AutomationClass.D
     has_pv: bool = False
@@ -176,10 +214,52 @@ class GermanBuilding:
             raise ValueError("num_units must be at least 1 when given")
         if self.window_type not in ("single", "double", "triple"):
             raise ValueError(f"window_type must be single/double/triple, got {self.window_type!r}")
+        if self.heating_system_basis not in HEATING_BASIS:
+            raise ValueError(f"heating_system_basis must be one of {HEATING_BASIS}")
+        if self.heat_pump_source is not None and self.heat_pump_source not in HEAT_PUMP_SOURCES:
+            raise ValueError(f"heat_pump_source must be one of {HEAT_PUMP_SOURCES}")
+        if self.heating_system == HeatingSystem.ELECTRIC_RESISTANCE \
+                and self.heating_fuel_kwh > self.electricity_kwh:
+            raise ValueError("electric heating kWh is part of the electricity total and cannot "
+                             "exceed it")
+        if self.cooling_system is not None:
+            if self.cooling_system not in COOLING_SYSTEMS:
+                raise ValueError(f"cooling_system must be one of {list(COOLING_SYSTEMS)}")
+            self.has_mechanical_cooling = cooling_present(self.cooling_system, self.building_type)
+            if not self.has_mechanical_cooling:
+                self.cooling_system_age_years = 0
 
     @property
     def heating_carrier(self) -> str:
         return HEATING_CARRIER[self.heating_system]
+
+    @property
+    def is_hydronic(self) -> bool:
+        """Water-based heat distribution. Direct electric heating has none, so hydraulic
+        balancing, pipe insulation, circulation pumps and room valves do not apply."""
+        return self.heating_system != HeatingSystem.ELECTRIC_RESISTANCE
+
+    @property
+    def input_assumptions(self) -> list[str]:
+        """Labelled assumptions that follow from how heating and cooling were entered."""
+        out = []
+        if self.heating_system_basis != "stated":
+            how = "Other / mixed" if self.heating_system_basis == "other_mixed" else "Don't know"
+            out.append(f"Heating system entered as '{how}': modelled as {self.heating_system.value} "
+                       "from the main heating fuel (assumption). Confirm the system before relying "
+                       "on heating-system measures.")
+        if self.cooling_system == "unknown":
+            out.append("Cooling system entered as 'Don't know': "
+                       + (f"{self.building_type.value} buildings usually have mechanical cooling, so "
+                          "cooling measures are screened (assumption)."
+                          if self.has_mechanical_cooling else
+                          "treated as no mechanical cooling, so no cooling measures are recommended "
+                          "(assumption)."))
+        if self.heating_system == HeatingSystem.ELECTRIC_RESISTANCE:
+            out.append("Electric resistance heating: the heating electricity is priced at the site "
+                       "electricity rate (a separate heating-electricity tariff, e.g. Heizstrom, is not "
+                       "modelled).")
+        return out
 
     @property
     def gross_area_sf(self) -> float:

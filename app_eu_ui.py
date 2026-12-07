@@ -43,6 +43,8 @@ EU_DEFAULTS: dict = {
     "eu_market": "", "eu_currency": "",
     "eu_area": 1_000, "eu_floors": 3, "eu_year": 1990,
     "eu_elec_kwh": 0, "eu_heat": HeatingSystem.GAS_BOILER.value, "eu_fuel_kwh": 0,
+    "eu_heat_cat": "Gas/oil boiler (Gaskessel/Ölkessel)", "eu_boiler": HeatingSystem.GAS_BOILER.value,
+    "eu_main_fuel": "Natural gas", "eu_cooling_sys": "None",
     "eu_elec_rate": None, "eu_fuel_rate": None, "eu_dh_rate": None, "eu_export_tariff": None,
     "eu_tariff_source": "",
     "eu_ef_elec": None, "eu_ef_fuel": None, "eu_dh_ef": None, "eu_ef_source": "",
@@ -54,7 +56,7 @@ EU_DEFAULTS: dict = {
     "eu_fx_rate": None, "eu_fx_basis": "", "eu_fx_date": None,
     "eu_flow_temp": 70, "eu_boiler_age": 20, "eu_hydraulic": False, "eu_facade": False,
     "eu_windows": "Double glazing", "eu_roof": False, "eu_basement": True,
-    "eu_vent": "None (window ventilation)", "eu_cooling": False, "eu_cooling_age": 15,
+    "eu_vent": "None (window ventilation)", "eu_cooling_age": 15,
     "eu_led": False, "eu_automation": AutomationClass.D.value, "eu_pv": False, "eu_solar": False,
     "eu_dh_avail": False,
 }
@@ -195,7 +197,7 @@ def excluded_sites_html(rm) -> str:
 # ---------------------------------------------------------------------------
 
 def render_screening_form(S, section, fh) -> None:
-    from app_de_ui import TYPE_LABELS, VENT_LABELS, WINDOW_LABELS, AUTOMATION_LABELS, HEATING_LABELS
+    from app_de_ui import TYPE_LABELS, VENT_LABELS, WINDOW_LABELS, AUTOMATION_LABELS
     code = selected_country(S)
     prof = country(code)
     if S.get("eu_type") not in TYPE_LABELS:
@@ -243,11 +245,12 @@ def render_screening_form(S, section, fh) -> None:
     e1, e2 = st.columns(2)
     with e1:
         st.number_input("Electricity (kWh/yr) *", min_value=0, step=1_000, key="eu_elec_kwh")
-        st.selectbox("Heating system *", HEATING_LABELS, key="eu_heat")
-        heat = HeatingSystem(S["eu_heat"])
+        from app_de_ui import fuel_kwh_label, render_heating_select
+        heat = render_heating_select(S, "eu", fh)
         if heat != HeatingSystem.HEAT_PUMP:
-            st.number_input("Heating fuel / district heat (kWh/yr) *", min_value=0, step=1_000,
-                            key="eu_fuel_kwh")
+            st.number_input(fuel_kwh_label(heat), min_value=0, step=1_000, key="eu_fuel_kwh")
+            if heat == HeatingSystem.ELECTRIC_RESISTANCE:
+                fh("Heating + hot-water electricity; part of the electricity total above.")
     with e2:
         st.checkbox("District heating connection available", key="eu_dh_avail")
         fh("Engineering option only — local heat planning is not assessed.")
@@ -259,7 +262,8 @@ def render_screening_form(S, section, fh) -> None:
     with t1:
         st.number_input(f"Electricity tariff ({cur}/kWh)", min_value=0.0, step=0.01, format="%.3f",
                         key="eu_elec_rate")
-        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING):
+        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
+                        HeatingSystem.ELECTRIC_RESISTANCE):
             st.number_input(f"Fuel tariff ({cur}/kWh)", min_value=0.0, step=0.005, format="%.3f",
                             key="eu_fuel_rate")
         if heat == HeatingSystem.DISTRICT_HEATING or S.get("eu_dh_avail"):
@@ -271,7 +275,8 @@ def render_screening_form(S, section, fh) -> None:
     with t2:
         st.number_input("Electricity factor (kg CO₂/kWh)", min_value=0.0, max_value=2.0, step=0.01,
                         format="%.3f", key="eu_ef_elec")
-        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING):
+        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
+                        HeatingSystem.ELECTRIC_RESISTANCE):
             st.number_input("Fuel factor (kg CO₂/kWh)", min_value=0.0, max_value=2.0, step=0.01,
                             format="%.3f", key="eu_ef_fuel")
         if heat == HeatingSystem.DISTRICT_HEATING or S.get("eu_dh_avail"):
@@ -322,7 +327,8 @@ def render_screening_form(S, section, fh) -> None:
     with s3:
         st.selectbox("Ventilation", VENT_LABELS, key="eu_vent")
         st.selectbox("Building automation (EN 15232)", AUTOMATION_LABELS, key="eu_automation")
-        st.checkbox("Mechanical cooling", key="eu_cooling")
+        from app_de_ui import _TYPE_OF, render_cooling_select
+        render_cooling_select(S, "eu", _TYPE_OF.get(S.get("eu_type")), fh)
     u1, u2, u3 = st.columns(3)
     with u1:
         st.checkbox("LED lighting throughout", key="eu_led")
@@ -361,7 +367,8 @@ def _sourced(S, key, src_key, label, errs) -> Sourced | None:
 
 
 def local_inputs_from_state(S, errs: list[str]) -> LocalInputs:
-    heat = HeatingSystem(S["eu_heat"])
+    from app_de_ui import heating_from_state
+    heat = heating_from_state(S, "eu")
     li = LocalInputs()
     fuel = FUEL_CARRIER.get(heat)
     for carrier, key in (("electricity", "eu_elec_rate"),
@@ -411,8 +418,9 @@ def validate(S) -> list[str]:
         errs.append("Postcode is required.")
     if (S.get("eu_elec_kwh") or 0) <= 0:
         errs.append("Annual electricity must be greater than 0.")
-    if HeatingSystem(S["eu_heat"]) != HeatingSystem.HEAT_PUMP and (S.get("eu_fuel_kwh") or 0) <= 0:
-        errs.append("Heating fuel / district heat consumption must be greater than 0.")
+    from app_de_ui import heating_energy_errors, heating_from_state
+    errs += heating_energy_errors(heating_from_state(S, "eu"), S.get("eu_elec_kwh"),
+                                  S.get("eu_fuel_kwh"))
     cur = (S.get("eu_currency") or "").strip().upper()
     if len(cur) != 3 or not cur.isalpha():
         errs.append("Site currency must be an ISO 4217 code (e.g. EUR, PLN, GBP).")
@@ -425,12 +433,13 @@ def validate(S) -> list[str]:
 
 
 def build_screening_building(S, budget_tier: BudgetTier) -> GermanBuilding:
-    from app_de_ui import _TYPE_OF, VENT_LABELS, WINDOW_LABELS
+    from app_de_ui import (_TYPE_OF, VENT_LABELS, WINDOW_LABELS, cooling_code, heating_details,
+                           heating_from_state)
     errs: list[str] = []
     li = local_inputs_from_state(S, errs)
     if errs:
         raise ValueError("; ".join(errs))
-    heat = HeatingSystem(S["eu_heat"])
+    heat = heating_from_state(S, "eu")
     vent = S.get("eu_vent", VENT_LABELS[0])
     return GermanBuilding(
         name=S["eu_name"].strip(), building_type=_TYPE_OF[S["eu_type"]],
@@ -444,7 +453,8 @@ def build_screening_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         facade_insulated=bool(S.get("eu_facade")), window_type=WINDOW_LABELS[S["eu_windows"]],
         roof_insulated=bool(S.get("eu_roof")), has_unheated_basement=bool(S.get("eu_basement")),
         has_mechanical_ventilation=vent != VENT_LABELS[0], ventilation_heat_recovery=vent == VENT_LABELS[2],
-        has_mechanical_cooling=bool(S.get("eu_cooling")), lighting_led=bool(S.get("eu_led")),
+        cooling_system=cooling_code(S, "eu"), cooling_system_age_years=int(S.get("eu_cooling_age") or 0),
+        **heating_details(S, "eu"), lighting_led=bool(S.get("eu_led")),
         automation_class=AutomationClass(S["eu_automation"]), has_pv=bool(S.get("eu_pv")),
         has_solar_thermal=bool(S.get("eu_solar")), heat_pump_efficiency_bonus=False,
         budget_tier=budget_tier,

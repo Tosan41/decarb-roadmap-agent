@@ -387,7 +387,7 @@ def heating_law_path(
                               "more dwellings/units — enter the number of units to check."})
 
     if b.heating_system in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
-                            HeatingSystem.WOOD_PELLETS):
+                            HeatingSystem.WOOD_PELLETS, HeatingSystem.ELECTRIC_RESISTANCE):
         steps.append({"year": None, "ref": "GModG §42",
                       "text": f"Current system ({b.heating_system.value}) carries no green-fuel "
                               "quota."})

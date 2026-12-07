@@ -115,6 +115,7 @@ MEASURES = [
         sizing={"unit": "pump", "cost_per_unit": 1400, "m2_per_unit": 1000},
         cost_low=800, cost_high=2000, life=15, cost_tier="Low", payback="2–4 years",
         beg=15, isfp=True, geg="§64 (Umwälzpumpen)",
+        applicability=["hydronic"],
         notes="Mandatory under GEG when replacing boiler. Often the single best quick-win "
               "in German buildings.",
         assumptions=["Spec: 70–90% of pump electricity ≈ 2–4% of total energy; modelled as "
@@ -181,7 +182,7 @@ MEASURES = [
         cost_low=15000, cost_high=50000, life=20, cost_tier="High",
         payback="8–15 yr before subsidy, 5–10 yr after", maintenance=0.015,
         beg=30, beg_bonuses=["efficiency", "speed", "income"], geg="GModG §42(2) (no green-fuel quota)",
-        applicability=["fossil_boiler", "heat_generator"],
+        applicability=["heat_pump_candidate", "heat_generator"],
         prerequisites=["H02"], ordered_after=["E01", "E02", "E03", "E04"],
         notes="THE central Scope 1 measure; carries no green-fuel quota (GModG §42). Needs ≤55°C "
               "Vorlauftemperatur — if not achievable, do envelope measures first (otherwise "
@@ -192,7 +193,10 @@ MEASURES = [
                      "40–60% figure, which implies a SCOP of only ~1.6–2.2.",
                      "Commercial cost €300/kW (spec €200–400/kW), min. €15,000.",
                      "BEG: 30% base + 5% efficiency bonus; +20% speed and +30% income bonus "
-                     "only for owner-occupied residential; capped at 70%."]),
+                     "only for owner-occupied residential; capped at 70%.",
+                     "Also offered for electric resistance heating (efficiency 1.0). That site has "
+                     "no water-based distribution: the H02 prerequisite does not apply and the "
+                     "cost of a new heat distribution system is NOT included."]),
     ecm("H07", "Hybrid heat pump", "Wärmepumpen-Hybridheizung", H,
         "Bivalent system: heat pump for base/mild load, gas boiler for peak cold.",
         scope="1→2", phase=2, sequence=58,

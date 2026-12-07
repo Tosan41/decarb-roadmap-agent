@@ -27,7 +27,7 @@ OPTIONAL = [
     "facade_insulated", "windows", "roof_insulated", "unheated_basement", "ventilation",
     "cooling", "cooling_age", "led", "automation", "pv", "solar_thermal", "isfp",
     "owner_occupied", "income_bonus", "hp_efficiency_bonus", "waermeplan", "population",
-    "units",
+    "units", "cooling_system",
     # Country model — blank country = portfolio default, else Germany (legacy files)
     "country", "currency", "region", "municipality", "electricity_market",
     # Site-supplied local inputs (sites outside Germany), each with its source
@@ -63,7 +63,19 @@ _HEATING = {
     "pellets": HeatingSystem.WOOD_PELLETS, "pellet": HeatingSystem.WOOD_PELLETS,
     "district_heating": HeatingSystem.DISTRICT_HEATING, "fernwärme": HeatingSystem.DISTRICT_HEATING,
     "heat_pump": HeatingSystem.HEAT_PUMP, "wärmepumpe": HeatingSystem.HEAT_PUMP,
+    "heat_pump_air": HeatingSystem.HEAT_PUMP, "luft-wärmepumpe": HeatingSystem.HEAT_PUMP,
+    "heat_pump_ground": HeatingSystem.HEAT_PUMP, "sole-wärmepumpe": HeatingSystem.HEAT_PUMP,
+    "electric": HeatingSystem.ELECTRIC_RESISTANCE,
+    "electric_resistance": HeatingSystem.ELECTRIC_RESISTANCE,
+    "elektroheizung": HeatingSystem.ELECTRIC_RESISTANCE,
+    "nachtspeicher": HeatingSystem.ELECTRIC_RESISTANCE,
 }
+_HP_SOURCE = {"heat_pump_air": "air", "luft-wärmepumpe": "air",
+              "heat_pump_ground": "ground", "sole-wärmepumpe": "ground"}
+# Optional cooling_system column; blank keeps the legacy yes/no "cooling" column
+_COOLING = {"none": "none", "keine": "none", "split": "split", "multi_split": "split",
+            "chiller": "chiller", "kältemaschine": "chiller", "vrf": "vrf",
+            "fan_coil": "fan_coil", "other": "other", "unknown": "unknown"}
 _PATHWAY = {
     "heat_pump": WaermeplanPathway.HEAT_PUMP, "wärmepumpe": WaermeplanPathway.HEAT_PUMP,
     "district_heating": WaermeplanPathway.DISTRICT_HEATING,
@@ -305,7 +317,8 @@ def parse_german_portfolio_csv(data: bytes | str, budget_tier: BudgetTier = Budg
             except ValueError as e:
                 r._err("plz", str(e))
         heat = r.choice("heating_system", _HEATING,
-                        hint="gas_boiler, gas_condensing, oil, lpg, pellets, district_heating, heat_pump")
+                        hint="gas_boiler, gas_condensing, oil, lpg, pellets, district_heating, "
+                             "heat_pump, heat_pump_air, heat_pump_ground, electric")
         fuel_kwh = 0.0
         if heat is not None and heat != HeatingSystem.HEAT_PUMP:
             fuel_kwh = r.num("heating_kwh", lo=0)
@@ -343,6 +356,10 @@ def parse_german_portfolio_csv(data: bytes | str, budget_tier: BudgetTier = Budg
             roof_insulated=r.flag("roof_insulated"),
             has_unheated_basement=r.flag("unheated_basement", True),
             has_mechanical_cooling=r.flag("cooling"),
+            cooling_system=(r.choice("cooling_system", _COOLING,
+                                     hint="none, split, chiller, vrf, fan_coil, other, unknown")
+                            if r.text("cooling_system") else None),
+            heat_pump_source=_HP_SOURCE.get(r.text("heating_system").strip().lower()),
             cooling_system_age_years=r.num("cooling_age", 0, lo=0, hi=60, integer=True),
             lighting_led=r.flag("led"),
             has_pv=r.flag("pv"),

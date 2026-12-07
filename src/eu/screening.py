@@ -178,7 +178,7 @@ def screening_only_results(part: Partition, b, norm, lt_ok) -> list[dict]:
     from src.de.engine import apply_measure, initial_state, scope_split_tons
     out = []
     for i, (ecm, why) in part.screening_only.items():
-        res = apply_measure(ecm, b, initial_state(norm.end_use_kwh), lt_ok)
+        res = apply_measure(ecm, b, initial_state(norm.end_use_kwh, b), lt_ok)
         s1, s2 = scope_split_tons(res.delta_kwh, b)
         out.append({"id": i[7:], "name": ecm.name, "final_kwh": round(sum(res.delta_kwh.values())),
                     "co2_t": round(s1 + s2, 2), "missing": why,
@@ -196,7 +196,7 @@ def analyze_screening_site(b, portfolio, db, as_of: date):
     gaps = baseline_missing(b)
     base = {"building": b.name, "country": site_country(b, portfolio), "workflow": "eu_screening",
             "local_inputs": b.local_inputs.sources(), "fx_note": b.local_inputs.fx_note,
-            "assumptions": [END_USE_SPLIT_NOTE]}
+            "assumptions": [END_USE_SPLIT_NOTE, *b.input_assumptions]}
     if gaps:
         return None, None, {**base, "coverage": site_coverage(b, portfolio, baseline_gaps=gaps)}
 

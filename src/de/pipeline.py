@@ -72,7 +72,7 @@ def standalone_macs(ecms, b, norm, lt_ok, years, portfolio, selected_ids) -> dic
     the within-phase stacking order (independent of the order it determines)."""
     out = {}
     for ecm in ecms:
-        res = apply_measure(ecm, b, initial_state(norm.end_use_kwh), lt_ok)
+        res = apply_measure(ecm, b, initial_state(norm.end_use_kwh, b), lt_ok)
         *_, m = _metrics_for(ecm, b, res, portfolio, years[ecm.ecm_id], selected_ids)
         out[ecm.ecm_id] = m.mac_eur_per_t
     return out
@@ -98,7 +98,7 @@ def run_sequence(ecms, ctx: BuildingContext, portfolio: PortfolioInput,
     saves only what earlier measures left. Returns the applied records and the
     final building state."""
     b, norm = ctx.building, ctx.norm
-    state = initial_state(norm.end_use_kwh)
+    state = initial_state(norm.end_use_kwh, b)
     applied: list[GermanAppliedECM] = []
     for ecm in stack_order(ecms, ctx):
         res = apply_measure(ecm, b, state, ctx.lt_ok)
@@ -204,7 +204,7 @@ def _analyze_building(
         "coverage": SiteCoverage(b.name, "DE", "de", country_coverage("DE")),
         "local_inputs": [],
         "fx_note": "",
-        "assumptions": [],
+        "assumptions": b.input_assumptions,
         "selection_notes": sel.notes,
         "schedule_notes": sched_notes,
         "dropped_no_effect": dropped,

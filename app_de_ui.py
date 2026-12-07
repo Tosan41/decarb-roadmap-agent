@@ -16,8 +16,8 @@ from src.de.climate import plz_to_din_zone, zone_label
 from src.de.constants import (
     BUILDING_TYPE_DE, DEFAULT_RATES_EUR, EPC_BANDS, EPC_NONRESIDENTIAL_NOTE,
 )
-from src.de.models import (AutomationClass, EpcEvidence, GermanBuilding, HeatingSystem,
-                           WaermeplanPathway)
+from src.de.models import (COOLING_SYSTEMS, AutomationClass, EpcEvidence, GermanBuilding,
+                           HeatingSystem, WaermeplanPathway, cooling_present)
 from src.de.portfolio_csv import OPTIONAL, REQUIRED, parse_german_portfolio_csv
 from src.de.regulatory import NO_PV_EXPLAINER, REGULATORY_RULES, epc_after_lines
 from src.de.waermeplan import check_waermeplan
@@ -30,6 +30,99 @@ TYPE_LABELS = [f"{bt.value} — {BUILDING_TYPE_DE[bt]}" if bt in BUILDING_TYPE_D
                for bt in BuildingType]
 _TYPE_OF = dict(zip(TYPE_LABELS, BuildingType))
 HEATING_LABELS = [h.value for h in HeatingSystem]
+
+# European workflow: heating and cooling are separate fields (the US workflow keeps its
+# single "HVAC type" dropdown). Each category maps onto the model's HeatingSystem.
+HEAT_BOILER, HEAT_DH = "Gas/oil boiler (Gaskessel/Ölkessel)", "District heating (Fernwärme)"
+HEAT_HP_AIR = "Heat pump — air-source (Luft-Wärmepumpe)"
+HEAT_HP_GROUND = "Heat pump — ground-source (Sole-Wärmepumpe)"
+HEAT_ELECTRIC = "Electric resistance (Elektroheizung)"
+HEAT_OTHER, HEAT_UNKNOWN = "Other / mixed", "Don't know"
+HEATING_CATEGORIES = [HEAT_BOILER, HEAT_DH, HEAT_HP_AIR, HEAT_HP_GROUND, HEAT_ELECTRIC,
+                      HEAT_OTHER, HEAT_UNKNOWN]
+BOILER_TYPES = [h.value for h in (HeatingSystem.GAS_BOILER, HeatingSystem.GAS_CONDENSING,
+                                  HeatingSystem.OIL_BOILER, HeatingSystem.LPG_BOILER,
+                                  HeatingSystem.WOOD_PELLETS)]
+# "Other / mixed" and "Don't know": the baseline still needs a carrier, so ask for the main fuel
+MAIN_FUELS = {"Natural gas": HeatingSystem.GAS_BOILER, "Heating oil": HeatingSystem.OIL_BOILER,
+              "LPG": HeatingSystem.LPG_BOILER, "Wood pellets": HeatingSystem.WOOD_PELLETS,
+              "District heating": HeatingSystem.DISTRICT_HEATING,
+              "Electricity (direct electric heating)": HeatingSystem.ELECTRIC_RESISTANCE}
+_CATEGORY_SYSTEM = {HEAT_DH: HeatingSystem.DISTRICT_HEATING, HEAT_HP_AIR: HeatingSystem.HEAT_PUMP,
+                    HEAT_HP_GROUND: HeatingSystem.HEAT_PUMP,
+                    HEAT_ELECTRIC: HeatingSystem.ELECTRIC_RESISTANCE}
+COOLING_LABELS = list(COOLING_SYSTEMS.values())          # "None" first = default
+_COOLING_CODE = {v: k for k, v in COOLING_SYSTEMS.items()}
+
+
+def heating_from_state(S, p: str) -> HeatingSystem:
+    """Model heating system from the category (+ boiler type / main fuel) widgets."""
+    cat = S.get(f"{p}_heat_cat", HEAT_BOILER)
+    if cat == HEAT_BOILER:
+        return HeatingSystem(S.get(f"{p}_boiler", BOILER_TYPES[0]))
+    if cat in (HEAT_OTHER, HEAT_UNKNOWN):
+        return MAIN_FUELS[S.get(f"{p}_main_fuel", next(iter(MAIN_FUELS)))]
+    return _CATEGORY_SYSTEM[cat]
+
+
+def heating_details(S, p: str) -> dict:
+    """GermanBuilding kwargs that record how the heating system was stated."""
+    cat = S.get(f"{p}_heat_cat", HEAT_BOILER)
+    return {"heating_system_basis": {HEAT_OTHER: "other_mixed", HEAT_UNKNOWN: "unknown"}.get(cat, "stated"),
+            "heat_pump_source": {HEAT_HP_AIR: "air", HEAT_HP_GROUND: "ground"}.get(cat)}
+
+
+def cooling_code(S, p: str) -> str:
+    return _COOLING_CODE.get(S.get(f"{p}_cooling_sys"), "none")
+
+
+def render_heating_select(S, p: str, fh) -> HeatingSystem:
+    """Heating system category, then boiler type or main fuel where needed."""
+    st.selectbox("Heating system *", HEATING_CATEGORIES, key=f"{p}_heat_cat")
+    cat = S[f"{p}_heat_cat"]
+    if cat == HEAT_BOILER:
+        st.selectbox("Boiler type and fuel", BOILER_TYPES, key=f"{p}_boiler")
+    elif cat in (HEAT_OTHER, HEAT_UNKNOWN):
+        st.selectbox("Main heating fuel *", list(MAIN_FUELS), key=f"{p}_main_fuel")
+        fh("The baseline needs the fuel you pay for. The system is modelled from it and labelled "
+           "as an assumption — confirm it before relying on heating-system measures.")
+    elif cat == HEAT_ELECTRIC:
+        fh("Night-storage or direct electric heaters. Eligible for heat pump replacement (H06); "
+           "the cost of a new heat distribution system is not included.")
+    heat = heating_from_state(S, p)
+    S[f"{p}_heat"] = heat.value
+    return heat
+
+
+def render_cooling_select(S, p: str, building_type, fh) -> None:
+    st.selectbox("Cooling system", COOLING_LABELS, key=f"{p}_cooling_sys")
+    code = cooling_code(S, p)
+    if code == "none":
+        fh("Most German buildings are heated only. No cooling measures are recommended.")
+    elif code == "unknown":
+        fh("Counted as cooled only for data centres, healthcare and laboratories (assumption).")
+    if cooling_present(code, building_type):
+        st.number_input("Cooling system age (years)", min_value=0, max_value=50,
+                        key=f"{p}_cooling_age")
+
+
+def fuel_kwh_label(heat: HeatingSystem) -> str:
+    if heat == HeatingSystem.ELECTRIC_RESISTANCE:
+        return "Of which electric heating (kWh/yr) *"
+    return "Heating fuel / district heat (kWh/yr) *"
+
+
+def heating_energy_errors(heat: HeatingSystem, elec_kwh, fuel_kwh) -> list[str]:
+    elec_kwh, fuel_kwh = elec_kwh or 0, fuel_kwh or 0
+    if heat == HeatingSystem.HEAT_PUMP:
+        return []
+    if fuel_kwh <= 0:
+        return ["Electric heating consumption must be greater than 0." if
+                heat == HeatingSystem.ELECTRIC_RESISTANCE else
+                "Heating fuel / district heat consumption must be greater than 0."]
+    if heat == HeatingSystem.ELECTRIC_RESISTANCE and fuel_kwh > elec_kwh:
+        return ["Electric heating is part of the electricity total, so it cannot exceed it."]
+    return []
 PATHWAY_LABELS = [p.value for p in WaermeplanPathway]
 AUTOMATION_LABELS = [a.value for a in AutomationClass]
 VENT_LABELS = ["None (window ventilation)", "Mechanical, no heat recovery",
@@ -62,6 +155,10 @@ DE_DEFAULTS: dict = {
     "de_elec_kwh":    60_000,
     "de_elec_rate":   DEFAULT_RATES_EUR["electricity"],
     "de_heat":        HeatingSystem.GAS_BOILER.value,
+    "de_heat_cat":    HEAT_BOILER,                       # Munich sample: gas boiler,
+    "de_boiler":      HeatingSystem.GAS_BOILER.value,
+    "de_main_fuel":   "Natural gas",
+    "de_cooling_sys": COOLING_SYSTEMS["none"],           # … no cooling
     "de_fuel_kwh":    165_000,
     "de_fuel_rate":   DEFAULT_RATES_EUR["natural_gas"],
     "de_dh_rate":     DEFAULT_RATES_EUR["district_heating"],
@@ -83,7 +180,6 @@ DE_DEFAULTS: dict = {
     "de_roof":        False,
     "de_basement":    True,
     "de_vent":        VENT_LABELS[0],
-    "de_cooling":     False,
     "de_cooling_age": 15,
     "de_led":         False,
     "de_automation":  AutomationClass.D.value,
@@ -141,7 +237,12 @@ def render_portfolio_upload(S, tip, fh) -> None:
         + ", ".join(f"<code>{c}</code>" for c in REQUIRED)
         + ", and <code>heating_kwh</code> unless the system is a heat pump.<br>"
         "<b>Values:</b> <code>heating_system</code> = gas_boiler · gas_condensing · oil · lpg · "
-        "pellets · district_heating · heat_pump (German terms such as Fernwärme also work); "
+        "pellets · district_heating · heat_pump · heat_pump_air · heat_pump_ground · electric "
+        "(German terms such as Fernwärme also work; for electric, <code>heating_kwh</code> is the "
+        "heating electricity, included in <code>elec_kwh</code>); "
+        "<code>cooling_system</code> = none · split · chiller · vrf · fan_coil · other · unknown "
+        "(blank = use the yes/no <code>cooling</code> column; unknown counts as cooled only for "
+        "data centres, healthcare and laboratories); "
         "<code>waermeplan</code> = heat_pump · district_heating · hydrogen · unknown; "
         "<code>population</code> = over_100k · up_to_100k (only needed outside the bundled city "
         "table); yes/no columns accept ja/nein.<br><b>Optional:</b> "
@@ -280,18 +381,21 @@ def render_building_form(S, section, fh) -> None:
     e1, e2 = st.columns(2)
     with e1:
         st.number_input("Electricity (kWh/yr) *", min_value=0, step=1_000, key="de_elec_kwh")
-        st.selectbox("Heating system *", HEATING_LABELS, key="de_heat")
-        heat = HeatingSystem(S["de_heat"])
-        if heat != HeatingSystem.HEAT_PUMP:
-            st.number_input("Heating fuel / district heat (kWh/yr) *", min_value=0, step=1_000,
-                            key="de_fuel_kwh")
+        heat = render_heating_select(S, "de", fh)
+        if heat == HeatingSystem.ELECTRIC_RESISTANCE:
+            st.number_input(fuel_kwh_label(heat), min_value=0, step=1_000, key="de_fuel_kwh")
+            fh("Heating + hot-water electricity (e.g. the Heizstrom meter). It is part of the "
+               "electricity total above.")
+        elif heat != HeatingSystem.HEAT_PUMP:
+            st.number_input(fuel_kwh_label(heat), min_value=0, step=1_000, key="de_fuel_kwh")
             fh("Space heating + hot water. For gas, use the kWh on the bill (Brennwert).")
         else:
             fh("Heat pump electricity is included in the electricity figure above.")
     with e2:
         st.number_input("Electricity price (€/kWh)", min_value=0.05, max_value=1.0, step=0.01,
                         format="%.3f", key="de_elec_rate")
-        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING):
+        if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
+                        HeatingSystem.ELECTRIC_RESISTANCE):
             st.number_input("Fuel price (€/kWh, excl. CO₂ levy)", min_value=0.01, max_value=0.5,
                             step=0.005, format="%.3f", key="de_fuel_rate")
             fh("The BEHG CO₂ levy (€55/t in 2026, ≈1.1 ct/kWh on gas) is added by the model.")
@@ -325,10 +429,7 @@ def render_building_form(S, section, fh) -> None:
     with s3:
         st.selectbox("Ventilation", VENT_LABELS, key="de_vent")
         st.selectbox("Building automation (EN 15232)", AUTOMATION_LABELS, key="de_automation")
-        st.checkbox("Mechanical cooling", key="de_cooling")
-        if S.get("de_cooling"):
-            st.number_input("Cooling system age (years)", min_value=0, max_value=50,
-                            key="de_cooling_age")
+        render_cooling_select(S, "de", _TYPE_OF[S["de_type"]], fh)
     t1, t2, t3 = st.columns(3)
     with t1:
         st.checkbox("LED lighting throughout", key="de_led")
@@ -422,8 +523,8 @@ def validate(S) -> list[str]:
         errs.append("Building name is required.")
     if S.get("de_elec_kwh", 0) <= 0:
         errs.append("Annual electricity must be greater than 0.")
-    if HeatingSystem(S["de_heat"]) != HeatingSystem.HEAT_PUMP and S.get("de_fuel_kwh", 0) <= 0:
-        errs.append("Heating fuel / district heat consumption must be greater than 0.")
+    errs += heating_energy_errors(heating_from_state(S, "de"), S.get("de_elec_kwh"),
+                                  S.get("de_fuel_kwh"))
     return errs
 
 
@@ -437,7 +538,7 @@ def _epc_evidence(S):
 
 
 def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
-    heat = HeatingSystem(S["de_heat"])
+    heat = heating_from_state(S, "de")
     vent = S.get("de_vent", VENT_LABELS[0])
     pop = None
     if check_waermeplan(S["de_plz"]).municipality is None:
@@ -473,8 +574,9 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         has_unheated_basement=bool(S.get("de_basement")),
         has_mechanical_ventilation=vent != VENT_LABELS[0],
         ventilation_heat_recovery=vent == VENT_LABELS[2],
-        has_mechanical_cooling=bool(S.get("de_cooling")),
-        cooling_system_age_years=int(S.get("de_cooling_age", 0)) if S.get("de_cooling") else 0,
+        cooling_system=cooling_code(S, "de"),
+        cooling_system_age_years=int(S.get("de_cooling_age", 0)),
+        **heating_details(S, "de"),
         lighting_led=bool(S.get("de_led")),
         automation_class=AutomationClass(S["de_automation"]),
         has_pv=bool(S.get("de_pv")),

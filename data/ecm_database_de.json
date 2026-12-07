@@ -76,7 +76,9 @@
       "beg_funded_share": 1.0,
       "geg_reference": "§64 (Umwälzpumpen)",
       "isfp_bonus": true,
-      "applicability": [],
+      "applicability": [
+        "hydronic"
+      ],
       "prerequisites": [],
       "ordered_after": [],
       "companions": [],
@@ -473,7 +475,7 @@
       "geg_reference": "GModG §42(2) (no green-fuel quota)",
       "isfp_bonus": false,
       "applicability": [
-        "fossil_boiler",
+        "heat_pump_candidate",
         "heat_generator"
       ],
       "prerequisites": [
@@ -493,7 +495,8 @@
       "assumptions": [
         "Energy modelled physically: SCOP 3.0 at ≤55°C flow (2.5 above), boiler efficiency 0.90. This gives ~70% final-energy savings vs the spec's 40–60% figure, which implies a SCOP of only ~1.6–2.2.",
         "Commercial cost €300/kW (spec €200–400/kW), min. €15,000.",
-        "BEG: 30% base + 5% efficiency bonus; +20% speed and +30% income bonus only for owner-occupied residential; capped at 70%."
+        "BEG: 30% base + 5% efficiency bonus; +20% speed and +30% income bonus only for owner-occupied residential; capped at 70%.",
+        "Also offered for electric resistance heating (efficiency 1.0). That site has no water-based distribution: the H02 prerequisite does not apply and the cost of a new heat distribution system is NOT included."
       ],
       "data_source": "Veridis German Locale Spec v1.0 §3",
       "confidence_level": "medium",

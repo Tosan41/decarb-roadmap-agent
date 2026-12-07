@@ -70,7 +70,13 @@ def end_use_by_carrier(building: GermanBuilding) -> dict[str, dict[str, float]]:
 
     elec = building.electricity_kwh
     carrier = building.heating_carrier
-    if carrier == "electricity":
+    if building.heating_system.name == "ELECTRIC_RESISTANCE":
+        # Direct electric heating: the metered heating electricity (part of the total)
+        heat_elec = building.heating_fuel_kwh
+        out["heating"]["electricity"] = heat_elec * heat["heating"]
+        out["dhw"]["electricity"] = heat_elec * heat["dhw"]
+        elec -= heat_elec
+    elif carrier == "electricity":
         heat_elec = elec * HEAT_PUMP_HEAT_SHARE_OF_ELEC
         out["heating"]["electricity"] = heat_elec * heat["heating"]
         out["dhw"]["electricity"] = heat_elec * heat["dhw"]

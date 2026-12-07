@@ -103,11 +103,14 @@ def _predicates(b: GermanBuilding, include_renewables: bool) -> dict[str, tuple[
     measure isn't needed because its outcome exists (it satisfies prerequisites)."""
     hs, carrier = b.heating_system, b.heating_carrier
     return {
-        "hydronic":                     (True, False),
+        "hydronic":                     (b.is_hydronic, False),
         "not_hydraulic_balancing_done": (not b.hydraulic_balancing_done, b.hydraulic_balancing_done),
         "boiler":                       (hs in FOSSIL_BOILERS or hs == HeatingSystem.WOOD_PELLETS, False),
         "non_condensing_boiler":        (hs in NON_CONDENSING_BOILERS, False),
         "fossil_boiler":                (hs in FOSSIL_BOILERS, False),
+        # Heat pump replacement: fossil boilers and direct electric (resistance) heating
+        "heat_pump_candidate":          (hs in FOSSIL_BOILERS
+                                         or hs == HeatingSystem.ELECTRIC_RESISTANCE, False),
         "heat_generator":               (True, False),
         "fossil_heat":                  (carrier in FOSSIL_HEAT_CARRIERS, False),
         "non_electric_heat":            (carrier != "electricity", False),
@@ -178,6 +181,8 @@ def applicable_ecms(
 def low_temp_achievable(b: GermanBuilding, selected: set[str]) -> bool:
     """Can the building run at ≤55 °C flow after the planned measures?"""
     envelope = [e for e in ENVELOPE_FOR_FLOW_TEMP if e in selected]
+    if not b.is_hydronic:          # a new distribution system is designed for low temperatures
+        return True
     if b.flow_temp_c <= 55:
         return True
     if b.flow_temp_c <= 70 and (envelope or _id("H04") in selected):
@@ -315,6 +320,13 @@ def select_measures(
                              [(c, "companion") for c in ecm.companions]:
                 if req in selected or req in in_place:
                     continue
+                if not b.is_hydronic and "hydronic" in getattr(db_by_id.get(req), "applicability", []):
+                    note = (f"{req[7:]} does not apply to {ecm.ecm_id[7:]}: the site has no "
+                            "water-based heat distribution (electric resistance heating). The cost "
+                            "of a new distribution system is not included.")
+                    if note not in notes:
+                        notes.append(note)
+                    continue
                 if req in pool:
                     selected[req] = pool[req]
                     notes.append(f"{req[7:]} added as mandatory {kind} of {ecm.ecm_id[7:]}.")
@@ -421,6 +433,8 @@ class BuildingState:
     pv_self_kwh: float = 0.0     # all on-site PV self-use (existing + new), for the caps
     pv_credit_kwh: float = 0.0   # self-use credited by roadmap measures (new PV + battery)
     applied_pct: dict[str, float] = field(default_factory=dict)
+    # True while space heating / DHW electricity is direct resistance heat (efficiency 1.0)
+    resistive_heat: bool = False
     # overlap group → remaining-heating factor its members have left (1.0 = untouched)
     group_factor: dict[str, float] = field(default_factory=dict)
 
@@ -449,7 +463,7 @@ def _heat_load_kw(state: BuildingState, end_uses=("heating", "dhw"), carriers=No
     for u in end_uses:
         for c, kwh in state.end_use[u].items():
             if carriers is None or c in carriers:
-                heat += kwh * BOILER_EFFICIENCY
+                heat += kwh * (1.0 if c == "electricity" else BOILER_EFFICIENCY)
     return heat / HEATING_FULL_LOAD_HOURS
 
 
@@ -461,7 +475,8 @@ def _group_capped(state: BuildingState, group: str, pct: float) -> float:
 def _heating_headroom(state: BuildingState, b: GermanBuilding, lt_ok: bool) -> float:
     """Largest fractional cut of space heating that keeps useful heat ≥ the floor."""
     scop = HEAT_PUMP_SCOP_LOW_TEMP if lt_ok else HEAT_PUMP_SCOP_HIGH_TEMP
-    eff = {"electricity": scop, "district_heating": DISTRICT_HEATING_SUBSTATION_EFFICIENCY}
+    eff = {"electricity": 1.0 if state.resistive_heat else scop,
+           "district_heating": DISTRICT_HEATING_SUBSTATION_EFFICIENCY}
     useful = sum(k * eff.get(c, BOILER_EFFICIENCY) for c, k in state.end_use["heating"].items())
     floor = MIN_SPACE_HEAT_KWH_M2 * b.area_m2
     return max(0.0, 1.0 - floor / useful) if useful > floor else 0.0
@@ -510,7 +525,8 @@ def apply_measure(
         conv = [e for e in ecm.effects if e["type"] == "convert"]
         uses = [e["end_use"] for e in conv] or ["heating", "dhw"]
         coverage = conv[0]["coverage"] if conv else 1.0
-        ctx["quantity"] = _heat_load_kw(state, uses, FOSSIL_HEAT_CARRIERS) * coverage
+        carriers = set(FOSSIL_HEAT_CARRIERS) | ({"electricity"} if state.resistive_heat else set())
+        ctx["quantity"] = _heat_load_kw(state, uses, carriers) * coverage
     elif unit == "kw_cool":
         ctx["quantity"] = (sum(state.end_use["cooling"].values()) * COOLING_EER
                            / COOLING_FULL_LOAD_HOURS)
@@ -552,11 +568,12 @@ def apply_measure(
 
         elif t == "convert":
             use, coverage = eff["end_use"], eff["coverage"]
+            resistive = state.resistive_heat and eff["to"] == "electricity"
             for c, kwh in list(state.end_use[use].items()):
-                if c not in FOSSIL_HEAT_CARRIERS or kwh <= 0:
+                if kwh <= 0 or not (c in FOSSIL_HEAT_CARRIERS or (resistive and c == "electricity")):
                     continue
                 fuel = kwh * coverage
-                heat = fuel * BOILER_EFFICIENCY
+                heat = fuel * (1.0 if c == "electricity" else BOILER_EFFICIENCY)
                 ctx["heat_kwh"] = ctx.get("heat_kwh", 0.0) + heat
                 take(use, c, fuel)
                 if eff["to"] == "electricity":
@@ -600,6 +617,8 @@ def apply_measure(
             feed_in = export_tariff(b)
             ctx["quantity"] = state.pv_kwp * BATTERY_KWH_PER_KWP
 
+    if state.resistive_heat and _converts_to_electricity(ecm):
+        state.resistive_heat = False       # heating electricity now runs a heat pump
     qty = _quantity(ecm, b, state, ctx)
     if not b.is_germany:
         cost = site_installed_cost(ecm, b)
@@ -634,8 +653,11 @@ def existing_pv_self_use_kwh(b: GermanBuilding) -> float:
     return min(gen * PV_SELF_CONSUMPTION, b.electricity_kwh * PV_MAX_SELF_SUFFICIENCY)
 
 
-def initial_state(end_use_kwh: dict[str, dict[str, float]]) -> BuildingState:
-    return BuildingState(end_use=copy.deepcopy(end_use_kwh))
+def initial_state(end_use_kwh: dict[str, dict[str, float]],
+                  b: GermanBuilding | None = None) -> BuildingState:
+    return BuildingState(end_use=copy.deepcopy(end_use_kwh),
+                         resistive_heat=b is not None
+                         and b.heating_system == HeatingSystem.ELECTRIC_RESISTANCE)
 
 
 # ---------------------------------------------------------------------------
