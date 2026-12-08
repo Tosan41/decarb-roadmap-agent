@@ -2618,7 +2618,7 @@ elif _step == 4:
                            title=f"{_rm.portfolio.client_name} — Decarbonization Glide Path"),
                        ".png", f"{_slug}_glide_path.png", "image/png")
     with _dl3:
-        _download_card("xlsx", "📊", "Full workbook", "10 tabs, print-ready", "Excel",
+        _download_card("xlsx", "📊", "Full workbook", "Decision summary + supporting tabs", "Excel",
                        lambda p: generate_decarb_workbook(_rm, p), ".xlsx",
                        f"{_slug}_decarb_roadmap.xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -2649,11 +2649,14 @@ elif _step == 4:
         ])
     else:
         _metrics_row([
-            ("Tab 1", "Executive Summary", "KPIs, phase breakdown, gap closure options"),
-            ("Tabs 2–5", "Building Profiles + 3 Phase tabs",
-             "Every ECM with scope tags, costs, payback, IRR and cost reference"),
-            ("Tabs 6–10 + charts", "MAC data · Trajectory · Financials · Interactions · Methodology",
-             "MAC and glide-path chart sheets · NPV · IRA credits · audit-ready assumptions"),
+            ("Tab 1", "Executive Summary",
+             "One-page decision summary: funded package (or proposed first phase) vs full roadmap, "
+             "what to do next"),
+            ("Chart tabs", "MAC Chart · Glide Path Chart",
+             "MAC by measure with cumulative abatement · baseline, planning target, funded and full "
+             "trajectories"),
+            ("Supporting tabs", "Targets · Buildings · Phases · MAC data · Trajectory · Financials",
+             "Every ECM with costs, payback, IRR and cost reference · audit-ready assumptions"),
         ])
 
     st.markdown("<hr class='vrd-hr'>", unsafe_allow_html=True)
@@ -2680,10 +2683,12 @@ elif _step == 4:
         "transition plan covering Scope 3 and other emission sources. "
         "The Methodology tab documents all assumptions and emission factors for auditor review.<br><br>"
 
-        "<b>Printing the workbook:</b> Every tab has print areas, repeat headers, and page "
-        "breaks set. File → Save As → PDF produces a professional document. Conditional "
-        "formatting is readable in both colour and black-and-white.<br><br>"
-
+        + ("<b>Printing the workbook:</b> Every tab has a print area and page setup: the "
+           "Executive Summary prints on one page, wide tables print landscape with repeated "
+           "headers. File → Print → Save as PDF produces the document. Figures show before Excel "
+           "recalculates (they are saved with the file), and update live once editing is enabled.<br><br>"
+           if _rm.portfolio.locale != Locale.DE else
+           "<b>Printing the workbook:</b> File → Save As → PDF produces a document of every tab.<br><br>")
         + (
             ("<b>Target gap:</b> The gap analysis in Step 4 recommends scale-appropriate "
              "options — green tariffs with HKN for small gaps (&lt;500 t), corporate PPAs for "

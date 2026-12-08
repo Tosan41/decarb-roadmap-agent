@@ -56,8 +56,10 @@ def _phase_rows(rm, n):
 class TestStructure:
     def test_sheets_names_charts(self, path):
         wb = load_workbook(path)
-        # 10 analysis sheets + 'Coverage & Location' (country model, task 4)
-        assert len(wb.worksheets) == 11 and wb.worksheets[-1].title == "Coverage & Location"
+        # Executive Summary (first, active) + Targets & Totals + 9 analysis sheets + coverage
+        assert len(wb.worksheets) == 12 and wb.worksheets[-1].title == "Coverage & Location"
+        assert wb.sheetnames[:3] == ["Executive Summary", "MAC Chart", "Glide Path Chart"]
+        assert wb.active.title == "Executive Summary"
         assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]
         for name in ("KBTU_PER_KWH", "EF_GAS_THERM", "DISCOUNT_RATE", "BLD_ELEC_RATE",
                      "BLD_GRID_EF"):
@@ -89,7 +91,7 @@ class TestValues:
 
     def test_totals_match_model(self, roadmap, calc):
         _, val, _ = calc
-        es = "Executive Summary"
+        es = "Targets & Totals"
         assert float(val(es, "B4")) == pytest.approx(roadmap.baseline_co2_tons, abs=0.2)
         assert float(val(es, "B19")) == pytest.approx(roadmap.total_net_cost, abs=5)
         assert float(val(es, "B21")) == pytest.approx(roadmap.portfolio_npv, rel=0.003)
@@ -101,6 +103,59 @@ class TestValues:
         key = idx["BUILDING PROFILES'!K2"]                       # electricity rate input
         sol = xl.calculate(inputs={key: 0.20})
         kwh = sum(e.elec_kwh_saved for e in roadmap.all_ecms)
-        k = idx["EXECUTIVE SUMMARY'!B20"]
+        k = idx["TARGETS & TOTALS'!B20"]
         assert float(sol[k].value[0][0]) == pytest.approx(
             roadmap.total_annual_savings + kwh * (0.20 - 0.12), rel=0.003)
+
+
+class TestSavedValues:
+    """Every formula carries the result saved at export, equal to an independent recalculation."""
+
+    def test_every_formula_has_a_saved_value_matching_recalculation(self, path, calc):
+        import math
+        _, val, _ = calc
+        wf, wv = load_workbook(path), load_workbook(path, data_only=True)
+        n = 0
+        for ws in wf.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    if not (isinstance(c.value, str) and c.value.startswith("=")):
+                        continue
+                    n += 1
+                    saved = wv[ws.title][c.coordinate].value
+                    assert saved is not None, f"{ws.title}!{c.coordinate} has no saved value"
+                    got = val(ws.title, c.coordinate)
+                    if isinstance(saved, (int, float)) and not isinstance(got, str):
+                        assert math.isclose(saved, float(got), rel_tol=1e-6, abs_tol=1e-6), \
+                            (ws.title, c.coordinate, saved, got)
+                    elif saved != "#N/A":
+                        assert str(saved) == str(got), (ws.title, c.coordinate, saved, got)
+        assert n > 500
+
+    def test_summary_headline_matches_the_app(self, roadmap, path):
+        ws = load_workbook(path, data_only=True)["Executive Summary"]
+        rows = {ws.cell(r, 1).value: [ws.cell(r, c).value for c in (3, 4)] for r in range(1, ws.max_row + 1)}
+        assert rows["Gross capex"][1] == pytest.approx(roadmap.total_installed_cost, abs=1)
+        assert rows["Annual energy cost savings"][1] == pytest.approx(roadmap.total_annual_savings, rel=0.002)
+        assert rows["Remaining planning-target gap"][1] == pytest.approx(roadmap.remaining_gap_tons, abs=0.06)
+        assert rows["Scenario ID (RE Procurement handoff)"][0].startswith("—")      # no budget: phase 1
+        assert "PROPOSED" in ws["C7"].value
+
+    def test_print_setup_on_every_sheet(self, path):
+        wb = load_workbook(path)
+        for ws in wb.worksheets:
+            assert ws.print_area, ws.title
+            assert ws.sheet_properties.pageSetUpPr.fitToPage, ws.title
+        es = wb["Executive Summary"]
+        assert (es.page_setup.fitToWidth, es.page_setup.fitToHeight) == (1, 1)
+        assert wb[PHASE_TABS[1]].print_title_rows == "$1:$1"
+
+    def test_charts_reference_saved_data(self, path):
+        import zipfile
+        z = zipfile.ZipFile(path)
+        charts = sorted(n for n in z.namelist() if n.startswith("xl/charts/chart"))
+        xml = {n: z.read(n).decode() for n in charts}
+        mac = next(x for x in xml.values() if "Cumulative abatement" in x)
+        assert "<barChart>" in mac and "<lineChart>" in mac           # MAC bars + cumulative line
+        glide = next(x for x in xml.values() if "Emissions glide path" in x)
+        assert "'Emissions Trajectory'!$N$" in glide                       # implementation markers

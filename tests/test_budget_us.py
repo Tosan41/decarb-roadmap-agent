@@ -218,7 +218,7 @@ class TestOutputsAgree:
         assert ws["B5"].value == fp.budget_period
         assert [ws[f"A{r}"].value for r in range(FP_FIRST, FP_FIRST + len(fp.funded_measures))] \
             == ids(fp.funded_measures)
-        assert str(ws[f"P{FP_FIRST}"].value).startswith("=")          # live formulas
+        assert str(ws[f"H{FP_FIRST}"].value).startswith("=")          # live formulas
         assert val("B4") == 150_000
         assert val("B6") == pytest.approx(fp.total_gross_cost)
         assert val("B10") == pytest.approx(fp.total_estimated_grants, abs=0.01)
@@ -228,9 +228,12 @@ class TestOutputsAgree:
         assert val("B17") == pytest.approx(fp.target_gap_t, abs=0.005)
         assert val("B19") == pytest.approx(rm150.total_co2_reduction_tons, abs=0.05)
         assert val("B20") == len(fp.funded_measures)
+        assert val("B21") == pytest.approx(sum(a.annual_cost_savings for a in fp.funded_measures), abs=2)
+        tt = load_workbook(workbook)["Targets & Totals"]
+        assert any(str(tt[f"A{r}"].value or "") == f"Budget Scenario — {fp.budget_period}"
+                   for r in range(1, tt.max_row + 1))
         es = load_workbook(workbook)["Executive Summary"]
-        assert any(str(es[f"A{r}"].value or "") == f"Budget Scenario — {fp.budget_period}"
-                   for r in range(1, es.max_row + 1))
+        assert f"Funded package — $150,000 gross budget, {fp.budget_period}" in [c.value for c in es[7]]
 
     def test_memo(self, rm150, tmp_path, monkeypatch):
         from src.output import pdf_exec_memo as memo

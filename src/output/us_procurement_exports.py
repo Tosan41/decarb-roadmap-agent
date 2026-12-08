@@ -19,7 +19,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from src.impact_ppa_ui import HOURLY_NOT_ASSESSED, LABEL_GRID_IMPORTS, LABEL_POST_RETROFIT
-from src.us_procurement import ALL_US, SYNTHETIC_LABEL, UNCONFIRMED
+from src.us_procurement import ALL_US, ATTRIBUTE_FINANCIAL, PHYSICAL, SYNTHETIC_LABEL, UNCONFIRMED
 
 NAVY, TEAL, AMBER = "1F3A5F", "2A9D8F", "FFF3CD"
 _H = Font(bold=True, color="FFFFFF")
@@ -98,216 +98,376 @@ def _header(ws, row: int, labels: list[str]) -> None:
         cell.font, cell.fill, cell.alignment = _H, _HFILL, _WRAP
 
 
-class _Cache:
-    """Initial values for formula cells, computed from the same result as the formulas' inputs.
-
-    openpyxl writes a formula with an empty cached value, so a viewer that does not recalculate
-    (Quick Look, previewers, pandas/openpyxl data_only) shows blanks. These values are injected
-    into the saved XML; Excel still recalculates on open (fullCalcOnLoad) and on every edit."""
-
-    def __init__(self):
-        self.values: dict[str, dict[str, object]] = {}
-
-    def put(self, ws, row: int, col: int, formula: str, value):
-        cell = ws.cell(row, col, formula)
-        self.values.setdefault(ws.title, {})[cell.coordinate] = value
-        return cell
-
-    def inject(self, wb, data: bytes) -> bytes:
-        import re
-        import zipfile
-        from xml.sax.saxutils import escape
-        src = zipfile.ZipFile(BytesIO(data))
-        paths = {ws.title: f"xl/worksheets/sheet{i}.xml" for i, ws in enumerate(wb.worksheets, 1)}
-        out = BytesIO()
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
-            for item in src.infolist():
-                body = src.read(item.filename)
-                vals = next((v for t, v in self.values.items() if paths[t] == item.filename), None)
-                if vals:
-                    xml = body.decode("utf-8")
-
-                    def sub(m):
-                        coord, attrs, f = m.group(1), m.group(2), m.group(3)
-                        if coord not in vals:
-                            return m.group(0)
-                        v = vals[coord]
-                        if isinstance(v, bool) or v is None:
-                            raise ValueError(f"unsupported cached value at {coord}: {v!r}")
-                        if isinstance(v, str):
-                            return f'<c r="{coord}"{attrs} t="str"><f>{f}</f><v>{escape(v)}</v></c>'
-                        return f'<c r="{coord}"{attrs}><f>{f}</f><v>{repr(float(v))}</v></c>'
-                    xml, n = re.subn(r'<c r="([A-Z]+[0-9]+)"((?: s="[0-9]+")?)><f>(.*?)</f><v ?/></c>', sub, xml)
-                    if n < len(vals):
-                        raise ValueError(f"{item.filename}: {len(vals)} cached values, {n} formula cells found")
-                    body = xml.encode("utf-8")
-                dst.writestr(item, body)
-        return out.getvalue()
-
-
 EXISTING_INPUT_ROWS = 20
+SUMMARY = "Summary"
+EX = "Existing procurement"
 
-EDITABLE_NOTE = ("Editable inputs — Excel recalculates remaining demand, coverage, surplus/shortfall and fit: "
-                 "buyer demand used (this sheet), each bid's contracted MWh/yr (Contracted column), and the "
-                 "existing positions' MWh/yr, start/end year, market and status ('Existing procurement' sheet), "
-                 "plus the forecast year and market below. Everything else (hourly matching, Scope 2 evidence, "
-                 "grid impact, co-benefits, bid details) needs a fresh run in the app.")
+RECALC_NOTE = ("Annual volume fit: buyer demand used, each bid's contracted "
+               "MWh/yr, the forecast year and market on this sheet, and the existing positions' MWh/yr, "
+               "start/end year, market, category and status ('Existing procurement'). Remaining demand, "
+               "coverage, surplus/shortfall, fit and the chart follow.")
+FRESH_NOTE = ("Hourly matching, Scope 2 evidence and additionality, estimated grid "
+              "impact, co-benefit scores, the trade-off text and any change to bid project details "
+              "(technology, location, capacity, evidence).")
+
+
+def _short(name: str) -> str:
+    return name.replace("Synthetic demo — ", "").strip()
+
+
+def _evidence_to_request(b: dict, n: int = 3) -> str:
+    """Most material evidence still missing for one bid: adopted (2015) Scope 2 criteria and
+    additionality first, then at most one proposed-view item; co-benefit data gaps excluded
+    (they apply to every bid and are listed on 'Source & assumptions')."""
+    from src.impact_ppa_ui import _evidence_gaps
+    gaps = [g for g in _evidence_gaps(b) if not g.startswith("Co-benefit data")]
+    adopted = [g for g in gaps if not g.startswith("PROPOSED")]
+    proposed = [g for g in gaps if g.startswith("PROPOSED")]
+    shown = adopted[:n]
+    if len(shown) < n and proposed:
+        shown.append(proposed[0])
+    if not shown:
+        return ("No Scope 2 or additionality evidence gaps on the bid as entered — request the signed "
+                "contract, registry retirement records and the certificate-transfer clause to verify.")
+    more = len(gaps) - len(shown)
+    return "; ".join(shown) + (f" (+{more} more on 'Source & assumptions')" if more > 0 else "")
+
+
+def _status_text(ex: dict) -> str:
+    """Python twin of the existing-procurement status formula on the Summary sheet."""
+    if not ex["positions"]:
+        return "None entered — ASSUMPTION: 0 MWh/yr"
+    if ex["applicable_mwh"] == 0:
+        return "0 MWh/yr — no entered position covers the forecast year and market"
+    return (f"{ex['applicable_mwh']:,.1f} MWh/yr applicable: physical {ex['physical_supply_mwh']:,.1f}, "
+            f"attribute-only/financial {ex['attribute_financial_mwh']:,.1f}"
+            + (f"; {ex['unconfirmed_mwh']:,.1f} UNCONFIRMED" if ex["unconfirmed_mwh"] > 0 else "; all confirmed"))
 
 
 def comparison_workbook(result: dict) -> bytes:
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.label import DataLabelList
+    from openpyxl.chart.marker import DataPoint
+
+    from src.output.excel_charts import _gridlines, _legend, _tick_font, _title, _title2
+    from src.output.xlsx_support import SavedValues, page_setup, text_height
+
     R = _rows(result)
     s, src, ex = R["s"], R["src"], R["ex"]
-    cache = _Cache()
+    bids = R["bids"]
+    sv = SavedValues()
     wb = Workbook()
     ws = wb.active
-    ws.title = "Summary"
+    ws.title = SUMMARY
+    W = {"A": 34, "B": 36, "C": 36, "D": 2, "E": 24, "F": 13, "G": 11, "H": 11}
+    for col, w in W.items():
+        ws.column_dimensions[col].width = w
+    small = Font(size=9)
+    inp_fill = PatternFill("solid", fgColor="F6EDD3")
+    inp_font = Font(bold=True, color="4F6D8F")
+
+    def label(r, text, bold=False, size=10):
+        c = ws.cell(r, 1, text)
+        c.font = Font(bold=bold, size=size)
+        c.alignment = _WRAP
+        return c
+
+    def editable(c):
+        c.fill, c.font = inp_fill, inp_font
+
     ws["A1"] = result["title"]
     ws["A1"].font = Font(bold=True, size=14)
-    if any(f["synthetic"] for f in R["fit"]):
-        ws["A2"] = f"{SYNTHETIC_LABEL}: " + ", ".join(f["bid"] for f in R["fit"] if f["synthetic"])
-        ws["A2"].fill = _WARN
-        ws["A2"].font = _B
-    ws["A3"] = EDITABLE_NOTE
-    ws["A3"].alignment = _WRAP
-    ws.merge_cells("A3:H3")
-    ws.row_dimensions[3].height = 45
-    r = 5
-    cells = {}
+    ws.merge_cells("A1:H1")
+    synth = [f["bid"] for f in R["fit"] if f["synthetic"]]
+    if synth:
+        ws["A2"] = f"{SYNTHETIC_LABEL}: " + ", ".join(synth)
+        ws["A2"].fill, ws["A2"].font = _WARN, Font(bold=True, size=10)
+        ws.merge_cells("A2:H2")
 
-    # 1. Buyer comparison summary first: demand, remaining, bid fit
-    ws.cell(r, 1, "Buyer comparison summary — demand (MWh/yr)").font = Font(bold=True, size=12)
+    # 1 · Procurement requirement
+    r = 4
+    label(r, "1 · Procurement requirement (MWh/yr)", True, 12)
     r += 1
-    last_ex = max(len(ex["positions"]), EXISTING_INPUT_ROWS) + 1      # blank rows take positions added in Excel
-    ex_rng = lambda col: f"'Existing procurement'!${col}$2:${col}${last_ex}"   # noqa: E731
-    demand = []
-    if src:
-        demand += [(f"{LABEL_POST_RETROFIT} (imported)", src["imported_post_retrofit_electricity_demand_mwh"], None),
-                   ("On-site generation, self-used (imported)", src["imported_onsite_generation_mwh"], None),
-                   (f"{LABEL_GRID_IMPORTS} (imported)", src["imported_net_grid_demand_mwh"], None)]
-    used_mwh = s["buyer_demand_exact_mwh"]
-    demand += [
-        ("Buyer demand used in this comparison", used_mwh, None),
-        ("Existing procurement applicable to the forecast year and market",
-         f'=SUMIFS({ex_rng("D")},{ex_rng("J")},"Yes")', ex["applicable_mwh"]),
-        ("  of which physical supply", f'=SUMIFS({ex_rng("D")},{ex_rng("J")},"Yes",{ex_rng("B")},"Physical supply")',
-         ex["physical_supply_mwh"]),
-        ("  of which attribute-only / financial",
-         f'=SUMIFS({ex_rng("D")},{ex_rng("J")},"Yes",{ex_rng("B")},"Attribute-only / financial")',
-         ex["attribute_financial_mwh"]),
-        ("  of which UNCONFIRMED", f'=SUMIFS({ex_rng("D")},{ex_rng("J")},"Yes",{ex_rng("H")},"{UNCONFIRMED}")',
-         ex["unconfirmed_mwh"]),
-    ]
-    for label, v, cached in demand:
-        ws.cell(r, 1, label)
-        c = cache.put(ws, r, 2, v, cached) if cached is not None else ws.cell(r, 2, v)
-        c.number_format = MWH_FMT
-        cells[label] = f"$B${r}"
+    rows = {}
+
+    def kv(key, text, value=None, formula=None, saved=None, fmt=None, edit=False, bold=False):
+        nonlocal r
+        label(r, text, bold)
+        c = sv.put(ws, r, 2, formula, saved) if formula else ws.cell(r, 2, value)
+        c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+        c.font = Font(bold=bold, size=10)
+        if fmt:
+            c.number_format = fmt
+        if edit:
+            editable(c)
+        ws.row_dimensions[r].height = max(text_height(text, W["A"], 10),
+                                          text_height(str(c.value if not formula else saved), W["B"], 10))
+        rows[key] = r
         r += 1
-    used, existing = cells["Buyer demand used in this comparison"], \
-        cells["Existing procurement applicable to the forecast year and market"]
-    ws.cell(r, 1, "Remaining demand to procure").font = _B
-    remaining = max(used_mwh - ex["applicable_mwh"], 0.0)
-    c = cache.put(ws, r, 2, f"=MAX({used}-{existing},0)", remaining)
-    c.number_format, c.font = MWH_FMT, _B
-    rem = f"$B${r}"
-    r += 1
-    ws.cell(r, 1, "Existing procurement assumption")
-    ws.cell(r, 2, ex["label"])
-    if ex["zero_assumption"] or ex["unconfirmed_mwh"]:
-        ws.cell(r, 2).fill = _WARN
-    r += 1
-    ws.cell(r, 1, "Basis")
-    ws.cell(r, 2, ex["basis"]).alignment = _WRAP
-    r += 2
+        return c
 
-    ws.cell(r, 1, "Bid fit — annual volume (against remaining demand)").font = Font(bold=True, size=12)
+    kv("id", "Decarb scenario ID", src["scenario_id"] if src else "— (manual entry, no scenario)", bold=True)
+    kv("market", "Buyer market (eGRID subregion of the load)", s["market"], edit=True)
+    kv("year", "Forecast year", s["forecast_year"], edit=True)
+    imp = src["imported_net_grid_demand_mwh"] if src else None
+    kv("imports", f"{LABEL_GRID_IMPORTS} (imported)", imp if imp is not None else "— (manual entry)",
+       fmt="#,##0.000")
+    used_mwh = s["buyer_demand_exact_mwh"]
+    kv("used", "Buyer demand used in this comparison", used_mwh, fmt="#,##0.000", edit=True)
+    last_ex = max(len(ex["positions"]), EXISTING_INPUT_ROWS) + 1
+    q = f"'{EX}'"
+    rng = lambda col: f"{q}!${col}$2:${col}${last_ex}"      # noqa: E731
+    kv("existing", "Existing procurement applicable to the year and market", formula=f"={q}!$M$2",
+       saved=ex["applicable_mwh"], fmt=MWH_FMT)
+    st = kv("status", "Existing procurement — status",
+            formula=(f'=IF(COUNT({rng("D")})=0,"None entered — ASSUMPTION: 0 MWh/yr",'
+                     f'IF({q}!$M$2=0,"0 MWh/yr — no entered position covers the forecast year and market",'
+                     f'TEXT({q}!$M$2,"#,##0.0")&" MWh/yr applicable: physical "&TEXT({q}!$M$3,"#,##0.0")&'
+                     f'", attribute-only/financial "&TEXT({q}!$M$4,"#,##0.0")&'
+                     f'IF({q}!$M$5>0,"; "&TEXT({q}!$M$5,"#,##0.0")&" UNCONFIRMED","; all confirmed")))'),
+            saved=_status_text(ex))
+    if ex["zero_assumption"] or ex["unconfirmed_mwh"]:
+        st.fill = _WARN
+    remaining = max(used_mwh - ex["applicable_mwh"], 0.0)
+    rem_c = kv("rem", "Remaining demand to procure", formula=f"=MAX(B{rows['used']}-B{rows['existing']},0)",
+               saved=remaining, fmt=MWH_FMT, bold=True)
+    rem_c.fill = PatternFill("solid", fgColor="DDEDE9")
+    rem = f"$B${rows['rem']}"
     r += 1
-    cols = ["Bid", "Synthetic demo values?", "Technology", "Offtake / instrument", "Delivery category",
-            "Generation location (eGRID)", "Contracted MWh/yr", "Coverage of remaining demand",
-            "Surplus (+) / shortfall (−) MWh/yr", "Fit", "Coverage of buyer demand used"]
-    _header(ws, r, cols)
+
+    # 2 · Bids side by side
+    label(r, "2 · Bids side by side", True, 12)
     r += 1
-    for f in R["fit"]:
+    _header(ws, r, ["", *[f["bid"] for f in R["fit"]]])
+    ws.row_dimensions[r].height = 30
+    hdr_row = r
+    r += 1
+    fit_rows = {}
+
+    def bid_row(key, text, values, bold=False, fmt=None, size=10, edit=False):
+        nonlocal r
+        label(r, text, bold)
+        h = text_height(text, W["A"], 10)
+        for j, v in enumerate(values, start=2):
+            if isinstance(v, tuple):
+                c = sv.put(ws, r, j, v[0], v[1])
+            else:
+                c = ws.cell(r, j, v)
+            c.font = Font(bold=bold, size=size)
+            c.alignment = Alignment(wrap_text=True, vertical="top",
+                                    horizontal="right" if fmt else "left")
+            if fmt:
+                c.number_format = fmt
+            if edit:
+                editable(c)
+            if isinstance(v, str):
+                h = max(h, text_height(v, W["B"], size))
+        ws.row_dimensions[r].height = h
+        fit_rows[key] = r
+        r += 1
+
+    F = R["fit"]
+    bid_row("synth", "Synthetic demo values?", ["YES — SYNTHETIC, not a real offer" if f["synthetic"]
+                                                else "No — as entered" for f in F], bold=True)
+    for j, f in enumerate(F, start=2):
+        if f["synthetic"]:
+            ws.cell(fit_rows["synth"], j).fill = _WARN
+    bid_row("instr", "Instrument (offtake)", [f["offtake"] for f in F])
+    bid_row("delivery", "Delivery type", [
+        f"{f['instrument_category']} · " + ("same eGRID subregion as the load" if f["deliverable_same_subregion"]
+                                           else "different eGRID subregion from the load") for f in F])
+    bid_row("gen", "Generation location", [f["generation_location"] for f in F])
+    c_row = r
+    bid_row("contracted", "Contracted volume (MWh/yr)", [f["contracted_exact"] for f in F], True, MWH_FMT, edit=True)
+    cov_vals, sur_vals, fit_vals = [], [], []
+    for j, f in enumerate(F, start=2):
+        col = get_column_letter(j)
         g = f["contracted_exact"]
         diff = g - remaining
-        for c, v in enumerate([f["bid"], "YES — SYNTHETIC" if f["synthetic"] else "no (as entered)",
-                               f["technology"], f["offtake"], f["instrument_category"],
-                               f["generation_location"], g], 1):
-            ws.cell(r, c, v).alignment = _WRAP
-        # fit follows the app: surplus/shortfall judged on the value rounded to 0.1 MWh/yr
-        for c, formula, v in [
-                (8, f'=IF({rem}=0,"undefined",G{r}/{rem})', "undefined" if remaining == 0 else g / remaining),
-                (9, f"=G{r}-{rem}", diff),
-                (10, f'=IF(ROUND(I{r},1)>0,"surplus",IF(ROUND(I{r},1)<0,"shortfall","matches"))',
-                 "surplus" if round(diff, 1) > 0 else "shortfall" if round(diff, 1) < 0 else "matches"),
-                (11, f'=IF({used}=0,"undefined",G{r}/{used})', "undefined" if used_mwh == 0 else g / used_mwh)]:
-            cache.put(ws, r, c, formula, v).alignment = _WRAP
-        ws.cell(r, 7).number_format = MWH_FMT
-        ws.cell(r, 8).number_format = "0.0%"
-        ws.cell(r, 9).number_format = "+#,##0.0;−#,##0.0;0.0"
-        ws.cell(r, 11).number_format = "0.0%"
-        if f["synthetic"]:
-            ws.cell(r, 2).fill = _WARN
-        r += 1
+        cov_vals.append((f'=IF({rem}=0,"undefined",{col}{c_row}/{rem})',
+                         "undefined" if remaining == 0 else g / remaining))
+        sur_vals.append((f"={col}{c_row}-{rem}", diff))
+        fit_vals.append((f'=IF(ROUND({col}{c_row + 2},1)>0,"surplus",IF(ROUND({col}{c_row + 2},1)<0,'
+                         f'"shortfall","matches"))',
+                         "surplus" if round(diff, 1) > 0 else "shortfall" if round(diff, 1) < 0 else "matches"))
+    bid_row("coverage", "Annual coverage of remaining demand", cov_vals, True, "0.0%")
+    bid_row("surplus", "Surplus (+) / shortfall (−), MWh/yr", sur_vals, True, "+#,##0.0;−#,##0.0;0.0")
+    bid_row("fit", "Annual volume fit", fit_vals, True)
+    ws.cell(r, 1, "Separate assessments — shown side by side, never combined into one score").font = \
+        Font(italic=True, bold=True, size=9, color="5E6B7E")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3)
+    r += 1
+    hm = s["hourly_matching"]
+    bid_row("hourly", "Hourly matching", [
+        (hm[f["bid"]]["label"] + ("" if hm[f["bid"]]["assessed"] else " — annual data only")
+         + (f" · storage dispatch {'included' if hm[f['bid']].get('storage_dispatch_included') else 'not included'}"
+            if hm[f["bid"]]["assessed"] else "")) for f in F], size=9)
+    bid_row("scope2", "Scope 2 evidence (GHG Protocol 2015 instrument criteria)", [f["scope2"] for f in F], size=9)
+    bid_row("addl", "Additionality", [f["additionality"] for f in F], size=9)
+    bid_row("grid", "Estimated grid impact (AVERT — ESTIMATE, not a Scope 2 figure)", [
+        f"{f['avoided_contracted']:,.1f} tCO₂/yr avoided for the contracted share "
+        f"(marginal rate {f['marginal']:.3f} t/MWh)" for f in F], size=9)
+    bid_row("cob", "Co-benefits (composite, 0–100)", [
+        f"{f['composite']:.1f} — {s['data_mode']}" if f["composite"] is not None else "not scored" for f in F], size=9)
+    bid_row("evidence", "Key evidence to request", [_evidence_to_request(bids[f["bid"]]) for f in F], size=9)
     r += 1
 
-    # 2. Source and assumptions
-    ws.cell(r, 1, "Source and assumptions").font = Font(bold=True, size=12)
+    # 3 · Trade-off
+    label(r, "3 · Trade-off (written at export)", True, 12)
     r += 1
-    for label, value in R["head"]:
-        ws.cell(r, 1, label).font = _B
-        ws.cell(r, 2, value)
-        cells[label] = f"B{r}"
+    vol = "; ".join(
+        f"{_short(f['bid'])} {f['coverage_label']} of remaining demand ({f['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr, "
+        f"{f['fit']}, {f['instrument_category'].lower()})" for f in F)
+    trade = f"{s['key_tradeoffs']['headline']} Annual volume: {vol}."
+    ws.cell(r, 1, trade).alignment = _WRAP
+    ws.cell(r, 1).font = Font(size=10)
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
+    ws.row_dimensions[r].height = text_height(trade, sum(W.values()), 10)
+    r += 2
+    for head, note in (("What recalculates in Excel", RECALC_NOTE), ("What needs a fresh app run", FRESH_NOTE)):
+        label(r, head, True, 10)
+        ws.cell(r, 2, note).alignment = _WRAP
+        ws.cell(r, 2).font = Font(italic=True, size=9)
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=8)
+        ws.row_dimensions[r].height = text_height(note, sum(W.values()) - W["A"], 9)
         r += 1
-    year_ref, market_ref = "Summary!$" + cells["Forecast year"].replace("B", "B$"), \
-        "Summary!$" + cells["Market evaluated (eGRID subregion)"].replace("B", "B$")
-    r += 1
+    last = r - 1
 
-    ws.cell(r, 1, "Separate assessments — not combined into one score").font = Font(bold=True, size=12)
-    r += 1
-    _header(ws, r, ["Bid", "Hourly matching", "Scope 2 evidence (ADOPTED 2015)", "Deliverability (PROPOSED)",
-                    "Additionality", "Estimated grid impact — avoided tCO2/yr (contracted share; AVERT, ESTIMATE)",
-                    "Co-benefit composite (0–100)"])
-    r += 1
-    for f in R["fit"]:
-        for c, v in enumerate([f["bid"], f["hourly"], f["scope2"], f["deliverability"], f["additionality"],
-                               f["avoided_contracted"], f["composite"]], 1):
-            ws.cell(r, c, v).alignment = _WRAP
-        r += 1
-    r += 1
-    kt = s["key_tradeoffs"]
-    ws.cell(r, 1, "Key trade-offs").font = Font(bold=True, size=12)
-    ws.cell(r + 1, 1, kt["headline"]).alignment = _WRAP
-    ws.merge_cells(start_row=r + 1, start_column=1, end_row=r + 1, end_column=8)
-    ws.row_dimensions[r + 1].height = 60
-    for col, w in zip("ABCDEFGHIJK", (46, 40, 22, 22, 24, 30, 16, 16, 18, 12, 16)):
-        ws.column_dimensions[col].width = w
-    ws.freeze_panes = "A4"
+    # Annual volume-fit chart: each offer vs the remaining requirement
+    ws["E5"] = "Annual volume fit (MWh/yr)"
+    ws["E5"].font = Font(bold=True, size=10)
+    ws["E6"], ws["F6"] = "Item", "MWh/yr"
+    for c in ("E6", "F6"):
+        ws[c].font = Font(bold=True, size=9)
+    ws["E7"] = "Remaining requirement"
+    sv.put(ws, 7, 6, f"={rem}", remaining).number_format = MWH_FMT
+    for k, f in enumerate(F):
+        ws.cell(8 + k, 5, _short(f["bid"]))
+        sv.put(ws, 8 + k, 6, f"={get_column_letter(2 + k)}{c_row}", f["contracted_exact"]).number_format = MWH_FMT
+    for rr in range(7, 8 + len(F)):
+        ws.cell(rr, 5).font = ws.cell(rr, 6).font = small
+    ch = BarChart()
+    ch.type, ch.gapWidth = "col", 60
+    ch.title = _title2("Each offer vs the remaining requirement", "Annual MWh/yr · as entered")
+    ch.add_data(Reference(ws, min_col=6, min_row=6, max_row=7 + len(F)), titles_from_data=True)
+    ch.set_categories(Reference(ws, min_col=5, min_row=7, max_row=7 + len(F)))
+    srs = ch.series[0]
+    srs.graphicalProperties.solidFill = "2A7F6F"
+    for i, colour in enumerate(["1B2A4A"] + ["2A7F6F", "D4A843", "4F6D8F"][:len(F)]):
+        pt = DataPoint(idx=i)
+        pt.graphicalProperties.solidFill = colour
+        pt.graphicalProperties.line.solidFill = colour
+        srs.dPt.append(pt)
+    srs.dLbls = DataLabelList()
+    srs.dLbls.showVal = True
+    srs.dLbls.numFmt = "#,##0"
+    for flag in ("showSerName", "showCatName", "showLegendKey", "showPercent"):
+        setattr(srs.dLbls, flag, False)
+    ch.legend = None
+    ch.y_axis.title = _title("MWh/yr", rotate_deg=-90)
+    ch.y_axis.numFmt = "#,##0"
+    ch.y_axis.majorGridlines = _gridlines()
+    ch.y_axis.scaling.min = 0
+    for ax in (ch.x_axis, ch.y_axis):
+        ax.delete = False
+        _tick_font(ax, 8)
+    ch.width, ch.height = 11.0, 8.2
+    ws.add_chart(ch, f"E{8 + len(F) + 1}")
+    _ = _legend
+
+    ws.freeze_panes = None
+    page_setup(ws, landscape=True, fit_height=1, area=f"A1:H{last}", center=True,
+               margins=(0.35, 0.35, 0.45, 0.5))
 
     # Existing procurement (applicability is a formula on the forecast year and market)
-    we = wb.create_sheet("Existing procurement")
+    year_ref, market_ref = f"{SUMMARY}!$B${rows['year']}", f"{SUMMARY}!$B${rows['market']}"
+    we = wb.create_sheet(EX)
     _header(we, 1, ["Type", "Category", "Description", "MWh/yr", "Start year", "End year", "Market",
                     "Status", "Reason (app)", "Applies to forecast year and market"])
     for i, p in enumerate(ex["positions"], 2):
         for c, v in enumerate([p["type"], p["category"], p["description"], p["mwh_per_yr"], p["start_year"],
                                p["end_year"], p["market"], p["status"], p["reason"]], 1):
-            we.cell(i, c, v)
+            we.cell(i, c, v).alignment = _WRAP
         if p["status"] == UNCONFIRMED:
             we.cell(i, 8).fill = _WARN
     if not ex["positions"]:
         we["I2"] = "None entered — ASSUMPTION: no existing procurement, 0 MWh/yr"
         we["I2"].fill = _WARN
+        we["I2"].alignment = _WRAP
     for i in range(2, last_ex + 1):
         k = i - 2
         applies = k < len(ex["positions"]) and ex["positions"][k]["applies"]
-        cache.put(we, i, 10, f'=IF(AND(D{i}<>"",E{i}<={year_ref},F{i}>={year_ref},OR(G{i}="{ALL_US}",'
-                             f'G{i}={market_ref})),"Yes","No")', "Yes" if applies else "No")
+        sv.put(we, i, 10, f'=IF(AND(D{i}<>"",E{i}<={year_ref},F{i}>={year_ref},OR(G{i}="{ALL_US}",'
+                          f'G{i}={market_ref})),"Yes","No")', "Yes" if applies else "No")
+        for c in range(1, 11):
+            editable(we.cell(i, c)) if c in (2, 4, 5, 6, 7, 8) else None
         we.cell(i, 4).number_format = MWH_FMT
-    we.cell(last_ex + 2, 1, f"Add positions in rows 2–{last_ex}: Category must be \"Physical supply\" or "
-                            "\"Attribute-only / financial\"; Market is an eGRID subregion or "
-                            f"\"{ALL_US}\"; Status \"Confirmed\" or \"Unconfirmed\".").font = Font(italic=True)
-    for col, w in zip("ABCDEFGHIJ", (40, 26, 30, 12, 10, 10, 28, 13, 40, 16)):
+    we["L1"] = "Totals for the forecast year and market"
+    we["L1"].font = _B
+    for k, (lab, f, v) in enumerate([
+            ("Applicable (MWh/yr)", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes")', ex["applicable_mwh"]),
+            ("  physical supply", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$B$2:$B${last_ex},"{PHYSICAL}")',
+             ex["physical_supply_mwh"]),
+            ("  attribute-only / financial", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$B$2:$B${last_ex},'
+                                            f'"{ATTRIBUTE_FINANCIAL}")', ex["attribute_financial_mwh"]),
+            ("  UNCONFIRMED", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$H$2:$H${last_ex},"{UNCONFIRMED}")',
+             ex["unconfirmed_mwh"])], start=2):
+        we.cell(k, 12, lab)
+        sv.put(we, k, 13, f, v).number_format = MWH_FMT
+    note_r = last_ex + 2
+    we.cell(note_r, 1, f"Add positions in rows 2–{last_ex} (shaded): Category \"{PHYSICAL}\" or "
+                       f"\"{ATTRIBUTE_FINANCIAL}\"; Market an eGRID subregion or \"{ALL_US}\"; Status "
+                       "\"Confirmed\" or \"Unconfirmed\". Unconfirmed positions are deducted but flagged.").font = \
+        Font(italic=True)
+    we.merge_cells(start_row=note_r, start_column=1, end_row=note_r, end_column=13)
+    we.cell(note_r, 1).alignment = _WRAP
+    we.row_dimensions[note_r].height = 30
+    for col, w in zip("ABCDEFGHIJKLM", (30, 22, 24, 10, 9, 9, 22, 12, 34, 14, 2, 26, 12)):
         we.column_dimensions[col].width = w
+    we.column_dimensions["K"].width = 2
+    page_setup(we, landscape=True, title_rows="1:1", area=f"A1:M{note_r}")
+
+    # Source & assumptions (the detail behind the Summary)
+    wa = wb.create_sheet("Source & assumptions")
+    wa["A1"] = "Source and assumptions"
+    wa["A1"].font = Font(bold=True, size=13)
+    rr = 3
+    for k, v in R["head"]:
+        wa.cell(rr, 1, k).font = _B
+        wa.cell(rr, 2, v).alignment = _WRAP
+        wa.cell(rr, 1).alignment = _WRAP
+        wa.row_dimensions[rr].height = text_height(str(v), 90)
+        rr += 1
+    rr += 1
+    if src:
+        for k, v in [(f"{LABEL_POST_RETROFIT} (imported, MWh/yr)", src["imported_post_retrofit_electricity_demand_mwh"]),
+                     ("On-site generation, self-used (imported, MWh/yr)", src["imported_onsite_generation_mwh"]),
+                     (f"{LABEL_GRID_IMPORTS} (imported, MWh/yr)", src["imported_net_grid_demand_mwh"]),
+                     (f"{LABEL_GRID_IMPORTS} (imported, kWh/yr)", src["imported_net_grid_demand_kwh"])]:
+            wa.cell(rr, 1, k).font = _B
+            wa.cell(rr, 1).alignment = _WRAP
+            wa.cell(rr, 2, v).number_format = "#,##0.000" if "MWh" in k else "#,##0"
+            wa.cell(rr, 2).alignment = Alignment(horizontal="left")
+            rr += 1
+        rr += 1
+    for k, v in [("Existing procurement assumption", ex["label"]), ("Existing procurement basis", ex["basis"]),
+                 ("Buyer-side Scope 2 gaps (all bids)", "; ".join(s["key_tradeoffs"]["buyer_side_gaps"]) or "none"),
+                 ("Key trade-offs (full text)", s["key_tradeoffs"]["headline"])]:
+        wa.cell(rr, 1, k).font = _B
+        wa.cell(rr, 1).alignment = _WRAP
+        wa.cell(rr, 2, v).alignment = _WRAP
+        wa.row_dimensions[rr].height = text_height(v, 90)
+        rr += 1
+    for n_, v in s["key_tradeoffs"]["bids"].items():
+        txt = ("Reasons to consider: " + "; ".join(v["reasons_to_consider"]) + ". Evidence gaps: "
+               + ("; ".join(_evidence_gaps_all(bids[n_])) or "none identified") + ".")
+        wa.cell(rr, 1, n_).font = _B
+        wa.cell(rr, 1).alignment = _WRAP
+        wa.cell(rr, 2, txt).alignment = _WRAP
+        wa.row_dimensions[rr].height = text_height(txt, 90)
+        rr += 1
+    wa.column_dimensions["A"].width, wa.column_dimensions["B"].width = 40, 90
+    page_setup(wa, landscape=False, area=f"A1:B{rr}")
 
     # Bids as entered
     wbids = wb.create_sheet("Bids")
@@ -316,30 +476,31 @@ def comparison_workbook(result: dict) -> bytes:
             "storage_mw", "storage_mwh", "has_generation_profile", "registry", "certs_transferred",
             "retired_for_buyer", "exclusive_claim", "supplier_not_claiming", "vintage_year", "granularity",
             "project_status", "commissioning_date", "ppa_signing_date", "cited_in_financing"]
-    wbids.cell(1, 1, "Field").font = _B
+    _header(wbids, 1, ["Field"] + [b["name"] for b in R["comp"]["bids"]])
     for j, b in enumerate(R["comp"]["bids"], 2):
-        wbids.cell(1, j, b["name"]).font = _B
         for i, k in enumerate(keys, 2):
             v = b["input"].get(k)
-            wbids.cell(i, j, "not evidenced" if v is None else v)
+            wbids.cell(i, j, "not evidenced" if v is None else v).alignment = Alignment(horizontal="left")
     for i, k in enumerate(keys, 2):
         wbids.cell(i, 1, k.replace("_", " "))
     for col, w in zip("ABC", (26, 40, 40)):
         wbids.column_dimensions[col].width = w
+    page_setup(wbids, landscape=False, title_rows="1:1", area=f"A1:{get_column_letter(1 + len(bids))}{len(keys) + 1}")
 
     # Hourly matching
     wh = wb.create_sheet("Hourly matching")
     _header(wh, 1, ["Bid", "Status", "Buyer load profile (source)", "Generation profile (source)",
                     "Storage dispatch included", "Matched % (no storage)", "Matched % (with storage)", "Detail"])
-    for i, f in enumerate(R["fit"], 2):
+    for i, f in enumerate(F, 2):
         h = s["hourly_matching"][f["bid"]]
-        hm = R["bids"][f["bid"]]["scope2_accounting"]["proposed_view"]["hourly_matching"]
-        for c, v in enumerate([f["bid"], h["label"], hm["load_basis"], hm["generation_basis"],
+        hmx = bids[f["bid"]]["scope2_accounting"]["proposed_view"]["hourly_matching"]
+        for c, v in enumerate([f["bid"], h["label"], hmx["load_basis"], hmx["generation_basis"],
                                "yes" if h.get("storage_dispatch_included") else "no",
                                h.get("matched_pct_no_storage"), h.get("matched_pct_with_storage"), h["detail"]], 1):
             wh.cell(i, c, v).alignment = _WRAP
-    for col, w in zip("ABCDEFGH", (34, 28, 40, 40, 14, 14, 14, 50)):
+    for col, w in zip("ABCDEFGH", (30, 24, 32, 32, 11, 11, 11, 50)):
         wh.column_dimensions[col].width = w
+    page_setup(wh, landscape=True, title_rows="1:1", area=f"A1:H{1 + len(F)}")
 
     # Scope 2 evidence checklist
     wc = wb.create_sheet("Scope 2 evidence")
@@ -348,8 +509,9 @@ def comparison_workbook(result: dict) -> bytes:
     for i, row in enumerate(result["checklist"], 2):
         for c, v in enumerate([row["item"], row["view"], row["criterion"]] + [row.get(n, "—") for n in names], 1):
             wc.cell(i, c, v).alignment = _WRAP
-    for col, w in zip("ABCDE", (16, 16, 50, 50, 50)):
+    for col, w in zip("ABCDE", (16, 16, 48, 48, 48)):
         wc.column_dimensions[col].width = w
+    page_setup(wc, landscape=True, title_rows="1:1", area=f"A1:{get_column_letter(3 + len(names))}{1 + len(result['checklist'])}")
 
     # Co-benefits and grid impact
     wg = wb.create_sheet("Co-benefits & grid impact")
@@ -359,25 +521,29 @@ def comparison_workbook(result: dict) -> bytes:
                ("Avoided CO2, whole project (t/yr) — ESTIMATE", "avoided_project"),
                ("Avoided CO2, contracted share (t/yr) — ESTIMATE", "avoided_contracted"),
                ("Co-benefit composite (0–100)", "composite")]
-    r = 2
-    for label, k in gi_rows:
-        wg.cell(r, 1, label)
-        for j, f in enumerate(R["fit"], 2):
-            wg.cell(r, j, f[k])
-        r += 1
+    rr = 2
+    for lab, k in gi_rows:
+        wg.cell(rr, 1, lab)
+        for j, f in enumerate(F, 2):
+            wg.cell(rr, j, f[k])
+        rr += 1
     for d in R["comp"]["bids"][0]["cobenefits"]["assessment"]["dimensions"]:
-        wg.cell(r, 1, f"{d.replace('_', ' ').capitalize()} score (weight "
-                      f"{R['comp']['bids'][0]['cobenefits']['assessment']['weights'][d]:.0%})")
+        wg.cell(rr, 1, f"{d.replace('_', ' ').capitalize()} score (weight "
+                       f"{R['comp']['bids'][0]['cobenefits']['assessment']['weights'][d]:.0%})")
         for j, b in enumerate(R["comp"]["bids"], 2):
-            wg.cell(r, j, b["cobenefits"]["assessment"]["dimensions"][d]["score"])
-        r += 1
+            wg.cell(rr, j, b["cobenefits"]["assessment"]["dimensions"][d]["score"])
+        rr += 1
     for j, b in enumerate(R["comp"]["bids"], 2):
         ov = b["cobenefits"]["overlap_check"]
-        wg.cell(r, j, f"${ov['gross_sum_all_items']:,.0f} gross → ${ov['combined_after_overlap_check']:,.0f} "
-                      "after overlap check")
-    wg.cell(r, 1, "Monetised co-benefits (USD/yr)")
-    for col, w in zip("ABC", (52, 40, 40)):
+        wg.cell(rr, j, f"${ov['gross_sum_all_items']:,.0f} gross → ${ov['combined_after_overlap_check']:,.0f} "
+                       "after overlap check").alignment = _WRAP
+    wg.cell(rr, 1, "Monetised co-benefits (USD/yr)")
+    wg.cell(rr + 2, 1, f"Co-benefit data: {s['data_mode']}. Weights: {s['buyer_profile']}.").alignment = _WRAP
+    wg.merge_cells(start_row=rr + 2, start_column=1, end_row=rr + 2, end_column=3)
+    wg.row_dimensions[rr + 2].height = 30
+    for col, w in zip("ABC", (48, 36, 36)):
         wg.column_dimensions[col].width = w
+    page_setup(wg, landscape=False, title_rows="1:1", area=f"A1:{get_column_letter(1 + len(names))}{rr + 2}")
 
     # Sources
     wsrc = wb.create_sheet("Sources")
@@ -385,13 +551,24 @@ def comparison_workbook(result: dict) -> bytes:
     _header(wsrc, 1, fields)
     for i, srow in enumerate(R["comp"]["sources"], 2):
         for c, k in enumerate(fields, 1):
-            wsrc.cell(i, c, str(srow.get(k, "") or ""))
-    for c in range(1, len(fields) + 1):
-        wsrc.column_dimensions[get_column_letter(c)].width = 30
+            wsrc.cell(i, c, str(srow.get(k, "") or "")).alignment = _WRAP
+    for col, w in zip("ABCDEFG", (16, 40, 24, 18, 12, 40, 40)):
+        wsrc.column_dimensions[col].width = w
+    page_setup(wsrc, landscape=True, title_rows="1:1", area=f"A1:G{1 + len(R['comp']['sources'])}")
 
+    wb.active = 0
+    for w_ in wb.worksheets:
+        w_.sheet_view.tabSelected = w_.title == SUMMARY
+        w_.sheet_view.showGridLines = w_.title != SUMMARY
+    wb.calculation.fullCalcOnLoad = True
     buf = BytesIO()
     wb.save(buf)
-    return cache.inject(wb, buf.getvalue())
+    return sv.inject(buf.getvalue())
+
+
+def _evidence_gaps_all(b: dict) -> list[str]:
+    from src.impact_ppa_ui import _evidence_gaps
+    return _evidence_gaps(b)
 
 
 # ── PDF ──────────────────────────────────────────────────────────────────────────

@@ -159,3 +159,139 @@ def add_glide_chartsheet(wb, ws, header_row: int, last_row: int, year_col: int,
     cs = wb.create_chartsheet("Glide Path Chart")
     cs.add_chart(chart)
     _tab(cs)
+
+
+# ── Combo charts with a subtitle (US workbook) ──────────────────────────────────
+
+def _title2(text: str, subtitle: str) -> Title:
+    """Bold title with a smaller second line, non-overlay."""
+    p1 = Paragraph(pPr=ParagraphProperties(defRPr=_chars(CHART_TITLE_PT, True, P.NAVY)),
+                   r=[RegularTextRun(rPr=_chars(CHART_TITLE_PT, True, P.NAVY), t=text)])
+    p2 = Paragraph(pPr=ParagraphProperties(defRPr=_chars(8.5, False, P.MUTED)),
+                   r=[RegularTextRun(rPr=_chars(8.5, False, P.MUTED), t=subtitle)])
+    return Title(tx=Text(rich=RichText(bodyPr=RichTextProperties(), p=[p1, p2])), overlay=False)
+
+
+def _gridlines():
+    from openpyxl.chart.axis import ChartLines
+    from openpyxl.chart.shapes import GraphicalProperties
+    from openpyxl.drawing.line import LineProperties
+    return ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill=_hex(P.LINE))))
+
+
+def _legend(chart, pt: float = 9) -> None:
+    chart.legend.position = "b"
+    chart.legend.overlay = False
+    chart.legend.txPr = RichText(bodyPr=RichTextProperties(),
+                                 p=[Paragraph(pPr=ParagraphProperties(defRPr=_chars(pt)),
+                                              endParaRPr=_chars(pt))])
+
+
+def _rotated_ticks(axis, deg: int, pt: float = TICK_PT) -> None:
+    axis.txPr = RichText(bodyPr=RichTextProperties(rot=deg * 60000, vert="horz"),
+                         p=[Paragraph(pPr=ParagraphProperties(defRPr=_chars(pt, color=P.INK)),
+                                      endParaRPr=_chars(pt, color=P.INK))])
+
+
+def _chartsheet(wb, chart, name: str, index: int | None) -> None:
+    cs = wb.create_chartsheet(name, index)
+    cs.add_chart(chart)
+    _tab(cs)
+
+
+def add_mac_combo_chartsheet(wb, ws, header_row: int, last_row: int, label_col: int,
+                             bar_cols: tuple[int, int], cum_col: int, title: str, subtitle: str,
+                             currency: str, index: int | None = None, name: str = "MAC Chart") -> None:
+    """MAC by measure as columns (two series: in the package shown / not), cumulative
+    abatement as a line on the right axis. Series values are #N/A where a measure is
+    not in that series, so every measure has exactly one bar."""
+    from openpyxl.chart import BarChart, LineChart, Reference
+    from openpyxl.chart.axis import ChartLines
+    from openpyxl.chart.shapes import GraphicalProperties
+
+    bar = BarChart()
+    bar.type, bar.grouping, bar.overlap, bar.gapWidth = "col", "clustered", 100, 35
+    bar.width, bar.height = CHART_WIDTH_CM, CHART_HEIGHT_CM
+    bar.title = _title2(title, subtitle)
+    for col, colour in zip(bar_cols, (P.TEAL, P.FAINT)):
+        bar.add_data(Reference(ws, min_col=col, min_row=header_row, max_row=last_row), titles_from_data=True)
+        s = bar.series[-1]
+        s.graphicalProperties.solidFill = _hex(colour)
+        s.graphicalProperties.line.solidFill = _hex(colour)
+        s.invertIfNegative = False
+    cats = Reference(ws, min_col=label_col, min_row=header_row + 1, max_row=last_row)
+    bar.set_categories(cats)
+    bar.x_axis.delete = False
+    bar.x_axis.tickLblPos = "low"            # names below the plot, clear of negative bars
+    bar.x_axis.title = None
+    _rotated_ticks(bar.x_axis, -45, 7.5)
+    bar.y_axis.delete = False
+    bar.y_axis.title = _title(f"Marginal abatement cost ({currency}/tCO₂e)", rotate_deg=-90)
+    bar.y_axis.numFmt = f'"{currency}"#,##0;-"{currency}"#,##0'
+    bar.y_axis.majorGridlines = _gridlines()
+    _tick_font(bar.y_axis)
+
+    line = LineChart()
+    line.add_data(Reference(ws, min_col=cum_col, min_row=header_row, max_row=last_row), titles_from_data=True)
+    ls = line.series[0]
+    ls.smooth = False
+    ls.graphicalProperties.line.solidFill = _hex(P.NAVY)
+    ls.graphicalProperties.line.width = 22000
+    ls.marker.symbol = "none"           # markers can drift from the line in Excel's PDF export
+    line.y_axis.axId = 200
+    line.y_axis.crosses = "max"
+    line.y_axis.delete = False
+    line.y_axis.majorGridlines = None
+    line.y_axis.numFmt = "#,##0"
+    line.y_axis.title = _title("Cumulative abatement (tCO₂e/yr)", rotate_deg=-90)
+    _tick_font(line.y_axis)
+    bar += line
+    _legend(bar)
+    _chartsheet(wb, bar, name, index)
+
+
+def add_glide_combo_chartsheet(wb, ws, header_row: int, last_row: int, year_col: int,
+                               series: list[tuple[int, str, str]], title: str, subtitle: str,
+                               bars: list[tuple[int, str]] = (), index: int | None = None,
+                               name: str = "Glide Path Chart") -> None:
+    """Lines [(column, colour, dash)] plus optional columns [(column, colour)] on the same axes;
+    series names come from the header row. No markers: Excel's PDF export of chart sheets
+    can draw line markers away from their points."""
+    from openpyxl.chart import BarChart, LineChart, Reference
+
+    cats = Reference(ws, min_col=year_col, min_row=header_row + 1, max_row=last_row)
+    line = LineChart()
+    for col, colour, dash in series:
+        line.add_data(Reference(ws, min_col=col, min_row=header_row, max_row=last_row), titles_from_data=True)
+        s = line.series[-1]
+        s.smooth = False
+        s.graphicalProperties.line.solidFill = _hex(colour)
+        s.graphicalProperties.line.width = 30000 if dash == "solid" else 20000
+        if dash != "solid":
+            s.graphicalProperties.line.dashStyle = dash
+        s.marker.symbol = "none"
+    line.set_categories(cats)
+    if bars:
+        chart = BarChart()
+        chart.type, chart.gapWidth = "col", 150
+        for col, colour in bars:
+            chart.add_data(Reference(ws, min_col=col, min_row=header_row, max_row=last_row), titles_from_data=True)
+            b = chart.series[-1]
+            b.graphicalProperties.solidFill = _hex(colour)
+            b.graphicalProperties.line.solidFill = _hex(colour)
+        chart.set_categories(cats)
+        chart += line
+    else:
+        chart = line
+    chart.width, chart.height = CHART_WIDTH_CM, CHART_HEIGHT_CM
+    chart.title = _title2(title, subtitle)
+    chart.x_axis.title = _title("Year")
+    chart.y_axis.title = _title("Emissions, Scope 1 + 2 (tCO₂e/yr)", rotate_deg=-90)
+    chart.y_axis.numFmt = "#,##0"
+    chart.y_axis.majorGridlines = _gridlines()
+    chart.y_axis.scaling.min = 0
+    for ax in (chart.x_axis, chart.y_axis):
+        ax.delete = False
+        _tick_font(ax, 9)
+    _legend(chart)
+    _chartsheet(wb, chart, name, index)
