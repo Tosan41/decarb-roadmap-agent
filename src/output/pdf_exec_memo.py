@@ -24,6 +24,7 @@ from src.models import DecarbRoadmap, Locale
 from src.output import palette as P
 from src.output.highlights import compute_highlights
 from src.roadmap_builder import sbti_required_targets
+from src.sbti_reference import target_basis
 
 W, H = 8.27, 11.69                 # A4, inches
 M = 0.55                           # side margin
@@ -347,9 +348,9 @@ def _target_meaning(rm) -> str:
                 "position for SBTi validation and investor scrutiny.")
     gaps = [f"Scope {k[-1]} falls short by {v['gap_tons']:,.0f} tCO₂e/yr"
             for k, v in st.items() if v["gap_tons"] > 0]
-    return ("; ".join(gaps) + ". Under SBTi V2.0's best-efforts framework this remains "
-            "compliant if every available lever is deployed and the barriers are reported "
-            "transparently — the workbook's barriers & levers section documents both.")
+    return ("; ".join(gaps) + " against your planning target. CNZS V2.0 requires progress "
+            "reporting and an End-of-Cycle assessment at the end of each target cycle (Chapter 5); "
+            "the workbook's barriers & levers section documents what that report needs.")
 
 
 def _glide_meaning(rm) -> str:
@@ -373,17 +374,14 @@ def _glide_meaning(rm) -> str:
 
 
 def _sbti_meaning(rm) -> str:
-    cmp = rm.sbti_target_comparison
-    v2 = cmp["v2"]["total_required_pct"]
+    tb = target_basis(rm)
     st = rm.scope_targets
     s1, s2 = st["scope1"]["achieved_pct"], st["scope2"]["achieved_pct"]
-    ok = s1 >= v2 and s2 >= v2
-    return (f"SBTi V2.0 requires {v2:.0f}% per scope by {cmp['target_year']} from your "
-            f"{cmp['base_year']} baseline; the roadmap achieves {s1:.0f}% on Scope 1 and "
-            f"{s2:.0f}% on Scope 2 — "
-            + ("both above the V2.0 requirement, and above V1.3.1's 42% combined target."
-               if ok and rm.total_co2_reduction_pct >= 42 else
-               "see the target gap section for the scopes that need further levers."))
+    return (f"The results use your {tb['planning_target_pct']:.0f}% planning target per scope; no SBTi "
+            f"methodology is applied. The roadmap achieves {s1:.0f}% on Scope 1 and {s2:.0f}% on Scope 2. "
+            f"For reference, the SBTi ACA pathway (4.2%/yr) gives {tb['sbti_reference_pct']:.0f}% by "
+            f"{tb['target_year']}; an SBTi submission needs targets modelled to the version you submit "
+            "under.")
 
 
 # ---------------------------------------------------------------------------
@@ -819,7 +817,8 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     doc.callout("means", _mac_meaning(rm, lp))
 
     # ── Targets + glide path ──────────────────────────────────────────
-    doc.section("Target achievement — Scope 1 and Scope 2 (SBTi V2.0)")
+    doc.section("Target achievement — Scope 1 and Scope 2 (your planning target)")
+    doc.para(target_basis(rm)["summary"])
     for key, label in (("scope1", f"Scope 1 ({lp.scope1_label})"),
                        ("scope2", f"Scope 2 ({lp.scope2_label})")):
         t = st[key]
@@ -830,22 +829,26 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     doc.image(glide_png, max_h=3.2)
     doc.callout("means", _glide_meaning(rm))
 
-    doc.section("SBTi framework alignment")
+    doc.section("SBTi reference — informational, not applied")
     cmp = rm.sbti_target_comparison
     doc.two_boxes(
-        ("V1.3.1 — valid until Jan 31, 2028",
-         [f"Required: {cmp['v1']['total_required_pct']:.0f}% combined Scope 1+2",
-          "Anchored to the 2020–2030 global pathway"]),
-        ("V2.0 — mandatory from Feb 1, 2028",
-         [f"Required: {cmp['v2']['total_required_pct']:.0f}% — separate Scope 1 AND Scope 2",
-          f"4.2%/yr × {port.target_year - port.base_year} yrs from {port.base_year} baseline"]))
+        ("V1.3.1 — " + cmp["v1"]["status"],
+         [f"ACA reference: {cmp['v1']['total_required_pct']:.0f}% by {port.target_year} "
+          f"(4.2%/yr × {max(port.target_year - port.base_year, 0)} yrs; reference, not a requirement)",
+          "1.5°C-aligned Scope 1+2; combined target permitted if each scope meets it (C20)",
+          cmp["v1"]["source"]]),
+        ("V2.0 — " + cmp["v2"]["status"],
+         ["Separate Scope 1 AND Scope 2 targets; 5-year targets from the most recent base year",
+          "No annual rate stated in the transition guide — no V2.0 target computed",
+          cmp["v2"]["source"]]))
     doc.callout("means", _sbti_meaning(rm))
     cat = sbti_required_targets(port.sbti_category) + "."
     ns = rm.neutralization_schedule
     if ns:
-        cat += (f" Neutralization: {ns['target_2035_tons']:,.0f} tCO₂e by 2035 (1% of "
-                f"{ns['footprint_tons']:,.0f} t), ~{ns['target_2040_tons']:,.0f} t by 2040, 100% by "
-                f"{ns['net_zero_year']} — high-quality carbon removals, not avoidance credits.")
+        cat += (f" Ongoing-emissions responsibility (CNZS V2.0 Ch. 6): at least "
+                f"{ns['target_2035_tons']:,.0f} tCO₂e in 2035 (1% of {ns['footprint_tons']:,.0f} t), "
+                f"~{ns['target_2040_tons']:,.0f} t in 2040, 100% of residual emissions by "
+                f"{ns['net_zero_year']} — long-lived removals for long-lived GHGs, not avoidance credits.")
     doc.para(f"{port.sbti_category.value}: {cat}")
     doc.para("This roadmap serves as the Scope 1 and Scope 2 building emissions component of "
              f"{port.client_name}'s SBTi V2.0 transition plan. It should be integrated with your "

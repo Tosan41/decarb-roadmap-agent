@@ -192,6 +192,7 @@ DE_DEFAULTS: dict = {
     "de_pop":         list(POP_LABELS)[0],
     "de_pathway":     WaermeplanPathway.UNKNOWN.value,
     "de_co2_esc":     10.0,
+    "de_budget_mode":    "none",      # "none" = no budget limit | "set" = gross budget below
     "de_capital_budget": None,
     "de_budget_phases":  "Phase 1 only (near-term, default)",
     "de_input_mode":  "Manual entry — single building",

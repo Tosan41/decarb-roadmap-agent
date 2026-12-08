@@ -18,50 +18,20 @@ from src.interaction_engine import apply_interaction_effects
 # ---------------------------------------------------------------------------
 
 def calculate_sbti_targets(base_year: int, target_year: int) -> dict:
-    """Side-by-side SBTi V1.3.1 vs V2.0 target comparison.
+    """SBTi V1.3.1 and V2.0 as their dated sources state them — informational only.
 
-    V1.3.1: 42% combined Scope 1+2 reduction anchored to the global 2020–2030 pathway.
-            The 42% required total is fixed regardless of when you set your baseline.
-    V2.0:   4.2%/yr linear contraction from YOUR actual baseline year.
-            Targets must be separate (Scope 1 and Scope 2 independently).
-    """
-    years_to_target = max(target_year - base_year, 0)
-    v2_annual_rate = 4.2
-    v2_total_pct = round(min(v2_annual_rate * years_to_target, 100.0), 1)
-
-    return {
-        "v1": {
-            "annual_rate_pct": 4.2,
-            "total_required_pct": 42.0,
-            "scope_treatment": "Combined Scope 1+2 (single target)",
-            "valid_until": "January 31, 2028",
-            "note": (
-                "Anchored to the 2020–2030 global pathway. "
-                "A 42% absolute reduction is required by 2030 regardless of your baseline year."
-            ),
-        },
-        "v2": {
-            "annual_rate_pct": v2_annual_rate,
-            "total_required_pct": v2_total_pct,
-            "scope_treatment": "Separate Scope 1 target AND separate Scope 2 target",
-            "mandatory_from": "February 1, 2028",
-            "note": (
-                f"Linear contraction from your {base_year} baseline: "
-                f"{v2_annual_rate}%/yr × {years_to_target} yrs = "
-                f"{v2_total_pct:.0f}% total reduction required by {target_year}."
-            ),
-        },
-        "base_year": base_year,
-        "target_year": target_year,
-    }
+    Nothing here is applied to the roadmap: targets and gaps use the planning target
+    (PortfolioInput.target_reduction_pct). See src/sbti_reference.py for the sources and
+    for what they do not say (V2.0 states no annual rate; V1.3.1's 4.2%/yr is the ACA
+    method value, shown as a reference pathway)."""
+    from src.sbti_reference import versions
+    return versions(base_year, target_year)
 
 
 def sbti_required_targets(sbti_category: SBTiCategory) -> str:
-    """Near-term targets SBTi V2.0 requires for a company category."""
-    if sbti_category == SBTiCategory.CATEGORY_A:
-        return ("Scope 1, Scope 2 AND Scope 3 near-term targets required; "
-                "neutralization of residual emissions applies")
-    return "Scope 1 and Scope 2 near-term targets required; Scope 3 optional"
+    """What the V2.0 sources say about the company category (display only)."""
+    from src.sbti_reference import category_note
+    return category_note(sbti_category.value)
 
 
 def calculate_neutralization(
@@ -94,14 +64,15 @@ def calculate_neutralization(
         "target_2040_tons": target_2040,
         "target_nz_tons": round(scope123_tons, 1),
         "net_zero_year": net_zero_year,
-        "method": "High-quality permanent carbon removals (CDR) only — not avoidance credits",
+        "method": ("Removals — long-lived removals for long-lived GHGs (CNZS V2.0, Chapter 6); "
+                   "not avoidance credits"),
         "note": (
-            f"Based on {footprint_label} of {scope123_tons:,.0f} tCO₂e, you need to "
-            f"neutralize {target_2035:,.0f} tCO₂e by 2035 (1%), "
-            f"~{target_2040:,.0f} tCO₂e by 2040, and 100% ({scope123_tons:,.0f} tCO₂e) "
-            f"by your net-zero year ({net_zero_year}). "
-            "Recommended instruments: biochar, DACCS, BECCS, enhanced weathering. "
-            "Avoidance-based offsets do not qualify."
+            f"Category A (CNZS V2.0, Chapter 6): take responsibility for at least 1% of ongoing "
+            f"emissions in 2035 — {target_2035:,.0f} tCO₂e of {footprint_label} "
+            f"({scope123_tons:,.0f} tCO₂e) — rising linearly to 100% of residual emissions by your "
+            f"net-zero year ({net_zero_year}); ~{target_2040:,.0f} tCO₂e in 2040 on that line. "
+            "Residual long-lived GHGs are neutralized with long-lived removals (e.g. biochar, "
+            "DACCS, BECCS, enhanced weathering). Avoidance credits do not neutralize."
         ),
     }
 
@@ -111,7 +82,7 @@ def _build_barriers_and_levers(
     remaining_scope1: float,
     remaining_scope2: float,
 ) -> dict:
-    """Template barriers-and-levers section for SBTi V2.0 best-efforts documentation.
+    """Template barriers-and-levers section for SBTi V2.0 progress reporting.
 
     This becomes part of the company's annual SBTi reporting requirement.
     Pre-populated with common categories; client fills in actuals.
@@ -143,9 +114,10 @@ def _build_barriers_and_levers(
         "barriers": barriers,
         "planned_actions": planned_actions,
         "sbti_reporting_note": (
-            "This section must be included in your annual SBTi progress report under V2.0's "
-            "best-efforts framework. Document all levers deployed, explain barriers transparently, "
-            "and describe concrete actions planned to close remaining gaps."
+            "Use this section in your SBTi progress reporting: CNZS V2.0 requires companies to "
+            "report progress and undergo an End-of-Cycle assessment at the end of each target "
+            "cycle (Chapter 5). Document the levers deployed, the barriers, and the concrete "
+            "actions planned to close remaining gaps."
         ),
     }
 
@@ -171,7 +143,7 @@ def generate_gap_closure(
     Scope 1 residual → electrification, RNG, green hydrogen.
     Truly residual   → carbon removals (last resort, neutralization only).
 
-    Also populates barriers_and_levers for SBTi V2.0 best-efforts documentation.
+    Also populates barriers_and_levers for SBTi V2.0 progress reporting.
     The EU-Germany locale uses German instruments and EUR (src/de/gap_closure.py).
     """
     if locale == Locale.DE:
@@ -299,7 +271,7 @@ def generate_gap_closure(
 
 
 def _gap_closure_strings(plan: dict, remaining_scope1: float, remaining_scope2: float) -> list[str]:
-    """Flatten a gap_plan dict to human-readable strings (best-efforts framing per SBTi V2.0)."""
+    """Flatten a gap_plan dict to human-readable strings (gaps reported, not pass/fail)."""
     lines = []
     if remaining_scope2 > 0:
         s2 = plan.get("scope2", [])

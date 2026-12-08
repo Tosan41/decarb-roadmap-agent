@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.impact_ppa.models import OfftakeStructure, ProjectProfile, Technology
 from src.impact_ppa.profiles import list_profiles, load_profile
 from src import impact_ppa_ui as ui
+import app_nav_ui
 from src.procurement_handoff import HANDOFF_KEY, handoff_title
 
 st.set_page_config(page_title="Veridis — RE Procurement & Co-Benefits", page_icon="⚡", layout="wide")
@@ -42,6 +43,7 @@ _PPA_DEFAULTS: dict = {
     # Live mode needs a Census key (the Census API rejects keyless calls), so start in Demo without one.
     "ppa_data_mode":  _MODE_LIVE if ui.api_key("CENSUS_API_KEY") else _MODE_DEMO,
     "ppa_profile":    "Custom",
+    "ppa_tab":        "📍 US single project",     # selected tab; a German import opens the German one
     "ppa_ms_overlay": False,
     **{f"ppa_w_{k}": 0.20 for k, _ in _DIMS},
     # US single project
@@ -86,6 +88,8 @@ st.markdown("""
 <style>
 .flag-yes { color: #228B22; font-weight: bold; }
 .flag-no  { color: #787878; }
+.ppa-tab-h { font-weight: 600; font-size: 16px; margin: 4px 0 8px; scroll-margin-top: 72px; }
+.ppa-tab-h:focus { outline: none; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -101,25 +105,63 @@ st.caption(
 # ─────────────────────────────────────────────────────────────────────
 
 handoff = S.get(HANDOFF_KEY)
-_imp_sites = ui.de_lu_sites(handoff) if handoff else []
-if handoff and S.get("ppa_de_import_seen") != handoff["scenario_id"]:
-    # A new import pre-fills the German buyer; every field stays editable.
-    _mwh = sum(s["net_grid_demand_kwh"] for s in (_imp_sites or handoff["sites"])) / 1000
-    _s0 = (_imp_sites or handoff["sites"])[0]
-    S.ppa_de_buyer_src = "imported" if _imp_sites else "manual"
+_de_sites = ui.de_lu_sites(handoff) if handoff else []
+# The German bid comparison takes DE-LU buyers only. A scenario whose sites are all in
+# DE-LU is applied straight away; mixed or unsupported markets wait for a market choice.
+_needs_market_choice = bool(handoff) and len(_de_sites) != len(handoff["sites"])
+
+_TAB_US, _TAB_BATCH, _TAB_DE = "📍 US single project", "📋 US batch / RFP comparison", "🇩🇪 German two-bid pilot"
+_MKT_DE, _MKT_DE_MANUAL, _MKT_US = "de_lu", "de_manual", "us"
+
+
+def _apply_import() -> None:
+    """Pre-fill the German buyer from the imported DE-LU sites (every field stays
+    editable) and open the German two-bid pilot on it."""
+    _mwh = sum(s["net_grid_demand_kwh"] for s in _de_sites) / 1000
+    _s0 = _de_sites[0]
+    S.ppa_de_buyer_src = "imported"
     S.ppa_de_imp_mwh = max(round(_mwh, 3), 0.001)
     S.ppa_de_imp_loc = " ".join(x for x in (_s0["location"]["municipality"], _s0["location"]["postcode"]) if x)
     S.ppa_de_imp_zone = _s0["grid_region"] or ""
     S.ppa_de_imp_region = _s0["location"]["region"] or ""
-    S.ppa_de_imp_profile = ui.IMPORT_ANNUAL
+    S.ppa_de_imp_profile = ui.IMPORT_ANNUAL      # the decarb scenario is annual
     S.pop("ppa_de_imp_upload_kwh", None)
-    S.pop("ppa_de_results", None)          # results of a previous source would be mislabelled
+    S["ppa_tab"] = _TAB_DE
+    S["_ppa_focus_de"] = True
+
+
+def _market_chosen() -> None:
+    choice = S.get("ppa_imp_market_widget")
+    S["ppa_imp_market"] = choice
+    S.pop("ppa_de_results", None)
+    if choice == _MKT_DE:
+        _apply_import()
+    else:
+        S.ppa_de_buyer_src = "manual"
+        S["ppa_tab"] = _TAB_DE if choice == _MKT_DE_MANUAL else _TAB_US
+        S["_ppa_focus_de"] = choice == _MKT_DE_MANUAL
+
+
+if handoff and S.get("ppa_de_import_seen") != handoff["scenario_id"]:
     S["ppa_de_import_seen"] = handoff["scenario_id"]
+    S.pop("ppa_de_results", None)          # results of a previous source would be mislabelled
+    S.pop("ppa_imp_market_widget", None)
+    S.ppa_de_buyer_src = "manual"
+    if _needs_market_choice:
+        S["ppa_imp_market"] = None         # wait for the user's market choice
+    else:
+        S["ppa_imp_market"] = _MKT_DE
+        _apply_import()
+
+# Imported demand is applied to the German pilot only for DE-LU sites the user (or an
+# all-DE-LU scenario) chose.
+_imp_sites = _de_sites if handoff and S.get("ppa_imp_market") == _MKT_DE else []
 
 
 def _clear_import() -> None:
     S.pop(HANDOFF_KEY, None)
     S.pop("ppa_de_import_seen", None)
+    S.pop("ppa_imp_market", None)
     S.ppa_de_buyer_src = "manual"
 
 
@@ -162,6 +204,26 @@ if handoff:
             st.dataframe(pd.DataFrame(handoff["measures"]), width="stretch", hide_index=True)
         for _n in handoff["notes"]:
             st.caption(_n)
+    if _needs_market_choice:
+        _markets = sorted({s["grid_region"] or "an undetermined market" for s in handoff["sites"]})
+        _opts = ([_MKT_DE] if _de_sites else []) + [_MKT_DE_MANUAL, _MKT_US]
+        _de_mwh = sum(s["net_grid_demand_kwh"] for s in _de_sites) / 1000
+        st.warning(
+            f"**Choose a buyer market before the imported demand is applied.** This scenario's sites "
+            f"are in {', '.join(_markets)}. The German two-bid pilot compares DE-LU bids, so it can "
+            "use the imported demand of DE-LU sites only; the US tools score projects and take no "
+            "buyer demand.")
+        st.radio(
+            "Buyer market for the imported demand", _opts, index=None, key="ppa_imp_market_widget",
+            on_change=_market_chosen,
+            format_func={
+                _MKT_DE: (f"DE-LU — German two-bid pilot with imported demand ({len(_de_sites)} of "
+                          f"{len(handoff['sites'])} sites, {_de_mwh:,.1f} MWh/yr)"),
+                _MKT_DE_MANUAL: "German two-bid pilot — enter buyer demand manually (imported demand not applied)",
+                _MKT_US: "US tools — score projects (imported demand not applied)",
+            }.get)
+        if S.get("ppa_imp_market") is None:
+            st.caption("Nothing is applied until you choose.")
     st.button("Clear imported demand", key="ppa_btn_clear_import", on_click=_clear_import)
 
 # ─────────────────────────────────────────────────────────────────────
@@ -311,8 +373,8 @@ def _render_results(result, key: str) -> None:
                        width="stretch", key=f"{key}_dl_ej")
 
 
-tab_us, tab_batch, tab_de = st.tabs(
-    ["📍 US single project", "📋 US batch / RFP comparison", "🇩🇪 German two-bid pilot"])
+# Keyed so a German import can open the German tab; the US tabs stay available.
+tab_us, tab_batch, tab_de = st.tabs([_TAB_US, _TAB_BATCH, _TAB_DE], key="ppa_tab", on_change="rerun")
 
 # ── US single project ────────────────────────────────────────────────
 
@@ -599,6 +661,10 @@ def _render_de_results(r: dict, comp: dict, src: dict | None, case: str, fname: 
 
 
 with tab_de:
+    st.markdown('<div role="heading" aria-level="2" tabindex="-1" data-ppa-heading="de" '
+                'class="ppa-tab-h">German two-bid pilot — buyer demand</div>', unsafe_allow_html=True)
+    if S.pop("_ppa_focus_de", False):      # arrived from a handoff or market choice
+        app_nav_ui.focus_heading('[data-ppa-heading="de"]', nonce=str(S.get("ppa_de_import_seen")))
     st.warning(
         "**Illustrative pilot.** Both bids are ILLUSTRATIVE — not real projects, developers or offers. "
         "Generation profiles are SMARD DE-LU 2025 fleet shapes scaled to each bid's stated output. "
@@ -607,7 +673,10 @@ with tab_de:
     _src_opts = ["imported", "manual"] if _imp_sites else ["manual"]
     if handoff and not _imp_sites:
         st.caption(f"The imported scenario's sites are in {', '.join(sorted({s['grid_region'] or 'an undetermined zone' for s in handoff['sites']}))}; "
-                   f"both pilot bids are in {ui.BIDDING_ZONE_DE}, so this comparison uses manual buyer entry.")
+                   f"both pilot bids are in {ui.BIDDING_ZONE_DE}. "
+                   + ("Choose a buyer market above to apply the DE-LU sites' demand; until then this "
+                      "comparison uses manual buyer entry." if _de_sites and S.get("ppa_imp_market") is None
+                      else "Imported demand is not applied here; this comparison uses manual buyer entry."))
     if _imp_sites:
         st.radio("Buyer demand", _src_opts, horizontal=True, key="ppa_de_buyer_src",
                  format_func=lambda k: (f"Imported — Decarb scenario {handoff['scenario_id']}"
@@ -620,6 +689,10 @@ with tab_de:
         if len(_imp_sites) < len(handoff["sites"]):
             st.caption("Only sites in DE-LU are included: "
                        + ", ".join(s["building"] for s in _imp_sites) + ".")
+        st.info(f"**Imported buyer demand — Decarb scenario {handoff['scenario_id']}:** "
+                f"{_imp_mwh:,.1f} MWh/yr {ui.LABEL_GRID_IMPORTS.lower()} ({ui.scenario_basis(handoff)}) · "
+                f"{_s0['location_text']} · bidding zone {_s0['grid_region']} · time resolution: "
+                f"{handoff['time_resolution']} (no hourly profile imported).")
         b1, b2 = st.columns(2)
         with b1:
             st.number_input("Buyer demand for this comparison (MWh/yr)", min_value=0.001, step=1.0,

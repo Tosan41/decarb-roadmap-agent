@@ -16,6 +16,29 @@ from src.budget import short_id
 BUDGET_PHASE_LABELS = ["Phase 1 only (near-term, default)", "Phases 1–2", "All phases (1–3)"]
 BUDGET_PHASES_OF = dict(zip(BUDGET_PHASE_LABELS, (1, 2, 3)))
 
+# Budget choice: explicit "no limit" vs "set a gross budget" (the amount box is only
+# enabled for the latter, and keeps its value when switched off).
+BUDGET_NONE, BUDGET_SET = "none", "set"
+BUDGET_EXAMPLE = {"EUR": 50_000.0, "USD": 250_000.0}   # prefill when a budget is first switched on
+
+
+def budget_keys(is_de: bool) -> tuple[str, str, str]:
+    """(mode key, amount key, phases key) for the workflow."""
+    return (("de_budget_mode", "de_capital_budget", "de_budget_phases") if is_de else
+            ("us_budget_mode", "us_capital_budget", "us_budget_phases"))
+
+
+def capital_budget_from_state(state, is_de: bool):
+    """The gross budget to analyse, or None for "No budget limit". An amount kept from an
+    earlier choice is ignored while "No budget limit" is selected."""
+    mode, amount, _ = budget_keys(is_de)
+    if state.get(mode, BUDGET_SET if state.get(amount) is not None else BUDGET_NONE) != BUDGET_SET:
+        return None
+    v = state.get(amount)
+    if v is None or float(v) <= 0:
+        raise ValueError("Enter a gross budget greater than 0, or choose “No budget limit”.")
+    return float(v)
+
 
 def overlay_note(fp) -> str:
     """One-line pointer shown with the MAC curve."""

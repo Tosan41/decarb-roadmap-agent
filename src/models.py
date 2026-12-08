@@ -448,7 +448,7 @@ class DecarbRoadmap:
     # SBTi V2.0 outputs
     sbti_target_comparison: dict = field(default_factory=dict)   # V1.3.1 vs V2.0 side-by-side
     neutralization_schedule: dict = field(default_factory=dict)  # Category A neutralization milestones
-    barriers_and_levers: dict = field(default_factory=dict)      # best-efforts documentation
+    barriers_and_levers: dict = field(default_factory=dict)      # barriers & levers for SBTi progress reporting
 
     # Locale-specific results (e.g. DE: Wärmeplan check, GModG heating-law path, EPC before/after)
     locale_details: dict = field(default_factory=dict)

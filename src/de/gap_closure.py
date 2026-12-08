@@ -35,9 +35,10 @@ def german_barriers_and_levers(
         "barriers": barriers,
         "planned_actions": actions,
         "sbti_reporting_note": (
-            "This section must be included in your annual SBTi progress report under V2.0's "
-            "best-efforts framework. Document all levers deployed, explain barriers transparently, "
-            "and describe concrete actions planned to close remaining gaps."
+            "Use this section in your SBTi progress reporting: CNZS V2.0 requires companies to "
+            "report progress and undergo an End-of-Cycle assessment at the end of each target "
+            "cycle (Chapter 5). Document the levers deployed, the barriers, and the concrete "
+            "actions planned to close remaining gaps."
         ),
     }
 

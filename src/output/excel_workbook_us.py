@@ -30,6 +30,7 @@ from src.models import DecarbRoadmap, FuelType
 from src.output import palette as P
 from src.output.excel_charts import add_glide_chartsheet, add_mac_chartsheet, short_label
 from src.roadmap_builder import sbti_required_targets
+from src.sbti_reference import target_basis
 
 ASSUMP = "Assumptions & Methodology"
 BP = "Building Profiles"
@@ -221,10 +222,10 @@ def _funded_package_sheet(ws, fp) -> None:
         ("s1", "  Scope 1", f"=SUM({rng('s1')})", T2),
         ("s2", "  Scope 2", f"=SUM({rng('s2')})", T2),
         ("kbtu", "Funded site energy savings (kBtu/yr)", f"=SUM({rng('kbtu')})", NUM),
-        ("target", "SBTi target reduction, Scope 1 + 2 (t/yr)", f"={es}!C11+{es}!C12", T2),
+        ("target", "Planning target reduction, Scope 1 + 2 (t/yr)", f"={es}!C11+{es}!C12", T2),
         ("gap", "Remaining target gap (t/yr)",
          f"=MAX(0,{es}!C11-B13)+MAX(0,{es}!C12-B14)", T2),
-        ("share", "Share of SBTi target delivered",
+        ("share", "Share of planning target delivered",
          f"=IF(B16>0,(MIN(B13,{es}!C11)+MIN(B14,{es}!C12))/B16,1)", PCT),
         ("full", "Full technical roadmap CO₂ (t/yr)", f"={es}!E25+{es}!E26+{es}!E27", T2),
         ("n", "Measures funded", f"=COUNTA({rng('id')})", None),
@@ -296,7 +297,7 @@ def _budget_scenario_block(es, fp, nr: int) -> int:
         ("Estimated incentives (separate)", ref("grants"), USD),
         ("Funded CO₂ savings (t/yr)", ref("co2"), T2),
         ("Remaining target gap (t/yr)", ref("gap"), T2),
-        ("Share of SBTi target delivered", ref("share"), PCT),
+        ("Share of planning target delivered", ref("share"), PCT),
     ]:
         es.cell(nr, 1, label)
         c = es.cell(nr, 2, f)
@@ -380,8 +381,12 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                        "payback = net cost / net annual savings; MAC = (net cost − lifetime net "
                        "savings) / lifetime CO₂ (undiscounted)"),
         ("Phase & year", "Model output (by payback at generation); not recalculated when inputs change"),
-        ("SBTi framework", "SBTi V2.0 (June 2026; mandatory Feb 1, 2028): separate Scope 1 and Scope 2 "
-                           "targets, 4.2%/yr linear from baseline; V1.3.1 valid until Jan 31, 2028."),
+        ("Target used", target_basis(rm)["summary"]),
+        ("SBTi reference (informational)",
+         "Not applied to the analysis. V1.3.1 (Near-Term Criteria V5.3.1, April 2026): 1.5°C-aligned "
+         "Scope 1+2, combined target permitted if each scope meets it (C20); ACA reference 4.2%/yr. "
+         "V2.0 (transition guide, June 2026): opens 1 Feb 2027, mandatory 1 Feb 2028; separate Scope 1 "
+         "and Scope 2 targets; 5-year targets from the most recent base year; no annual rate stated."),
         ("SBTi company category", port.sbti_category.value),
     ]
     for k, v in method:
@@ -489,6 +494,8 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                  '"No gap — Scope 1 and Scope 2 targets both achieved")')
     if rm.remaining_gap_tons > 0:
         _highlight(es["B13"])
+    es["A15"] = "Target used"
+    es["B15"] = target_basis(rm)["summary"]
     es["A14"] = "SBTi company category"
     es["B14"] = f"{port.sbti_category.value} — {sbti_required_targets(port.sbti_category)}"
     es["A16"] = "Financial Overview"
@@ -515,12 +522,13 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         es[f"E{k}"].number_format = "#,##0.0"
         es[f"F{k}"].number_format = "0.0"
     nr = 29
-    es.cell(nr, 1, "SBTi Target Comparison").font = Font(bold=True, size=11)
+    es.cell(nr, 1, "SBTi reference — informational, not applied").font = Font(bold=True, size=11)
     cmp = rm.sbti_target_comparison
     for k, row in enumerate([
-        ("Framework", "V1.3.1 (valid until Jan 31, 2028)", "V2.0 (mandatory from Feb 1, 2028)"),
-        ("Total required", f"{cmp['v1']['total_required_pct']:.0f}% combined Scope 1+2",
-         f"{cmp['v2']['total_required_pct']:.0f}% each for Scope 1 and Scope 2"),
+        ("Framework", "V1.3.1 (" + cmp["v1"]["status"] + ")", "V2.0 (" + cmp["v2"]["status"] + ")"),
+        ("Reference by target year", f"{cmp['v1']['total_required_pct']:.0f}% (ACA 4.2%/yr, reference)",
+         "Not computed — no annual rate stated"),
+        ("Source", cmp["v1"]["source"], cmp["v2"]["source"]),
         ("Scope treatment", cmp["v1"]["scope_treatment"], cmp["v2"]["scope_treatment"]),
     ], start=nr + 1):
         for j, v in enumerate(row, start=1):
@@ -549,7 +557,8 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
               + [f"Planned action: {x}" for x in bl.get("planned_actions", [])]
               + [f"Option: {x}" for x in rm.gap_closure_options], 30)
     if rm.neutralization_schedule:
-        block("SBTi V2.0 Neutralization Requirement (Category A)", [rm.neutralization_schedule["note"]], 45)
+        block("SBTi V2.0 Ongoing-Emissions Responsibility (Category A, informational)",
+              [rm.neutralization_schedule["note"]], 45)
     block("SBTi V2.0 Transition Plan",
           ["This roadmap serves as the Scope 1 and Scope 2 building emissions component of your "
            "SBTi V2.0 transition plan. It should be integrated with your broader corporate "
@@ -560,7 +569,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     # ── Emissions Trajectory ───────────────────────────────────────────
     tr = ws_tr
     _write_header_row(tr, 1, ["Year", "Scope 1 (t)", "Scope 2 (t)", "Projected emissions (roadmap)",
-                              "Baseline", "Linear path to target", "SBTi V2.0 pathway (4.2%/yr)",
+                              "Baseline", "Linear path to target", "SBTi ACA reference (4.2%/yr, informational)",
                               "Reduction %", "Annual energy cost ($)", "Cumulative investment ($)"])
     years = list(range(port.base_year, port.target_year + 1))
     for i, y in enumerate(years, start=2):

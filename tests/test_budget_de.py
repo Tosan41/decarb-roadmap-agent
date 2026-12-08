@@ -311,6 +311,7 @@ class TestOutputsAgree:
         at.radio(key="locale").set_value(Locale.DE.value).run()
         at.session_state["step"] = 1
         at.run()
+        at.radio(key="de_budget_mode").set_value("set").run()
         next(w for w in at.number_input if w.key == "de_capital_budget").set_value(50_000.0).run()
         at.button(key="btn_analyze").click().run()
         fp = at.session_state["roadmap"].funded_package

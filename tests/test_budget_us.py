@@ -265,6 +265,7 @@ def test_app_us_budget_end_to_end():
     at.session_state["step"] = 1
     at.run()
     assert not any("$" in o for o in at.selectbox(key="tgt_budget").options)   # scope, not money
+    at.radio(key="us_budget_mode").set_value("set").run()
     at.number_input(key="us_capital_budget").set_value(150_000).run()
     at.button(key="btn_analyze").click().run()
     assert not at.exception

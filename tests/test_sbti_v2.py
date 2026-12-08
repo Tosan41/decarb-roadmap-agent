@@ -1,4 +1,4 @@
-"""SBTi V2.0 (June 2026) target calculator, neutralization, and best-efforts framing."""
+"""SBTi reference (dated sources), neutralization, and gap reporting."""
 
 import pytest
 
@@ -12,32 +12,37 @@ from src.roadmap_builder import (
 
 
 class TestTargetCalculator:
-    def test_2025_baseline_to_2030_requires_21_pct(self):
-        cmp = calculate_sbti_targets(2025, 2030)
-        assert cmp["v2"]["total_required_pct"] == pytest.approx(21.0)
+    """Rules as the dated sources state them (src/sbti_reference.py): NTC V5.3.1 (April
+    2026) for V1.3.1, and the SBTi Services V2.0 transition guide (June 2026)."""
 
-    def test_v1_fixed_at_42_pct_regardless_of_baseline(self):
-        assert calculate_sbti_targets(2025, 2030)["v1"]["total_required_pct"] == 42.0
-        assert calculate_sbti_targets(2020, 2035)["v1"]["total_required_pct"] == 42.0
+    def test_v1_reference_is_aca_4_2_pct_per_year_not_a_fixed_42(self):
+        # 4.2%/yr linear from the base year (ACA method value), not 42% regardless of baseline
+        assert calculate_sbti_targets(2020, 2030)["v1"]["total_required_pct"] == pytest.approx(42.0)
+        assert calculate_sbti_targets(2025, 2030)["v1"]["total_required_pct"] == pytest.approx(21.0)
+        assert calculate_sbti_targets(2015, 2050)["v1"]["total_required_pct"] == 100.0
+        assert calculate_sbti_targets(2025, 2024)["v1"]["total_required_pct"] == 0.0
+        assert "reference" in calculate_sbti_targets(2025, 2030)["v1"]["reference_basis"].lower()
 
-    def test_v2_scales_with_years(self):
-        assert calculate_sbti_targets(2024, 2034)["v2"]["total_required_pct"] == pytest.approx(42.0)
+    def test_v2_states_no_rate_so_none_is_computed(self):
+        v2 = calculate_sbti_targets(2025, 2030)["v2"]
+        assert v2["annual_rate_pct"] is None and v2["total_required_pct"] is None
 
-    def test_v2_capped_at_100(self):
-        assert calculate_sbti_targets(2015, 2050)["v2"]["total_required_pct"] == 100.0
-
-    def test_target_before_baseline_is_zero_not_negative(self):
-        assert calculate_sbti_targets(2025, 2024)["v2"]["total_required_pct"] == 0.0
-
-    def test_validity_dates(self):
+    def test_dates(self):
         cmp = calculate_sbti_targets(2025, 2030)
         assert cmp["v1"]["valid_until"] == "January 31, 2028"
         assert cmp["v2"]["mandatory_from"] == "February 1, 2028"
+        assert cmp["v2"]["opens"] == "February 1, 2027"
 
-    def test_v2_requires_separate_scopes(self):
+    def test_scope_treatment(self):
         cmp = calculate_sbti_targets(2025, 2030)
         assert "Separate" in cmp["v2"]["scope_treatment"]
-        assert "Combined" in cmp["v1"]["scope_treatment"]
+        assert "Combined" in cmp["v1"]["scope_treatment"] and "C20" in cmp["v1"]["scope_treatment"]
+
+    def test_every_version_cites_a_dated_source(self):
+        cmp = calculate_sbti_targets(2025, 2030)
+        assert "V5.3.1" in cmp["v1"]["source"] and "April 2026" in cmp["v1"]["source"]
+        assert "June 2026" in cmp["v2"]["source"]
+        assert cmp["informational"].startswith("Informational only")
 
 
 class TestNeutralization:
@@ -70,7 +75,7 @@ class TestNeutralization:
         assert "your Scope 1–3 footprint of" not in n["note"]
 
 
-class TestBestEffortsFraming:
+class TestGapReporting:
     def test_gap_strings_avoid_pass_fail_language(self):
         plan = generate_gap_closure(None, 200.0, 800.0, 15.0)
         lines = _gap_closure_strings(plan, 200.0, 800.0)
@@ -84,4 +89,4 @@ class TestBestEffortsFraming:
         assert bl["levers_deployed"]
         assert bl["barriers"]
         assert bl["planned_actions"]
-        assert "annual SBTi progress report" in bl["sbti_reporting_note"]
+        assert "End-of-Cycle assessment" in bl["sbti_reporting_note"]

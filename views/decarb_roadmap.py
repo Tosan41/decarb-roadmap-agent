@@ -28,6 +28,7 @@ import app_eu_ui
 from app_eu_ui import EU_DEFAULTS
 import app_de_ui as de_ui
 import app_budget_ui
+import app_nav_ui
 from src.mac_curve import generate_mac_curve, mac_curve_data
 from src.output.glide_path import generate_glide_path
 from src.output.excel_workbook import generate_decarb_workbook
@@ -191,6 +192,14 @@ div[data-testid="stDeployButton"] { display: none !important; }
     padding: 18px 22px; margin-bottom: 16px;
     background: var(--surface);
     border-left: 3px solid var(--accent);
+}
+[data-step-heading] { scroll-margin-top: 72px; }
+[data-step-heading]:focus { outline: none; }
+[data-step-heading]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vrd-target-basis, .vrd-sbti-info {
+    border: 1px solid var(--line); border-left: 3px solid #4F6D8F; border-radius: 8px;
+    padding: 10px 14px; margin: 6px 0 12px; font-size: 13px; line-height: 1.55;
+    background: var(--surface);
 }
 .vrd-card-t {
     font-size: 15px; font-weight: 600; margin-bottom: 5px;
@@ -719,29 +728,48 @@ def _scope_target_lines(roadmap) -> str:
     return "\n".join(lines)
 
 
+def _target_basis_html(roadmap) -> str:
+    """Which target the results use: the user's planning target, never an SBTi version."""
+    from src.sbti_reference import target_basis
+    tb = target_basis(roadmap)
+    return (
+        '<div class="vrd-target-basis" role="note" aria-label="Target used in these results">'
+        f'<b>Target used in these results:</b> your planning target — <b>{tb["planning_target_pct"]:.0f}% '
+        f'per scope</b> (Scope 1 and Scope 2 separately), {tb["base_year"]}→{tb["target_year"]}. '
+        '<b>SBTi methodology applied: none.</b> '
+        f'For reference, the SBTi ACA pathway (4.2%/yr linear, informational) gives '
+        f'{tb["sbti_reference_pct"]:.0f}% by {tb["target_year"]}; your planning target is '
+        f'{tb["comparison"]} it. V2.0 states no annual rate, so no V2.0 target is computed.'
+        '</div>'
+    )
+
+
 def _sbti_v2_html(roadmap) -> str:
-    """SBTi V2.0 results: category requirements, framework comparison,
-    barriers & levers (best-efforts reporting), and Category A neutralization."""
+    """SBTi reference panel (informational): category, the two versions as their dated
+    sources state them, barriers & levers for progress reporting, and the Category A
+    ongoing-emissions schedule."""
     from html import escape
     port = roadmap.portfolio
     out = [
         '<div class="vrd-sbti-box">',
-        "<h4>SBTi V2.0 company category</h4>",
-        f"<b>{escape(port.sbti_category.value)}</b> — "
-        f"{escape(sbti_required_targets(port.sbti_category))}.",
+        "<h4>SBTi reference — informational</h4>",
+        '<div class="note">Nothing in this panel changes the roadmap, targets or gaps above.</div>',
+        f"<b>Company category:</b> {escape(sbti_required_targets(port.sbti_category))}.",
     ]
 
     cmp = roadmap.sbti_target_comparison
     if cmp:
         v1, v2 = cmp["v1"], cmp["v2"]
         out += [
-            "<h4>Target framework comparison</h4>",
+            "<h4>Versions (dated sources)</h4>",
             '<div class="vrd-sbti-cmp">',
-            f'<div class="vrd-sbti-col"><b>V1.3.1</b> — valid until {v1["valid_until"]}<br>'
-            f'Required: <b>{v1["total_required_pct"]:.0f}%</b> combined Scope 1+2</div>',
-            f'<div class="vrd-sbti-col v2"><b>V2.0</b> — mandatory from {v2["mandatory_from"]}<br>'
-            f'Required: <b>{v2["total_required_pct"]:.0f}%</b> each for Scope 1 and Scope 2 '
-            f'({v2["annual_rate_pct"]}%/yr, {cmp["base_year"]}→{cmp["target_year"]})</div>',
+            f'<div class="vrd-sbti-col"><b>V1.3.1</b> — {escape(v1["status"])}<br>'
+            f'{escape(v1["scope_treatment"])}. ACA reference: <b>{v1["total_required_pct"]:.0f}%</b> '
+            f'by {cmp["target_year"]} ({v1["annual_rate_pct"]}%/yr, {cmp["base_year"]}→{cmp["target_year"]}).'
+            f'<div class="note">{escape(v1["source"])}</div></div>',
+            f'<div class="vrd-sbti-col v2"><b>V2.0</b> — {escape(v2["status"])}<br>'
+            f'{escape(v2["scope_treatment"])}. Reference: not computed (no annual rate stated).'
+            f'<div class="note">{escape(v2["source"])}</div></div>',
             "</div>",
         ]
 
@@ -750,7 +778,7 @@ def _sbti_v2_html(roadmap) -> str:
         def _ul(items):
             return "<ul>" + "".join(f"<li>{escape(i)}</li>" for i in items) + "</ul>"
         out += [
-            "<h4>Barriers &amp; levers — best-efforts documentation</h4>",
+            "<h4>Barriers &amp; levers — for progress reporting</h4>",
             "<b>Levers deployed</b>", _ul(bl.get("levers_deployed", [])),
             "<b>Barriers</b>", _ul(bl.get("barriers", [])),
             "<b>Planned actions to close the gap</b>", _ul(bl.get("planned_actions", [])),
@@ -762,12 +790,12 @@ def _sbti_v2_html(roadmap) -> str:
         src = ("your Scope 1–3 footprint" if port.scope3_footprint_tons > 0
                else "building Scope 1+2 (no Scope 1–3 footprint entered)")
         out += [
-            "<h4>Neutralization requirement (Category A)</h4>",
-            f"Based on {src} of <b>{ns['footprint_tons']:,.0f} tCO₂e</b>, you need to neutralize:",
+            "<h4>Ongoing-emissions responsibility (Category A, CNZS V2.0 Chapter 6)</h4>",
+            f"Based on {src} of <b>{ns['footprint_tons']:,.0f} tCO₂e</b>:",
             "<ul>",
-            f"<li><b>{ns['target_2035_tons']:,.0f} tCO₂e</b> by 2035 (1%)</li>",
-            f"<li><b>~{ns['target_2040_tons']:,.0f} tCO₂e</b> by 2040 (estimated, linear)</li>",
-            f"<li><b>{ns['target_nz_tons']:,.0f} tCO₂e</b> (100%) by {ns['net_zero_year']}</li>",
+            f"<li>at least <b>{ns['target_2035_tons']:,.0f} tCO₂e</b> in 2035 (1%)</li>",
+            f"<li><b>~{ns['target_2040_tons']:,.0f} tCO₂e</b> in 2040 (on the linear line)</li>",
+            f"<li><b>{ns['target_nz_tons']:,.0f} tCO₂e</b> (100% of residual emissions) by {ns['net_zero_year']}</li>",
             "</ul>",
             f'<div class="note">{escape(ns["method"])}. Examples: biochar, DACCS, BECCS, '
             "enhanced weathering.</div>",
@@ -782,9 +810,9 @@ def _gap_html(roadmap) -> str:
     if roadmap.remaining_gap_tons <= 0:
         return (
             '<div class="vrd-gap-met">'
-            f'<b>Target achieved.</b> Your roadmap meets the '
-            f'{roadmap.portfolio.target_reduction_pct:.0f}% target separately for '
-            'Scope 1 and Scope 2, as SBTi V2.0 requires.'
+            f'<b>Planning target achieved.</b> Your roadmap meets your '
+            f'{roadmap.portfolio.target_reduction_pct:.0f}% planning target separately for '
+            'Scope 1 and Scope 2.'
             f'<div class="gap-tree">{scope_lines}</div>'
             '</div>'
         )
@@ -826,8 +854,9 @@ def _gap_html(roadmap) -> str:
 
     footer = (
         '<div style="font-size:11px;margin-top:9px;color:#8C6D1F;opacity:0.85">'
-        'Under SBTi V2.0\'s best-efforts framework, a gap remains compliant when all available '
-        'levers are deployed and barriers are reported transparently — see barriers &amp; levers below.'
+        'Gaps are measured against your planning target. CNZS V2.0 requires progress reporting and '
+        'an End-of-Cycle assessment at the end of each target cycle (Chapter 5) — the barriers &amp; '
+        'levers below support that report.'
         '</div>'
     )
 
@@ -979,7 +1008,7 @@ def _glide_chart(roadmap) -> go.Figure:
     # Target line
     fig.add_hline(
         y=target, line_dash="dash", line_color="#A8503F", line_width=1.5,
-        annotation_text=f"{roadmap.portfolio.target_reduction_pct:.0f}% target: {target:,.0f} t",
+        annotation_text=f"{roadmap.portfolio.target_reduction_pct:.0f}% planning target: {target:,.0f} t",
         annotation_position="top left",
         annotation_font_size=10, annotation_font_color="#A8503F",
     )
@@ -1124,6 +1153,7 @@ _DEFAULTS: dict = {
     "tgt_base":         2024,
     "tgt_year":         2035,
     "tgt_budget":       "Low + medium-cost measures (default)",
+    "us_budget_mode":   "none",
     "us_capital_budget": None,
     "us_budget_phases": "Phase 1 only (near-term, default)",
     "tgt_re":           "Yes — solar PV, battery storage, and RE procurement",
@@ -1199,12 +1229,23 @@ _STEPS = [
     "5. Deliverables",
 ]
 _step = S.step
-_bar  = '<div class="vrd-steps">'
+_bar  = f'<nav class="vrd-steps" aria-label="Roadmap steps" data-step="{_step}">'
 for _i, _label in enumerate(_STEPS):
     _cls = "active" if _i == _step else ("done" if _i < _step else "")
-    _bar += f'<div class="vrd-step {_cls}">{_label}</div>'
-_bar += "</div>"
+    if _i == _step:   # the current step's heading: focused when the step changes
+        _bar += (f'<div class="vrd-step {_cls}" role="heading" aria-level="2" aria-current="step" '
+                 f'tabindex="-1" data-step-heading="{_step}" '
+                 f'aria-label="Step {_i + 1} of {len(_STEPS)}: {_label.split(". ", 1)[1]}">{_label}</div>')
+    else:
+        _bar += f'<div class="vrd-step {_cls}">{_label}</div>'
+_bar += "</nav>"
 st.markdown(_bar, unsafe_allow_html=True)
+
+# On the run where the step changes (Next, Back, Analyze, New analysis), bring the new
+# step's heading to the top and focus it. Other reruns emit nothing, so scroll is kept.
+if S.get("_rendered_step") not in (None, _step):
+    app_nav_ui.focus_heading(f'[data-step-heading="{_step}"]', nonce=f"step-{_step}")
+S["_rendered_step"] = _step
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -1682,14 +1723,14 @@ elif _step == 1:
 
     with _t1:
         st.number_input(
-            "Reduction target (%)",
+            "Your planning target — reduction per scope (%)",
             min_value=10, max_value=100, step=5,
             key="tgt_pct",
         )
         _fh(
-            "Applied separately to Scope 1 and Scope 2 (V2.0 disallows a combined target). "
-            "V1.3.1 requires 42% by 2030; under V2.0 a 2025 baseline to 2030 target "
-            "requires as little as 21% (4.2%/yr × 5 years)."
+            "Your own target. The analysis measures every target, 'achieved' figure and gap "
+            "against it, separately for Scope 1 and Scope 2. It is not derived from an SBTi "
+            "methodology — compare it with the SBTi reference below."
         )
 
     with _t2:
@@ -1713,32 +1754,45 @@ elif _step == 1:
     _b1, _b2 = st.columns(2)
 
     with _b1:
-        if _is_de:
-            st.number_input(
-                "Capital Budget (gross €)",
-                min_value=0.0, step=10_000.0, format="%.0f",
-                key="de_capital_budget", placeholder="Optional — e.g. 50000",
-            )
-            st.selectbox("Budget covers", de_ui.BUDGET_PHASE_LABELS, key="de_budget_phases")
+        _bmode, _bamt, _bphases = app_budget_ui.budget_keys(_is_de)
+        _bcur, _bsym = ("EUR", "€") if _is_de else ("USD", "$")
+
+        def _budget_mode_changed(amt_key=_bamt, mode_key=_bmode, cur=_bcur):
+            # First switch to "Set a gross budget": start from an editable example amount
+            # (an empty box leaves Streamlit's −/+ steppers disabled, which reads as locked).
+            if S[mode_key] == app_budget_ui.BUDGET_SET and S.get(amt_key) is None:
+                S[amt_key] = app_budget_ui.BUDGET_EXAMPLE[cur]
+
+        st.radio(
+            "Investment budget",
+            [app_budget_ui.BUDGET_NONE, app_budget_ui.BUDGET_SET],
+            key=_bmode, horizontal=True, on_change=_budget_mode_changed,
+            format_func={app_budget_ui.BUDGET_NONE: "No budget limit",
+                         app_budget_ui.BUDGET_SET: f"Set a gross budget ({_bcur})"}.get,
+        )
+        _no_limit = S[_bmode] == app_budget_ui.BUDGET_NONE
+        st.number_input(
+            f"Gross capital budget ({_bcur}, {_bsym})",
+            min_value=0.0, step=10_000.0 if _is_de else 25_000.0, format="%.0f",
+            key=_bamt, disabled=_no_limit,
+            placeholder=f"Type an amount, e.g. {app_budget_ui.BUDGET_EXAMPLE[_bcur]:,.0f}",
+        )
+        st.selectbox("Budget covers", app_budget_ui.BUDGET_PHASE_LABELS, key=_bphases,
+                     disabled=_no_limit)
+        if _no_limit:
             _fh(
-                "Optional gross installed-cost ceiling before grants. Leave empty to see the "
-                "full technical roadmap only. When set, a Funded Package view shows what fits "
-                "(cheapest abatement first, complete prerequisite bundles) next to the full roadmap."
+                "The amount and phase boxes are disabled because <b>No budget limit</b> is "
+                "selected: the analysis shows the full technical roadmap only. Choose <b>Set a "
+                "gross budget</b> to type an amount; any amount entered before is kept."
             )
         else:
-            st.number_input(
-                "Capital Budget (gross $)",
-                min_value=0.0, step=25_000.0, format="%.0f",
-                key="us_capital_budget", placeholder="Optional — e.g. 250000",
-            )
-            st.selectbox("Budget covers", app_budget_ui.BUDGET_PHASE_LABELS,
-                         key="us_budget_phases")
             _fh(
-                "Optional gross installed-cost ceiling before IRA credits and rebates. Leave "
-                "empty to see the full technical roadmap only. When set, a Funded Package view "
-                "shows what fits (cheapest abatement first, complete prerequisite bundles) next "
-                "to the full roadmap."
+                "Gross installed-cost ceiling before "
+                + ("grants. " if _is_de else "IRA credits and rebates. ")
+                + "Type the amount directly or use −/+. A Funded Package view then shows what "
+                "fits (cheapest abatement first, complete prerequisite bundles) next to the full roadmap."
             )
+        if not _is_de:
             st.selectbox("Measure scope", _budget_labels, key="tgt_budget")
             _fh("Which measure cost tiers the technical roadmap considers. Independent of "
                 "the capital budget.")
@@ -1794,33 +1848,38 @@ elif _step == 1:
                 "It is applied to saved gas/oil in payback and NPV (capped at €200/t)."
             )
 
-    # ── SBTi V2.0 ────────────────────────────────────────────────────
-    _section("SBTi V2.0 settings")
-
-    # Show V1.3.1 vs V2.0 comparison
+    # ── SBTi reference (informational) ───────────────────────────────
+    _section("SBTi reference — informational")
     _tgt_base_val = int(S.get("tgt_base", 2024))
     _tgt_year_val = int(S.get("tgt_year", 2035))
-    _v2 = calculate_sbti_targets(_tgt_base_val, _tgt_year_val)["v2"]
-    _yrs = max(_tgt_year_val - _tgt_base_val, 0)
-    _v2_req = _v2["total_required_pct"]
-
+    _sv = calculate_sbti_targets(_tgt_base_val, _tgt_year_val)
+    _v1, _v2 = _sv["v1"], _sv["v2"]
     st.markdown(
+        f'<div class="vrd-sbti-info" role="note" aria-label="SBTi versions, informational">'
+        f'<b>Informational — not applied.</b> {escape(_sv["informational"])} '
+        f'The analysis has no SBTi version setting.</div>'
         f'<div class="vrd-sbti-cmp">'
         f'  <div class="vrd-sbti-col">'
-        f'    <b>V1.3.1</b> — valid until Jan 31, 2028<br>'
-        f'    Required: <b>42%</b> combined Scope 1+2<br>'
-        f'    Anchored to 2020–2030 global pathway.<br>'
-        f'    <span style="font-size:11px;color:#8C97A6">Single combined target.</span>'
+        f'    <b>V1.3.1</b> — {escape(_v1["status"])}<br>'
+        f'    {escape(_v1["ambition_rule"])}. {escape(_v1["scope_treatment"])}. '
+        f'    {escape(_v1["base_year_rule"])}; {escape(_v1["timeframe_rule"])}.<br>'
+        f'    Reference: <b>{_v1["total_required_pct"]:.0f}%</b> by {_tgt_year_val} '
+        f'    ({_v1["annual_rate_pct"]}%/yr ACA × {max(_tgt_year_val - _tgt_base_val, 0)} yrs).'
+        f'    <div style="font-size:11px;color:#8C97A6">{escape(_v1["source"])}</div>'
         f'  </div>'
         f'  <div class="vrd-sbti-col v2">'
-        f'    <b>V2.0</b> — mandatory from Feb 1, 2028<br>'
-        f'    Required: <b>{_v2_req:.0f}%</b> per scope from your {_tgt_base_val} baseline<br>'
-        f'    4.2%/yr × {_yrs} yrs = {_v2_req:.0f}% total by {_tgt_year_val}.<br>'
-        f'    <span style="font-size:11px;opacity:0.8">Separate Scope 1 AND Scope 2 targets.</span>'
+        f'    <b>V2.0</b> — {escape(_v2["status"])}<br>'
+        f'    {escape(_v2["scope_treatment"])}. {escape(_v2["base_year_rule"])}; '
+        f'    {escape(_v2["timeframe_rule"])}.<br>'
+        f'    Reference: <b>not computed</b> — the transition guide states no annual rate.'
+        f'    <div style="font-size:11px;opacity:0.8">{escape(_v2["source"])}</div>'
         f'  </div>'
         f'</div>',
         unsafe_allow_html=True,
     )
+    _fh("The settings below feed only the SBTi panel on the results page (company category "
+        "and the Category A ongoing-emissions schedule). They do not change the roadmap, the "
+        "targets or the gaps.")
 
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
     _s1, _s2, _s3 = st.columns(3)
@@ -1832,9 +1891,9 @@ elif _step == 1:
             key="sbti_cat",
         )
         _fh(
-            "Category A: large companies (all countries) + medium from high-income countries. "
-            "Requires Scope 1, 2, and 3 targets + neutralization. "
-            "Category B: small/medium from lower-income countries — Scope 1 & 2 only."
+            "Display only. CNZS V2.0 sets the category from emissions, financials and geographic "
+            "location (Section B.3, Table 2). Category A: ongoing-emissions responsibility from "
+            "2035 and third-party limited assurance."
         )
 
     with _s2:
@@ -1843,7 +1902,8 @@ elif _step == 1:
             min_value=2040, max_value=2075, step=1,
             key="sbti_nz",
         )
-        _fh("Category A: used to calculate the neutralization milestone schedule (1% by 2035 → 100% by this year).")
+        _fh("Display only. Category A: end of the ongoing-emissions line (at least 1% in 2035, "
+            "rising linearly to 100% of residual emissions by this year — CNZS V2.0, Chapter 6).")
 
     with _s3:
         st.number_input(
@@ -1852,7 +1912,7 @@ elif _step == 1:
             key="sbti_s3",
         )
         _fh(
-            "Total corporate Scope 1–3 footprint for the neutralization calculation. "
+            "Display only: sizes the Category A ongoing-emissions schedule. "
             "Leave 0 to use building Scope 1+2 only."
         )
 
@@ -1950,9 +2010,7 @@ elif _step == 1:
                     scope3_footprint_tons= float(S.get("sbti_s3", 0)),
                     locale               = Locale.DE if _is_de else Locale.US,
                     co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
-                    capital_budget       = (
-                        None if S.get("de_capital_budget" if _is_de else "us_capital_budget") is None
-                        else float(S["de_capital_budget" if _is_de else "us_capital_budget"])),
+                    capital_budget       = app_budget_ui.capital_budget_from_state(S, _is_de),
                     budget_phases        = app_budget_ui.BUDGET_PHASES_OF.get(
                         S.get("de_budget_phases" if _is_de else "us_budget_phases"), 1),
                     default_country      = (app_eu_ui.default_country_code(S)
@@ -2338,6 +2396,7 @@ elif _step == 3:
             _rm, actions=lambda: _procurement_button(_rm, "funded_package", "btn_proc_funded"))
 
     # ── Gap closure ───────────────────────────────────────────────────
+    st.markdown(_target_basis_html(_rm), unsafe_allow_html=True)
     st.markdown(_gap_html(_rm), unsafe_allow_html=True)
     st.markdown(_sbti_v2_html(_rm), unsafe_allow_html=True)
     if _lp.is_de:
@@ -2457,7 +2516,7 @@ elif _step == 3:
         if not _lp.is_de else
         f"Gap of {_final_t - _target_t:,.0f} t closable via PPA/HKN and the Wärmeplan heating path."
         if _final_t > _target_t
-        else "Target achieved."
+        else "Planning target achieved."
     )
     _interp(
         "<b>How to read this:</b> Phase 1 mainly cuts Scope 2 (lighting, controls). "
@@ -2586,7 +2645,7 @@ elif _step == 4:
             ("Traceable", "Phase sheets + Cash Flows",
              "Per-fuel kWh → CO₂, € savings, BEG, payback, NPV, IRR, MAC · cost reference per measure"),
             ("Charts", "MAC Chart · Glide Path Chart",
-             "Native Excel charts on the workbook's own data, incl. the SBTi V2.0 pathway"),
+             "Native Excel charts on the workbook's own data, incl. the informational SBTi reference pathway"),
         ])
     else:
         _metrics_row([
@@ -2635,11 +2694,11 @@ elif _step == 4:
              "options — community solar and green tariffs for small gaps (&lt;500 t), "
              "VPPAs and PPAs for large portfolio gaps (5,000+ t). Scope 1 residual gets "
              "separate treatment: electrification, RNG, or carbon removals. ")
-            + "Under SBTi V2.0's best-efforts framework, documented gaps with transparent "
-            "barrier reporting remain compliant."
+            + "Document the barriers and levers for SBTi progress reporting (CNZS V2.0 "
+            "End-of-Cycle assessment, Chapter 5)."
             if _rm.remaining_gap_tons > 0
             else
-            "<b>Target met:</b> Your roadmap achieves the reduction target for Scope 1 and Scope 2 separately through "
+            "<b>Planning target met:</b> Your roadmap achieves your planning target for Scope 1 and Scope 2 separately through "
             "physical measures alone — no RE procurement or offsets required to close a gap. "
             "RE procurement can still be used to accelerate Scope 2 reductions ahead of "
             "Phase 3 implementation."
@@ -2651,8 +2710,8 @@ elif _step == 4:
         "<b>SBTi V2.0 transition plan:</b> This roadmap is the Scope 1 and Scope 2 "
         "building emissions component of your SBTi V2.0 transition plan. Integrate it "
         "with your broader corporate plan covering Scope 3 and other sources. "
-        "The workbook Methodology tab includes the SBTi V2.0 framework note and "
-        "company category for auditor reference."
+        "The workbook records the target used (your planning target), the informational "
+        "SBTi reference with its dated sources, and the company category."
     )
 
     # ── Navigation ────────────────────────────────────────────────────

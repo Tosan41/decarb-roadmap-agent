@@ -178,6 +178,7 @@ def _munich_to_procurement(at, budget: float, view_button: str):
     at.button(key="btn_next_1_de").click().run()
     at.session_state["step"] = 1
     at.run()
+    at.radio(key="de_budget_mode").set_value("set").run()
     at.number_input(key="de_capital_budget").set_value(float(budget)).run()
     at.button(key="btn_analyze").click().run()
     assert not at.exception, at.exception

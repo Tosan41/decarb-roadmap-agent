@@ -112,6 +112,7 @@ def test_app_default_munich_schedules_from_analysis_date():
     at.radio(key="locale").set_value(Locale.DE.value).run()
     at.session_state["step"] = 1
     at.run()
+    at.radio(key="de_budget_mode").set_value("set").run()
     at.number_input(key="de_capital_budget").set_value(50_000).run()
     at.button(key="btn_analyze").click().run()
     assert not at.exception
