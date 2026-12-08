@@ -99,10 +99,6 @@ def _render_glide(roadmap, output_path, title, lp, cur) -> str:
     ref_handles, _ = ax1.get_legend_handles_labels()
     # ref_handles contains bar artists + axhline artists; keep only the hlines
     hline_handles = [h for h in ref_handles if hasattr(h, "get_linestyle")]
-    ax1.legend(
-        handles=scope_patches + hline_handles,
-        loc="upper right", fontsize=8,
-    )
 
     # Secondary axis: cumulative investment ($M)
     ax2 = ax1.twinx()
@@ -116,16 +112,19 @@ def _render_glide(roadmap, output_path, title, lp, cur) -> str:
     ax2.spines["right"].set_color(P.LINE)
     ax2.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{cur}{x:,.1f}M"))
     ax2.set_ylim(bottom=0)
-    ax2.legend(loc="center right", fontsize=8)
+    # One legend below the plot area, so it never covers bars or lines.
+    inv_handles, _ = ax2.get_legend_handles_labels()
+    ax1.legend(handles=scope_patches + hline_handles + inv_handles, loc="upper center",
+               bbox_to_anchor=(0.5, -0.13), ncol=3, fontsize=8, frameon=False)
 
     # Scope breakdown annotation in baseline bar
     if scope1 and scope2:
         b1_pct = roadmap.baseline_scope1_tons / max(roadmap.baseline_co2_tons, 1) * 100
         b2_pct = roadmap.baseline_scope2_tons / max(roadmap.baseline_co2_tons, 1) * 100
         ax1.text(
-            0.01, 0.97,
+            0.0, 1.01,
             f"Baseline: {b1_pct:.0f}% Scope 1  |  {b2_pct:.0f}% Scope 2",
-            transform=ax1.transAxes, ha="left", va="top",
+            transform=ax1.transAxes, ha="left", va="bottom",
             fontsize=8, color=P.MUTED, style="italic",
         )
 

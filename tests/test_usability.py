@@ -180,13 +180,25 @@ class TestHandoffRouting:
         assert not app.exception, app.exception
         return app
 
-    def test_unsupported_market_asks_before_applying(self, app, us_rm):
-        at = self._arrive(app, ph.build_handoff(us_rm))
+    def test_unsupported_market_asks_before_applying(self, app, rm50):
+        h = copy.deepcopy(ph.build_handoff(rm50, ph.FUNDED))       # a European scenario outside DE-LU
+        h["sites"][0].update(building="Lyon Office", country="FR", grid_region="FR")
+        h["scenario_id"] = "DS-FRONLY1"
+        at = self._arrive(app, h)
         r = at.radio(key="ppa_imp_market_widget")
-        assert r.value is None and "de_lu" not in r.options
+        assert r.value is None and not any(o.startswith("DE-LU") for o in r.options)
         assert at.session_state["ppa_de_buyer_src"] == "manual" and at.session_state["ppa_tab"] == TAB_US
         r.set_value("de_manual").run()
         assert at.session_state["ppa_tab"] == TAB_DE and at.session_state["ppa_de_buyer_src"] == "manual"
+        r.set_value("us").run()                   # US buyer comparison, manual demand
+        assert at.session_state["ppa_tab"] == "🇺🇸 US buyer comparison"
+        assert at.session_state["ppa_us_buyer_src"] == "manual"
+
+    def test_us_scenario_opens_the_us_buyer_comparison(self, app, us_rm):
+        at = self._arrive(app, ph.build_handoff(us_rm))
+        assert at.session_state["ppa_tab"] == "🇺🇸 US buyer comparison"
+        assert at.radio(key="ppa_us_buyer_src").value == "imported"
+        assert "ppa_imp_market_widget" not in [r.key for r in at.radio]
 
     def test_mixed_markets_apply_only_after_choosing_de_lu(self, app, rm50):
         h = copy.deepcopy(ph.build_handoff(rm50, ph.FUNDED))

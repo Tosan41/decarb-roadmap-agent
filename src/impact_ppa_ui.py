@@ -66,16 +66,22 @@ def api_key(name: str) -> str:
 
 
 def run_us(project: ProjectProfile, weights: dict, ms_overlay: bool = False,
-           demo: bool = False) -> ImpactAnalysis:
+           demo: bool = False, demo_avert: bool = True) -> ImpactAnalysis:
     """Five-dimension US analysis — live public APIs, or offline demo fixtures
-    (same fixtures the Impact PPA FastAPI demo mode uses)."""
+    (same fixtures the Impact PPA FastAPI demo mode uses).
+
+    ``demo_avert=False`` keeps the engine's own AVERT calculation in demo mode. It is a
+    local table lookup (no network), so avoided emissions follow the project's size and
+    state instead of the fixed 150 MW Texas fixture."""
     with _ENGINE_LOCK, ExitStack() as stack:
         if demo:
             from src.impact_ppa.demo_fixtures import base_avert, base_census, base_ej
             orch = "src.impact_ppa.orchestrator."
-            for name, value in (("geocode_to_fips", _DEMO_FIPS), ("fetch_ejscreen", base_ej()),
-                                ("fetch_census", base_census()), ("fetch_eia_rates", _DEMO_EIA),
-                                ("fetch_avert", base_avert())):
+            fixtures = [("geocode_to_fips", _DEMO_FIPS), ("fetch_ejscreen", base_ej()),
+                        ("fetch_census", base_census()), ("fetch_eia_rates", _DEMO_EIA)]
+            if demo_avert:
+                fixtures.append(("fetch_avert", base_avert()))
+            for name, value in fixtures:
                 stack.enter_context(patch(orch + name, return_value=value))
         return run_impact_analysis(
             project=project,
@@ -254,6 +260,8 @@ def _bid_fit(comp: dict, remaining: float) -> list[dict]:
             "instrument": b["summary"]["instrument"],
             "contracted_mwh_yr": c,
             "indicative_annual_coverage_pct": hm["annual_volume_coverage_pct"],
+            # vs the remaining volume; undefined when nothing remains to procure
+            "coverage_of_remaining_pct": round(100 * c / remaining, 1) if remaining > 0 else None,
             "surplus_shortfall_mwh_yr": diff,
             "fit": "surplus" if diff > 0 else "shortfall" if diff < 0 else "matches",
             "oversized": remaining > 0 and c > OVERSIZED_FACTOR * remaining,
@@ -302,7 +310,8 @@ def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> d
     if s2_lead is None:
         head = f"{cb_lead} leads on co-benefits {robust}; Scope 2 evidence is comparable across the bids."
     elif s2_lead == cb_lead:
-        head = f"{cb_lead} leads on both co-benefits ({robust}) and Scope 2 evidence in this comparison."
+        head = (f"{cb_lead} leads on both co-benefits and Scope 2 evidence in this comparison; "
+                f"its co-benefit lead holds {robust}.")
     else:
         others = ", ".join(f"{n_ev(n)} for {n}" for n in s2 if n != s2_lead)
         head = (f"{cb_lead} leads on co-benefits {robust}, while {s2_lead} has stronger Scope 2 "

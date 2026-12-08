@@ -62,6 +62,11 @@ def _compact(lp, v: float) -> str:
     return f"{sign}{lp.currency}{a:,.0f}"
 
 
+def _fit(text: str, n: int) -> str:
+    """Shorten to n characters with an ellipsis, never mid-word without one."""
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
+
+
 def _yrs(v: float) -> str:
     return "more than 50 years" if not math.isfinite(v) or v > 50 else f"{v:.1f} years"
 
@@ -221,18 +226,26 @@ class _Doc:
         self.y -= 0.25
 
     def two_boxes(self, left: tuple[str, list[str]], right: tuple[str, list[str]]):
+        """Two side-by-side boxes; headings and lines wrap to the box width."""
         bw = (CW - 0.15) / 2
-        h = 0.3 + 0.2 * max(len(left[1]), len(right[1])) + 0.1
+        chars, head_chars = int(bw * 13.5), int(bw * 11.5)
+        boxes = [([*_wrap(head, head_chars)], [w for ln in lines for w in _wrap(ln, chars)])
+                 for head, lines in (left, right)]
+        n = max(0.19 * len(hd) + 0.18 * len(ls) for hd, ls in boxes)
+        h = 0.3 + n + 0.1
         self.need(h + 0.1)
         top = self.y + 0.1
-        for x, (head, lines), bg, col in ((M, left, P.BLUE_GRAY, P.NAVY),
-                                          (M + bw + 0.15, right, P.TEAL_SOFT, P.TEAL_DARK)):
+        for x, (head, lines), bg, col in ((M, boxes[0], P.BLUE_GRAY, P.NAVY),
+                                          (M + bw + 0.15, boxes[1], P.TEAL_SOFT, P.TEAL_DARK)):
             self._rect(x, top - h, bw, h, bg)
-            self._txt(x + 0.12, top - 0.18, head, 8, col, "bold")
-            yy = top - 0.4
+            yy = top - 0.18
+            for ln in head:
+                self._txt(x + 0.12, yy, ln, 8, col, "bold")
+                yy -= 0.19
+            yy -= 0.04
             for ln in lines:
                 self._txt(x + 0.12, yy, ln, 7.8, col)
-                yy -= 0.2
+                yy -= 0.18
         self.y = top - h - 0.22
 
     def bullets(self, items: list[str], numbered: bool = True):
@@ -345,7 +358,7 @@ def _target_meaning(rm) -> str:
     if rm.remaining_gap_tons <= 0:
         return ("Your roadmap meets both the Scope 1 and the Scope 2 target through physical "
                 "measures alone — no offsets or green tariffs are needed. This is the strongest "
-                "position for SBTi validation and investor scrutiny.")
+                "position for investor scrutiny and any later target validation.")
     gaps = [f"Scope {k[-1]} falls short by {v['gap_tons']:,.0f} tCO₂e/yr"
             for k, v in st.items() if v["gap_tons"] > 0]
     return ("; ".join(gaps) + " against your planning target. CNZS V2.0 requires progress "
@@ -595,7 +608,8 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
         doc.para(fp.planning_note, size=8, color=P.MUTED)
     from src.budget import short_id
     if fp.funded_measures:
-        rows = [[f"{short_id(a.ecm.ecm_id)} {a.ecm.name}"[:42] + (f" · {a.building.name}"[:18] if multi else ""),
+        rows = [[_fit(f"{short_id(a.ecm.ecm_id)} {a.ecm.name}", 52 if not multi else 34)
+                 + (" · " + _fit(a.building.name, 16) if multi else ""),
                  m(a.installed_cost), f"{fp.energy_of(a):,.0f}",
                  f"{a.annual_co2_savings_tons:,.2f}"]
                 for a in fp.funded_measures]
@@ -610,10 +624,10 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
              f"{kind} eligibility requires verification — see Next Steps.")
     pct = min(fp.target_achieved_pct, 100.0)
     if fp.target_gap_t > 0:
-        doc.para(f"The funded package achieves {pct:.0f}% of your SBTi target. The remaining "
+        doc.para(f"The funded package achieves {pct:.0f}% of your planning target. The remaining "
                  f"{fp.target_gap_t:,.1f} tCO₂e gap requires the full roadmap measures.")
     else:
-        doc.para(f"The funded package achieves 100% of your SBTi target "
+        doc.para(f"The funded package achieves 100% of your planning target "
                  f"({fp.funded_co2_savings_t:,.1f} of {fp.target_t:,.1f} tCO₂e/yr).")
     if fp.deferred_measures:
         names = ", ".join(f"{short_id(a.ecm.ecm_id)} ({m(a.installed_cost)})" for a in fp.deferred_measures[:8])
@@ -716,7 +730,7 @@ def _next_steps(rm, lp, today: date) -> list[str]:
                          f"{p2.end_year}) to firm up costs and savings before capital approval.")
         steps.append("Check electrical service capacity ahead of electrification measures.")
     if rm.remaining_gap_tons > 0:
-        steps.append("Document barriers and levers for the remaining target gap in the annual SBTi "
+        steps.append("Document barriers and levers for the remaining planning-target gap in the annual "
                      "progress report (see the workbook).")
     return steps
 
@@ -783,9 +797,11 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     doc.kv_box("FINANCIAL HIGHLIGHTS", rows)
 
     st = rm.scope_targets
+    # from the unrounded tonnes, so the KPI, phase total and glide-path text agree
+    red_pct = 100 * rm.total_co2_reduction_tons / max(rm.baseline_co2_tons, 1)
     kp = [
         (f"{rm.baseline_co2_tons:,.0f} tCO₂e/yr", "Baseline emissions (Scope 1+2)", P.NAVY),
-        (f"{rm.total_co2_reduction_pct:.0f}%",
+        (f"{red_pct:.0f}%",
          f"Reduction · S1 {st['scope1']['achieved_pct']:.0f}% / S2 {st['scope2']['achieved_pct']:.0f}%",
          P.TEAL),
     ]
@@ -809,7 +825,7 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     doc.table(["Phase", "Years", "ECMs", "Net cost", "CO₂ t/yr", "Payback"], prows,
               [0, 2.2, 3.0, 3.6, 4.9, 6.0], dots=dots,
               total=["TOTAL", "", str(len(rm.all_ecms)), lp.money(rm.total_net_cost),
-                     f"{rm.total_co2_reduction_tons:,.0f} ({rm.total_co2_reduction_pct:.0f}%)", ""])
+                     f"{rm.total_co2_reduction_tons:,.0f} ({red_pct:.0f}%)", ""])
     doc.callout("means", _phase_meaning(rm, lp))
     if getattr(rm, "funded_package", None) is not None:
         _budget_scenario(doc, rm, lp)

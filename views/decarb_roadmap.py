@@ -712,7 +712,7 @@ def _budget_info(roadmap) -> tuple[float, str]:
 
 
 def _scope_target_lines(roadmap) -> str:
-    """Separate Scope 1 / Scope 2 target lines (SBTi V2.0 disallows a combined target)."""
+    """Separate Scope 1 / Scope 2 planning-target lines (one target per scope)."""
     lines = []
     lp = profile_for(roadmap.portfolio.locale)
     for scope, label in (("scope1", f"Scope 1 ({lp.scope1_label})"),

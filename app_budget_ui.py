@@ -66,7 +66,7 @@ def render_funded_package(rm, actions=None) -> None:
                   f"net {money(fp.net_cost_after_grants)} if approved", delta_color="off")
         c3.metric("Funded CO₂ savings", f"{fp.funded_co2_savings_t:,.1f} t/yr",
                   f"{fp.funded_energy_savings:,.0f} {fp.energy_unit}", delta_color="off")
-        c4.metric("SBTi target delivered", f"{min(fp.target_achieved_pct, 100):.0f}%",
+        c4.metric("Planning target delivered", f"{min(fp.target_achieved_pct, 100):.0f}%",
                   f"gap {fp.target_gap_t:,.1f} t/yr" if fp.target_gap_t > 0 else "target met",
                   delta_color="off")
         st.caption(

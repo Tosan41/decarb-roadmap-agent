@@ -80,7 +80,7 @@ class FundedPackage:
     total_estimated_grants: float     # incentives for funded measures (shown separately)
     funded_energy_savings_kwh: float  # sequential, funded package only (kWh; US: kWh-equivalent)
     funded_co2_savings_t: float       # sequential, funded package only
-    target_gap_t: float               # remaining gap to the SBTi (per-scope) targets
+    target_gap_t: float               # remaining gap to the user's planning (per-scope) targets
     prioritisation_method: str
 
     budget_phases: int = 1
