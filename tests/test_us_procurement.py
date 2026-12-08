@@ -186,10 +186,51 @@ class TestExports:
         row = [ws.cell(hdr + 1, c).value for c in range(1, 12)]
         assert row[6] == pytest.approx(1730.2) and row[7].startswith("=IF(") and row[8].startswith("=G")
         we = wb["Existing procurement"]
-        assert we["D2"].value == 150 and we["J2"].value.startswith("=IF(AND(")
+        assert we["D2"].value == 150 and we["J2"].value.startswith("=IF(AND(") and we["J21"].value.startswith("=IF(AND(")
         assert "Hourly matching not assessed" in [c.value for c in wb["Hourly matching"]["B"]]
         pdf = comparison_pdf(r)
         assert pdf[:5] == b"%PDF-" and len(pdf) > 10_000
+
+    @pytest.mark.parametrize("positions", [[], [up.ExistingPosition("Unbundled RECs", 150, 2030, 2040, up.ALL_US,
+                                                                     up.UNCONFIRMED)]])
+    def test_formulas_carry_initial_values_matching_the_app(self, h_funded, positions):
+        """Before any recalculation, the workbook's formula cells already show the app's figures."""
+        from openpyxl import load_workbook
+        from src.output.us_procurement_exports import comparison_workbook
+        r = _run(h_funded, up.synthetic_demo_bids(1922.462), positions)
+        s = r["comparison"]["procurement_summary"]
+        data = comparison_workbook(r)
+        f_ws = load_workbook(BytesIO(data))["Summary"]
+        ws = load_workbook(BytesIO(data), data_only=True)["Summary"]
+        cells = {ws.cell(i, 1).value: (ws.cell(i, 2).value, f_ws.cell(i, 2).value) for i in range(1, ws.max_row + 1)}
+        rem, rem_f = cells["Remaining demand to procure"]
+        assert rem_f.startswith("=MAX(")                                     # still a live formula
+        assert round(rem, 1) == s["remaining_volume_to_procure_mwh"]
+        assert cells["Existing procurement applicable to the forecast year and market"][0] == \
+            pytest.approx(s["existing_procurement"]["applicable_mwh"])
+        hdr = next(i for i in range(1, ws.max_row + 1) if ws.cell(i, 1).value == "Bid")
+        assert hdr < next(i for i in range(1, ws.max_row + 1) if ws.cell(i, 1).value == "Decarb scenario ID")
+        for k, fit in enumerate(s["bid_fit"], 1):
+            row = [ws.cell(hdr + k, c).value for c in range(1, 12)]
+            assert row[0] == fit["bid"]
+            assert round(100 * row[7], 1) == fit["coverage_of_remaining_pct"]
+            assert round(row[8], 1) == fit["surplus_shortfall_mwh_yr"]
+            assert row[9] == fit["fit"]
+            assert f_ws.cell(hdr + k, 8).value.startswith("=IF(")
+        we = load_workbook(BytesIO(data), data_only=True)["Existing procurement"]
+        if positions:
+            assert we["J2"].value == "Yes"
+        assert we["J21"].value == "No"
+
+    def test_zero_remaining_caches_undefined_coverage(self, h_funded):
+        from openpyxl import load_workbook
+        from src.output.us_procurement_exports import comparison_workbook
+        pos = [up.ExistingPosition("Physical or sleeved PPA", 5000, 2030, 2040, up.ALL_US, up.CONFIRMED)]
+        r = _run(h_funded, up.synthetic_demo_bids(1922.462), pos)
+        ws = load_workbook(BytesIO(comparison_workbook(r)), data_only=True)["Summary"]
+        hdr = next(i for i in range(1, ws.max_row + 1) if ws.cell(i, 1).value == "Bid")
+        assert ws.cell(hdr + 1, 8).value == "undefined" and ws.cell(hdr + 1, 10).value == "surplus"
+        assert ws.cell(hdr + 1, 9).value == pytest.approx(1730.2)
 
 
 # ── The page ─────────────────────────────────────────────────────────
