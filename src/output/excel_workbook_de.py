@@ -29,11 +29,15 @@ from src.de.regulatory import METHODOLOGY_REFERENCES
 from src.mac_curve import mac_curve_data
 from src.models import DecarbRoadmap
 from src.output import palette as P
-from src.output.excel_charts import add_glide_chartsheet, add_mac_chartsheet, short_label
+from src.output.excel_charts import short_label
+from src.output.xlsx_support import page_setup, text_height
 from src.roadmap_builder import sbti_required_targets
 from src.sbti_reference import target_basis
 
 ASSUMP = "Assumptions & Methodology"
+ES = "Executive Summary"
+TT = "Targets & Totals"          # live-formula targets and totals (the former Executive Summary block)
+A4 = 9                           # paper size: A4
 CF = "Cash Flows"
 PHASE_TABS = {1: "Phase 1 — Quick Wins", 2: "Phase 2 — Medium-Term", 3: "Phase 3 — Deep Retrofit"}
 CF_YEARS = 50
@@ -108,12 +112,12 @@ COLS = [
     ("co2", "CO₂ savings (t/yr)", 11, "f"), ("levy_t", "CO₂-levy tonnes (t)", 11, "f"),
     ("energy_eur", "Energy € savings/yr", 13, "f"), ("levy_eur", "CO₂ levy avoided (yr 1)", 13, "f"),
     ("annual", "Annual € savings (yr 1)", 13, "f"),
-    ("cost", "Installed cost", 12, "in"), ("ref", "Cost Reference", 60, "t"),
+    ("cost", "Installed cost", 12, "in"), ("ref", "Cost Reference", 48, "t"),
     ("beg_cat", "BEG category", 9, "t"), ("beg_rate", "BEG rate", 8, "in"),
     ("beg_share", "BEG eligible share", 9, "in"), ("beg", "BEG subsidy", 11, "f"),
     ("isfp_flag", "iSFP-eligible measure", 9, "in"), ("isfp", "iSFP bonus", 10, "f"),
-    ("net", "Net cost", 12, "f"), ("maint_pct", "Maintenance %/yr", 9, "in"),
-    ("maint", "Maintenance €/yr", 11, "f"), ("life", "Useful life (yrs)", 8, "in"),
+    ("net", "Net cost", 12, "f"), ("maint_pct", "Maintenance %/yr", 12, "in"),
+    ("maint", "Maintenance €/yr", 12, "f"), ("life", "Useful life (yrs)", 8, "in"),
     ("payback", "Payback (yrs)", 9, "f"), ("npv", "NPV", 12, "f"), ("irr", "IRR", 8, "f"),
     ("mac", "MAC (€/tCO₂e)", 11, "f"),
     ("prereq", "Prerequisites", 12, "t"), ("geg", "GEG reference", 24, "t"),
@@ -236,13 +240,13 @@ def _funded_package_sheet(ws, fp) -> None:
                 "Phase sheets still show the full technical opportunity."
                 + (f" {fp.planning_note}" if fp.planning_note else ""))
     ws["A2"].alignment = Alignment(wrap_text=True)
-    ws.merge_cells("A2:H2")
-    ws.row_dimensions[2].height = 60
+    ws.merge_cells("A2:G2")
+    ws["A2"].alignment = Alignment(wrap_text=True, vertical="top")
 
     n = len(fp.funded_measures)
     last = FP_FIRST + max(n, 1) - 1
     rng = lambda k: f"{FC[k]}{FP_FIRST}:{FC[k]}{last}"
-    es = _q("Executive Summary")
+    es = _q(TT)
     summary = [
         ("budget", "Capital budget (gross €)", fp.budget_gross, EUR),
         ("period", "Budget period", fp.budget_period, None),
@@ -277,10 +281,15 @@ def _funded_package_sheet(ws, fp) -> None:
         _highlight(ws[FP_CELLS["headroom"]])
     ws["A22"] = "Prioritisation method"
     ws["A22"].font = Font(bold=True)
+    ws["A22"].alignment = Alignment(vertical="top")
     ws["B22"] = fp.prioritisation_method
     ws["B22"].alignment = Alignment(wrap_text=True, vertical="top")
-    ws.merge_cells("B22:L22")
-    ws.row_dimensions[22].height = 75
+    ws.merge_cells("B22:G22")                   # stays on the first printed page
+    ws.row_dimensions[22].height = text_height(fp.prioritisation_method, 98)
+    for rr in range(4, 21):
+        ws[f"A{rr}"].alignment = Alignment(wrap_text=True, vertical="top")
+        ws[f"B{rr}"].alignment = Alignment(vertical="top", horizontal="right" if rr != 5 else "left")
+        ws.row_dimensions[rr].height = text_height(ws[f"A{rr}"].value or "", 28)
 
     ws.cell(FP_FIRST - 2, 1, "Funded measures (stacking order)").font = Font(bold=True, size=11)
     _write_header_row(ws, FP_FIRST - 1, [h for _, h, _, _ in FP_COLS])
@@ -320,24 +329,29 @@ def _funded_package_sheet(ws, fp) -> None:
                 cell.number_format = fmt
     for j, (_k, _h, w, _kind) in enumerate(FP_COLS, start=1):
         ws.column_dimensions[L(j)].width = w
-    ws.column_dimensions["A"].width = 40
+    ws.column_dimensions["A"].width = 28
     ws.column_dimensions[FC["brow"]].hidden = True
 
     r = last + 3
     ws.cell(r, 1, "Deferred measures (inside the budget period, not funded)").font = Font(bold=True, size=11)
-    _write_header_row(ws, r + 1, ["Measure", "Building", "Phase", "Gross cost (full roadmap)",
-                                  "MAC (€/t)", "Reason"])
+    _write_header_row(ws, r + 1, ["Measure", "Building", "Gross cost (full roadmap)", "MAC (€/t)",
+                                  "Phase", "Reason"])
     r += 2
     if not fp.deferred_measures:
         ws.cell(r, 1, "None — every measure in the budget period is funded.")
         r += 1
     for a in fp.deferred_measures:
-        ws.cell(r, 1, f"{a.ecm.ecm_id[7:]} {a.ecm.name}")
-        ws.cell(r, 2, a.building.name)
-        ws.cell(r, 3, a.recommended_phase)
-        ws.cell(r, 4, a.installed_cost).number_format = EUR
-        ws.cell(r, 5, a.mac).number_format = EUR
-        ws.cell(r, 6, fp.deferred_reason.get((a.building.name, a.ecm.ecm_id), ""))
+        ws.cell(r, 1, f"{a.ecm.ecm_id[7:]} {a.ecm.name}").alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(r, 2, a.building.name).alignment = Alignment(vertical="top")
+        ws.cell(r, 3, a.installed_cost).number_format = EUR
+        ws.cell(r, 4, a.mac).number_format = EUR
+        ws.cell(r, 5, a.recommended_phase)
+        for cc in (3, 4, 5):
+            ws.cell(r, cc).alignment = Alignment(vertical="top")
+        reason = fp.deferred_reason.get((a.building.name, a.ecm.ecm_id), "")
+        ws.cell(r, 6, reason).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.merge_cells(start_row=r, start_column=6, end_row=r, end_column=12)
+        ws.row_dimensions[r].height = max(text_height(reason, 100), text_height(ws.cell(r, 1).value, 28))
         r += 1
     if fp.out_of_period_count:
         ws.cell(r, 1, f"{fp.out_of_period_count} further measure(s) fall after the budget period "
@@ -362,15 +376,21 @@ def _funded_package_sheet(ws, fp) -> None:
         ws.cell(r, 5, u.rule.status)
         ws.cell(r, 6, u.bundle_gross_cost).number_format = EUR
         ws.cell(r, 7, f"=MAX(0,F{r}-MAX(0,{FP_CELLS['headroom']}))").number_format = EUR
+        for cc in range(1, 8):
+            ws.cell(r, cc).alignment = Alignment(wrap_text=True, vertical="top")
         _highlight(ws.cell(r, 7))
         r += 1
     for note in fp.former_deadlines:
         ws.cell(r, 1, note).alignment = Alignment(wrap_text=True)
-        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=8)
-        ws.row_dimensions[r].height = 30
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
+        ws.row_dimensions[r].height = text_height(note, 128)
         r += 1
 
     r += 1
+    print_end = r
+    ws.cell(r, 1, "Rule provenance: the primary sources for every rule above are listed in full on the "
+                  "'Regulatory Sources' sheet (printed there); the summary table below is not printed.").font = Font(italic=True, size=9)
+    r += 2
     ws.cell(r, 1, "Rule provenance (primary sources, read 30 Nov 2026)").font = Font(bold=True, size=11)
     _write_header_row(ws, r + 1, ["Rule", "Version", "Jurisdiction", "Effective", "Status",
                                   "Source", "Verification"])
@@ -381,6 +401,17 @@ def _funded_package_sheet(ws, fp) -> None:
             ws.cell(r, j, v)
         r += 1
     ws.freeze_panes = "B4"
+    ws.row_dimensions[2].height = text_height(ws["A2"].value, sum(
+        ws.column_dimensions[L(j)].width or 9 for j in range(1, 8)))
+    for cell in ws[FP_FIRST - 1]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    ws.row_dimensions[FP_FIRST - 1].height = 45
+    for rr in range(FP_FIRST, FP_FIRST + max(n, 1)):
+        for cc in range(1, len(FP_COLS) + 1):
+            ws.cell(rr, cc).alignment = Alignment(wrap_text=cc in (2, 4, 7), vertical="top")
+    # Two print ranges: the budget summary (one page) and the measure tables (ID and name repeated)
+    page_setup(ws, landscape=True, fit_width=3, title_cols="A:B", paper=A4)
+    ws.print_area = [f"A1:G{FP_FIRST - 3}", f"A{FP_FIRST - 2}:{FC['mac']}{print_end}"]
 
 
 def _screening_site_summary(es, nr: int, d: dict) -> int:
@@ -401,8 +432,8 @@ def _screening_site_summary(es, nr: int, d: dict) -> int:
         es.cell(nr, 1, lab).font = Font(bold=True)
         es.cell(nr, 2, val).alignment = Alignment(wrap_text=True)
         es.merge_cells(start_row=nr, start_column=2, end_row=nr, end_column=6)
-        if len(str(val)) > 110:
-            es.row_dimensions[nr].height = 15 * (len(str(val)) // 110 + 1)
+        es.cell(nr, 2).alignment = Alignment(wrap_text=True, vertical="top")
+        es.row_dimensions[nr].height = text_height(str(val), 80)
         nr += 1
     return nr + 1
 
@@ -449,9 +480,11 @@ def _regulatory_sources_sheet(ws, rm) -> None:
                                    f"{when:%d %b %Y}" if when else ""], start=1):
                 ws.cell(r, j, v).alignment = Alignment(wrap_text=True, vertical="top")
             r += 1
-    for col, w in zip("ABCDEFGH", [38, 26, 34, 28, 48, 12, 48, 48]):
+    for col, w in zip("ABCDEFGH", [30, 18, 24, 22, 34, 12, 40, 40]):
         ws.column_dimensions[col].width = w
+    ws.row_dimensions[2].height = text_height(ws["A2"].value, 200)
     ws.freeze_panes = "A5"
+    page_setup(ws, landscape=True, title_rows="4:4", area=f"A1:H{r}", paper=9)
 
 
 def _budget_scenario_block(es, fp, nr: int) -> int:
@@ -489,6 +522,204 @@ def _budget_scenario_block(es, fp, nr: int) -> int:
     return nr + 1
 
 
+def _eur(x: float) -> str:
+    return f"€{x:,.0f}"
+
+
+def _de_extra_verify(rm, recs) -> list[str]:
+    """German evidence to see before approval: iSFP, Energieausweis, heat-planning status."""
+    out = []
+    isfp = sum(getattr(a, "isfp_bonus_eur", 0) or 0 for a in recs)
+    if isfp > 0:
+        out.append(f"the iSFP (Sanierungsfahrplan) document behind the {_eur(isfp)} iSFP bonus")
+    for d in (rm.locale_details or {}).get("buildings", []):
+        if d.get("workflow", "de") != "de":
+            continue
+        open_items = [f"{f.question.lower()} ({f.state})"
+                      for f in (d["heat_planning"][k] for k in ("plan", "designation", "connection"))
+                      if not f.verified]
+        if open_items:
+            out.append(f"heat-planning status for {d['building']}: " + "; ".join(open_items)
+                       + " — municipal heat plan and network operator (sources on 'Regulatory Sources')")
+        if d["meps"].verify:
+            out.append(f"the Energieausweis for {d['building']} (certified primary and final energy; "
+                       "the certified value, not this model, is what any MEPS threshold is checked against)")
+    return out
+
+
+def _executive_summary_de(es, rm, fp) -> None:
+    """One-page decision summary (Germany / Europe): funded package, or the proposed first
+    phase, beside the full roadmap. Results at export, from the same roadmap as the app and
+    the executive memo; the live formulas are on 'Targets & Totals' and the detail sheets."""
+    from src.output.excel_workbook import _highlight, _write_header_row
+    from src.output.summary_text import decision_line, handoffs, imports_mwh, next_steps, years
+    port = rm.portfolio
+    W = {"A": 38, "B": 10, "C": 19, "D": 19, "E": 36}
+    for col, w in W.items():
+        es.column_dimensions[col].width = w
+    total_w = sum(W.values())
+
+    def merged(r, text, size=10, bold=False, italic=False):
+        es.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+        c = es.cell(r, 1, text)
+        c.font = Font(size=size, bold=bold, italic=italic)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        es.row_dimensions[r].height = text_height(text, total_w, size)
+        return c
+
+    h_funded, h_full = handoffs(rm)
+    sites = (h_full or {}).get("sites", [])
+    bs = port.buildings
+    if len(bs) == 1:
+        s0 = sites[0] if sites else {}
+        loc = s0.get("location_text") or ", ".join(x for x in (bs[0].city, bs[0].plz) if x)
+        zone = s0.get("grid_region")
+        site = f"{bs[0].name} — {loc}" + (f" (electricity bidding zone {zone})" if zone else "")
+    else:
+        site = f"Portfolio of {len(bs)} buildings: " + ", ".join(b.name for b in bs[:4]) + (", …" if len(bs) > 4 else "")
+    an = (rm.locale_details or {}).get("analysis_date", "")
+    merged(1, f"Decarbonization Roadmap — Executive Summary · {port.client_name}", 15, True)
+    merged(2, site, 11, True)
+    merged(3, f"Analysis date {an} · Base year {port.base_year} · Target year {port.target_year} · "
+              f"{len(bs)} building(s) · euros (€), metric tonnes CO₂e (tCO₂e)")
+    merged(4, f"Planning target: {port.target_reduction_pct:.0f}% reduction in Scope 1 and in Scope 2 separately "
+              f"by {port.target_year}, from the {port.base_year} baseline — your planning target (SBTi "
+              "methodology not applied; reference values on 'Targets & Totals').", bold=True)
+    dec = merged(5, decision_line(rm, fp, _eur, "BEG/iSFP grants"), 10, True)
+    dec.fill = PatternFill("solid", fgColor=P.xl(P.AMBER_SOFT))
+    es.cell(6, 1, "Decision summary — results at export").font = Font(bold=True, size=12)
+
+    st = rm.scope_targets or {}
+    t1 = st.get("scope1", {}).get("target_tons_exact", 0) or 0
+    t2 = st.get("scope2", {}).get("target_tons_exact", 0) or 0
+    tgt = t1 + t2
+
+    def figures(recs, s1=None, s2=None):
+        s1 = sum(a.scope1_co2_savings_tons for a in recs) if s1 is None else s1
+        s2 = sum(a.scope2_co2_savings_tons for a in recs) if s2 is None else s2
+        gross = sum(a.installed_cost for a in recs)
+        net = sum(a.net_cost_after_incentives for a in recs)
+        return {"n": len(recs), "years": years(recs), "gross": gross, "inc": gross - net, "net": net,
+                "annual": sum(a.annual_cost_savings for a in recs), "s1": s1, "s2": s2, "co2": s1 + s2,
+                "gap": max(0, t1 - s1) + max(0, t2 - s2),
+                "share": (min(s1, t1) + min(s2, t2)) / tgt if tgt > 0 else 1.0}
+
+    full = figures(rm.all_ecms)
+    p1 = next((p for p in rm.phases if p.phase_number == 1), None)
+    if fp is not None:
+        col_c = f"Funded package — €{fp.budget_gross:,.0f} gross budget, {fp.budget_period}"
+        c = figures(fp.funded_measures, fp.funded_scope1_t, fp.funded_scope2_t)
+        c.update(gross=fp.total_gross_cost, inc=fp.total_estimated_grants, net=fp.net_cost_after_grants,
+                 headroom=fp.headroom)
+    else:
+        col_c = (f"Proposed first phase — Phase 1 {p1.phase_name if p1 else ''}, "
+                 f"{p1.start_year if p1 else ''}–{p1.end_year if p1 else ''} · PROPOSED (no budget "
+                 "entered; savings as sequenced in the full roadmap)")
+        c = figures(p1.ecms if p1 else [])
+    col_d = f"Full technical roadmap — all phases, {full['years']}"
+    r = 7
+    _write_header_row(es, r, ["Figure", "Units", col_c, col_d, "Scope and basis"])
+    for j in range(1, 6):
+        es.cell(r, j).alignment = Alignment(wrap_text=True, vertical="top", horizontal="center")
+        es.cell(r, j).font = Font(bold=True, size=10)
+    es.row_dimensions[r].height = max(text_height(col_c, W["C"] * 0.85, 10), text_height(col_d, W["D"] * 0.85, 10))
+    r += 1
+    budget_note = "; the budget is a gross ceiling" if fp is not None else ""
+    c["id"] = (h_funded or {}).get("scenario_id", "—") if fp is not None else "— (not a handoff scenario)"
+    full["id"] = (h_full or {}).get("scenario_id", "—")
+    c["imports"] = imports_mwh(h_funded) if fp is not None else "—"
+    full["imports"] = imports_mwh(h_full)
+    c["base"] = full["base"] = rm.baseline_scope1_tons + rm.baseline_scope2_tons
+    c["tgt"] = full["tgt"] = tgt
+    full["headroom"] = "n/a"
+    lines = [
+        ("id", "Scenario ID (RE Procurement handoff)", "ID", "Same IDs as the app's RE Procurement page"),
+        ("imports", f"Forecast grid imports after on-site generation, {port.target_year}", "MWh/yr",
+         "Annual electricity demand handed to RE Procurement (post-retrofit demand less self-used on-site PV)"),
+        ("n", "Measures", "count", "Measures in each column"),
+        ("years", "Implementation years", "years", "Years the measures are installed (model output)"),
+        ("base", "Baseline emissions, Scope 1 + 2", "tCO₂e/yr",
+         f"{port.base_year} baseline: on-site fuels + grid electricity and district heat (location-based)"),
+        ("tgt", "Planning-target reduction required", "tCO₂e/yr",
+         f"{port.target_reduction_pct:.0f}% of each scope's {port.base_year} baseline"),
+        ("gross", "Gross capex", "€", "Installed cost before grants" + budget_note),
+        ("inc", "Estimated grants (BEG + iSFP bonus)", "€",
+         "Estimates, not approvals — apply before contracts are signed; not added to any budget"),
+        ("net", "Net capex if grants are approved", "€", "Gross capex − estimated grants"),
+        ("annual", "Annual energy cost savings (year 1)", "€/yr",
+         "Energy savings at current tariffs plus the avoided BEHG CO₂ levy, after interactions"
+         + ("; funded package re-run on its own" if fp is not None else "")),
+        ("s1", "Annual emissions reduction — Scope 1", "tCO₂e/yr", "On-site combustion (gas, oil, LPG, pellets)"),
+        ("s2", "Annual emissions reduction — Scope 2", "tCO₂e/yr",
+         "Grid electricity (UBA location-based factor) and district heat; excludes RE procurement"),
+        ("co2", "Annual emissions reduction — Scope 1 + 2", "tCO₂e/yr", "Scope 1 + Scope 2"),
+        ("gap", "Remaining planning-target gap", "tCO₂e/yr",
+         "Sum of per-scope shortfalls; a surplus in one scope does not offset the other"),
+        ("share", "Share of planning target delivered", "%", "Each scope counted up to its own target"),
+    ]
+    if fp is not None:
+        lines.append(("headroom", "Budget headroom", "€", "Gross budget − funded gross capex"))
+    fmt = {"n": "0", "imports": "#,##0.000", "base": "#,##0.0", "tgt": "#,##0.0", "gross": EUR, "inc": EUR,
+           "net": EUR, "annual": EUR, "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0",
+           "share": "0%", "headroom": EUR}
+    gap_row = None
+    for key, label, unit, basis in lines:
+        bold = key in ("gross", "co2", "gap")
+        es.cell(r, 1, label).font = Font(size=10, bold=bold)
+        es.cell(r, 1).alignment = Alignment(wrap_text=True, vertical="top")
+        es.cell(r, 2, unit).font = Font(size=10)
+        es.cell(r, 2).alignment = Alignment(vertical="top")
+        e = es.cell(r, 5, basis)
+        e.font = Font(size=9, italic=True)
+        e.alignment = Alignment(wrap_text=True, vertical="top")
+        es.row_dimensions[r].height = max(text_height(basis, W["E"], 9), text_height(label, W["A"], 10))
+        for col, src in ((3, c), (4, full)):
+            v = src.get(key, "—")
+            cell = es.cell(r, col, "—" if v is None else v)
+            cell.font = Font(size=10, bold=bold)
+            cell.alignment = Alignment(horizontal="right", vertical="top", wrap_text=key == "id")
+            if key in fmt and isinstance(v, (int, float)):
+                cell.number_format = fmt[key]
+        if key == "gap":
+            gap_row = r
+        r += 1
+    if fp is not None and fp.target_gap_t > 0 and gap_row:
+        _highlight(es.cell(gap_row, 3))
+    r += 1
+    es.cell(r, 1, "What to do next — specific to this case, written at export "
+                  "(re-run the app after changing inputs)").font = Font(bold=True, size=12)
+    es.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+    r += 1
+    recs = fp.funded_measures if fp is not None else (p1.ecms if p1 else [])
+    steps = next_steps(
+        rm, fp, _eur,
+        incentive_verify=lambda inc: (f"BEG/iSFP grant approval for the {_eur(inc)} estimated — apply (BAFA/KfW) "
+                                      "before any contract is signed, supervised by a listed Energieeffizienz-Experte"),
+        audit="an energy audit (DIN EN 16247) or metered data",
+        extra_verify=_de_extra_verify(rm, recs))
+    for k, s in enumerate(steps, start=1):
+        merged(r, f"{k}. {s}")
+        r += 1
+    r += 1
+    es.cell(r, 1, "How to read this workbook").font = Font(bold=True, size=12)
+    r += 1
+    for txt in (
+        "Figures on this page are results saved at export from the app run — the same model as the executive "
+        "memo — and do not recalculate. The live formulas are on 'Targets & Totals', the phase sheets, "
+        "'Cash Flows' and 'Funded Package'.",
+        "Recalculates in Excel: tariffs, emission factors, CO₂ price path, discount rate and the planning-target % "
+        "(Assumptions & Methodology); consumption (Building Profiles); installed costs, BEG rates and lives "
+        "(phase sheets and Funded Package).",
+        "Needs a fresh app run: which measures are selected or funded, savings after interactions, phases and "
+        "implementation years, the budget allocation, the MAC ranking, the handoff to RE Procurement and this page.",
+    ):
+        merged(r, txt, 9, italic=True)
+        r += 1
+    es.sheet_view.showGridLines = False
+    page_setup(es, landscape=False, fit_height=1, area=f"A1:E{r}", center=True,
+               margins=(0.45, 0.45, 0.5, 0.55), paper=A4)
+
+
 def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     from src.output.excel_workbook import _apply_brand, _highlight, _write_header_row
 
@@ -498,11 +729,12 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     wb.remove(wb.active)
 
     # Sheets in reading order (Assumptions filled first: other sheets reference its names)
-    ws_es = wb.create_sheet("Executive Summary")
-    ws_bp = wb.create_sheet("Building Profiles")
-    ws_ph = {n: wb.create_sheet(t) for n, t in PHASE_TABS.items()}
+    ws_es = wb.create_sheet(ES)                 # one-page decision summary (written last)
     fp = getattr(rm, "funded_package", None)
     ws_fp = wb.create_sheet(FP) if fp is not None else None
+    ws_tt = wb.create_sheet(TT)
+    ws_bp = wb.create_sheet("Building Profiles")
+    ws_ph = {n: wb.create_sheet(t) for n, t in PHASE_TABS.items()}
     ws_cf = wb.create_sheet(CF)
     ws_mac = wb.create_sheet("MAC Curve Data")
     ws_tr = wb.create_sheet("Emissions Trajectory")
@@ -558,11 +790,19 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     r += 1
     rate_hdr = ["Building", "Electricity €/kWh", "Gas €/kWh", "Oil €/kWh", "LPG €/kWh",
                 "Pellets €/kWh", "District heat €/kWh", "District heat factor kg CO₂/kWh",
-                "Has iSFP", "Heating carrier", "Electricity kg CO₂/kWh", "Gas kg CO₂/kWh",
-                "Oil kg CO₂/kWh", "LPG kg CO₂/kWh", "Pellets kg CO₂/kWh", "PV export €/kWh",
-                "Site CO₂ price €/t (non-DE)", "Country", "Tariff & factor basis"]
+                "Has iSFP", "Heating carrier"]
+    site_hdr = ["Building", "Electricity kg CO₂/kWh", "Gas kg CO₂/kWh", "Oil kg CO₂/kWh", "LPG kg CO₂/kWh",
+                "Pellets kg CO₂/kWh", "PV export €/kWh", "Site CO₂ price €/t (non-DE)", "Country",
+                "Tariff & factor basis"]
     _write_header_row(ws_as, r, rate_hdr)
+    hdr_rows = [r]
     first = r + 1
+    nbld = len(port.buildings)
+    s_title = first + nbld + 1                 # second block: emission factors and site inputs
+    ws_as.cell(s_title, 1, "Building emission factors & site inputs").font = Font(bold=True, size=11)
+    _write_header_row(ws_as, s_title + 1, site_hdr)
+    hdr_rows.append(s_title + 1)
+    first2 = s_title + 2
     from src.de.normalization import MissingLocalInput, emission_factor
 
     def _opt(fn, *a):
@@ -592,18 +832,27 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             site += [li.export_value() or 0.0, li.carbon_price_value() or 0.0]
             basis = ("Site-supplied (sources: 'Coverage & Location' sheet)"
                      + (f"; {li.fx_note}" if li.fx_note else ""))
-        for k, v in enumerate(site, start=11):
-            _input(ws_as.cell(rr, k, v), "0.000")
-        ws_as.cell(rr, 18, b.country or "DE")
-        ws_as.cell(rr, 19, basis)
-    last = first + len(port.buildings) - 1
-    for col, nm in zip("ABCDEFGHIJKLMNOPQ", ["BLD_NAMES", "BLD_ELEC_RATE", "BLD_GAS_RATE", "BLD_OIL_RATE",
-                                             "BLD_LPG_RATE", "BLD_PELLET_RATE", "BLD_DH_RATE", "BLD_DH_EF",
-                                             "BLD_ISFP", "BLD_CARRIER", "BLD_EF_ELEC", "BLD_EF_GAS",
-                                             "BLD_EF_OIL", "BLD_EF_LPG", "BLD_EF_PELLETS",
-                                             "BLD_FEED_IN", "BLD_CO2_FLAT"]):
+        r2 = first2 + j
+        ws_as.cell(r2, 1, b.name)
+        for k, v in enumerate(site, start=2):
+            _input(ws_as.cell(r2, k, v), "0.000")
+        ws_as.cell(r2, 9, b.country or "DE")
+        ws_as.cell(r2, 10, basis).alignment = Alignment(wrap_text=True, vertical="top")
+        ws_as.row_dimensions[r2].height = text_height(basis, 16)
+    last = first + nbld - 1
+    last2 = first2 + nbld - 1
+    for col, nm in zip("ABCDEFGHIJ", ["BLD_NAMES", "BLD_ELEC_RATE", "BLD_GAS_RATE", "BLD_OIL_RATE",
+                                      "BLD_LPG_RATE", "BLD_PELLET_RATE", "BLD_DH_RATE", "BLD_DH_EF",
+                                      "BLD_ISFP", "BLD_CARRIER"]):
         _name(wb, nm, ASSUMP, f"${col}${first}:${col}${last}")
-    r = last + 3
+    for col, nm in zip("BCDEFGH", ["BLD_EF_ELEC", "BLD_EF_GAS", "BLD_EF_OIL", "BLD_EF_LPG", "BLD_EF_PELLETS",
+                                   "BLD_FEED_IN", "BLD_CO2_FLAT"]):
+        _name(wb, nm, ASSUMP, f"${col}${first2}:${col}${last2}")
+    for hr in hdr_rows:
+        ws_as.row_dimensions[hr].height = 45
+        for cell in ws_as[hr]:
+            cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    r = last2 + 3
 
     # ── Assumptions: methodology + measure assumptions ─────────────────
     ws_as.cell(r, 1, "Methodology").font = Font(bold=True, size=11)
@@ -627,9 +876,10 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ]
     for k, v in method:
         ws_as.cell(r, 1, k).font = Font(bold=True)
-        ws_as.cell(r, 2, v).alignment = Alignment(wrap_text=True)
+        ws_as.cell(r, 1).alignment = Alignment(wrap_text=True, vertical="top")
+        ws_as.cell(r, 2, v).alignment = Alignment(wrap_text=True, vertical="top")
         ws_as.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-        ws_as.row_dimensions[r].height = 30
+        ws_as.row_dimensions[r].height = max(text_height(v, 106), text_height(k, 34))
         r += 1
     r += 1
     ws_as.cell(r, 1, "Measure-level assumptions (not specified in the locale spec)").font = Font(bold=True, size=11)
@@ -640,12 +890,22 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             continue
         seen.add(e.ecm.ecm_id)
         for a in getattr(e.ecm, "assumptions", []):
-            ws_as.cell(r, 1, f"{e.ecm.ecm_id[7:]} {e.ecm.name}")
-            ws_as.cell(r, 2, a).alignment = Alignment(wrap_text=True)
+            ws_as.cell(r, 1, f"{e.ecm.ecm_id[7:]} {e.ecm.name}").alignment = Alignment(wrap_text=True, vertical="top")
+            ws_as.cell(r, 2, a).alignment = Alignment(wrap_text=True, vertical="top")
             ws_as.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
+            ws_as.row_dimensions[r].height = max(text_height(a, 106), text_height(ws_as.cell(r, 1).value, 34))
             r += 1
     for col, w in zip("ABCDEFGHIJ", [34, 14, 12, 52, 14, 14, 14, 16, 10, 16]):
         ws_as.column_dimensions[col].width = w
+    ws_as["A2"].alignment = Alignment(wrap_text=True, vertical="top")
+    ws_as.merge_cells("A2:F2")
+    ws_as.row_dimensions[2].height = text_height(ws_as["A2"].value, 140)
+    ws_as.row_dimensions[4].height = 30
+    for cell in ws_as[4]:
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
+    for rr in range(5, 5 + len(params)):
+        ws_as.cell(rr, 4).alignment = Alignment(wrap_text=True, vertical="top")
+    page_setup(ws_as, landscape=True, fit_width=1, area=f"A1:J{r}", paper=A4)
 
     # ── Phase sheets + Cash Flows ──────────────────────────────────────
     cf_hdr = (["Measure | Building", "Net cost", "Life", "Impl. year", "Energy € + export",
@@ -699,8 +959,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                     fmt = KWH
                 if fmt:
                     cell.number_format = fmt
-                if key == "ref":
-                    cell.alignment = Alignment(wrap_text=False)
+
             locs[id(e)] = (PHASE_TABS[n], r)
 
             # Cash Flows row
@@ -741,7 +1000,32 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         for j, (_k, _h, w, _kind) in enumerate(COLS, start=1):
             ws.column_dimensions[L(j)].width = w
         ws.column_dimensions[C["brow"]].hidden = True
+        wrap_keys = {"name", "name_de", "geg", "prereq", "ref", "bld", "beg_cat"}
+        for rr in range(2, 2 + len(ecms)):
+            for key, *_r in COLS:
+                ws[f"{C[key]}{rr}"].alignment = Alignment(wrap_text=key in wrap_keys, vertical="top")
+        ws.row_dimensions[1].height = 45
+        for cell in ws[1]:
+            cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+        page_setup(ws, landscape=True, fit_width=4, title_rows="1:1", title_cols="A:B",
+                   area=f"A1:{C['geg']}{max(2, 1 + len(ecms))}", paper=A4)
     ws_cf.column_dimensions["A"].width = 30
+    # Cash Flows: the within-life and cumulative helper blocks are grouped and hidden (not printed)
+    ws_cf.column_dimensions.group(CF_LIFE[0], CF_CUM[-1], outline_level=1, hidden=True)
+    for col in CF_FLOW + [CF_COL["t0"]]:
+        ws_cf.column_dimensions[col].width = 9
+    for k in ("net", "life", "year", "energy", "levy_t", "maint"):
+        ws_cf.column_dimensions[CF_COL[k]].width = 11
+    for row in ws_cf.iter_rows(min_row=2, max_row=max(2, cf_row - 1), min_col=2, max_col=ws_cf.max_column):
+        for cell in row:
+            if cell.number_format == "General":
+                cell.number_format = "0" if cell.column_letter in (CF_COL["life"], CF_COL["year"]) else (
+                    "0.00" if cell.column_letter == CF_COL["levy_t"] else '#,##0;-#,##0')
+    ws_cf.row_dimensions[1].height = 30
+    for cell in ws_cf[1]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    page_setup(ws_cf, landscape=True, fit_width=4, title_rows="1:1", title_cols="A:A",
+               area=f"A1:{CF_COL['irr']}{max(2, cf_row - 1)}", paper=A4)
 
     def phase_sum(col_key: str, n: int | None = None) -> str:
         tabs = [PHASE_TABS[n]] if n else PHASE_TABS.values()
@@ -808,16 +1092,26 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     nb = len(port.buildings) + 1
     for j, w in enumerate([24, 16, 8, 9, 10, 9, 34, 15, 15, 15, 12, 12, 14, 12, 26, 14, 16, 11, 11, 16, 14], start=1):
         ws_bp.column_dimensions[L(j)].width = w
+    ws_bp.row_dimensions[1].height = 45
+    for cell in ws_bp[1]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    for rr in range(2, nb + 1):
+        for cc in range(1, 22):
+            ws_bp.cell(rr, cc).alignment = Alignment(wrap_text=cc in (1, 7, 15, 16, 17), vertical="top")
+    page_setup(ws_bp, landscape=True, fit_width=2, title_rows="1:1", title_cols="A:A",
+               area=f"A1:U{nb}", paper=A4)
 
-    # ── Executive Summary ──────────────────────────────────────────────
-    es = ws_es
+    # ── Targets & Totals (live formulas; the one-page summary is 'Executive Summary') ──
+    es = ws_tt
     es.merge_cells("A1:F1")
-    es["A1"] = f"Decarbonization Roadmap — {port.client_name}"
+    es["A1"] = f"Targets & Totals — {port.client_name} (live formulas, full technical roadmap)"
     es["A1"].font = Font(bold=True, size=14)
     es.merge_cells("A2:F2")
     es["A2"] = (f"{len(port.buildings)} building(s) | Base year: {port.base_year} | "
                 f"Target year: {port.target_year} | Values are live formulas — inputs on "
                 f"'{ASSUMP}' and the phase sheets")
+    es["A2"].alignment = Alignment(wrap_text=True, vertical="top")
+    es.row_dimensions[2].height = text_height(es["A2"].value, 120)
     es["A4"], es["A5"], es["A6"] = "Baseline CO₂ (tCO₂e/yr)", "  — Scope 1 (on-site combustion)", "  — Scope 2 (electricity + district heat)"
     es["B5"] = f"=SUM('Building Profiles'!R2:R{nb})"
     es["B6"] = f"=SUM('Building Profiles'!S2:S{nb})"
@@ -849,6 +1143,13 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     es["B15"] = target_basis(rm)["summary"]
     es["A14"] = "SBTi company category"
     es["B14"] = f"{port.sbti_category.value} — {sbti_required_targets(port.sbti_category)}"
+    for rr in (13, 14, 15):
+        es.merge_cells(f"B{rr}:F{rr}")
+        es[f"B{rr}"].alignment = Alignment(wrap_text=True, vertical="top")
+        es[f"A{rr}"].alignment = Alignment(vertical="top")
+        shown = ("0.0% (0.0 tCO₂e/yr) — implementation barriers and recommended actions below" if rr == 13
+                 else str(es[f"B{rr}"].value))
+        es.row_dimensions[rr].height = text_height(shown, 80)
 
     es["A16"] = "Financial Overview"
     es["A16"].font = Font(bold=True, size=11)
@@ -888,7 +1189,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("Scope treatment", cmp["v1"]["scope_treatment"], cmp["v2"]["scope_treatment"]),
     ], start=nr + 1):
         for j, v in enumerate(row, start=1):
-            es.cell(k, j, v)
+            es.cell(k, j, v).alignment = Alignment(wrap_text=True, vertical="top")
+        es.merge_cells(start_row=k, start_column=3, end_row=k, end_column=6)
+        es.row_dimensions[k].height = max(text_height(str(row[1]), 18), text_height(str(row[2]), 62))
     nr += 5
     if fp is not None:
         nr = _budget_scenario_block(es, fp, nr)
@@ -898,9 +1201,9 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         es.cell(nr, 1, title).font = Font(bold=True, size=11)
         nr += 1
         for ln in lines:
-            es.cell(nr, 1, ln).alignment = Alignment(wrap_text=True)
+            es.cell(nr, 1, ln).alignment = Alignment(wrap_text=True, vertical="top")
             es.merge_cells(start_row=nr, start_column=1, end_row=nr, end_column=6)
-            es.row_dimensions[nr].height = height
+            es.row_dimensions[nr].height = max(height, text_height(ln, 120))
             nr += 1
         nr += 1
 
@@ -950,52 +1253,82 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             if (lab == "EPBD MEPS finding" and d["meps"].status == "above threshold") or \
                     (lab == "Heating pathway modelled" and lab and "SCENARIO" in str(val)):
                 _highlight(es.cell(nr, 2))
-            if len(str(val)) > 110:
-                es.row_dimensions[nr].height = 15 * (len(str(val)) // 110 + 1)
+            es.cell(nr, 1).alignment = Alignment(wrap_text=True, vertical="top")
+            es.cell(nr, 2).alignment = Alignment(wrap_text=True, vertical="top")
+            es.row_dimensions[nr].height = max(text_height(str(val), 80), text_height(lab, 40))
             nr += 1
         es.cell(nr, 1, "Heating law path (GModG, formerly GEG)").font = Font(bold=True)
         nr += 1
         for s in d["heating_law_path"]:
             es.cell(nr, 1, f"{s['year'] or '—'} · {s['ref']}")
-            es.cell(nr, 2, s["text"]).alignment = Alignment(wrap_text=True)
+            es.cell(nr, 2, s["text"]).alignment = Alignment(wrap_text=True, vertical="top")
+            es.cell(nr, 1).alignment = Alignment(vertical="top")
             es.merge_cells(start_row=nr, start_column=2, end_row=nr, end_column=6)
-            es.row_dimensions[nr].height = 30
+            es.row_dimensions[nr].height = text_height(s["text"], 80)
             nr += 1
         nr += 1
     for col, w in zip("ABCDEF", [40, 18, 18, 16, 14, 14]):
         es.column_dimensions[col].width = w
+    for cell in es[10] + es[24]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    es.row_dimensions[10].height = es.row_dimensions[24].height = 30
+    page_setup(es, landscape=False, area=f"A1:F{nr}", paper=A4)
 
     # ── Emissions Trajectory (formulas) ────────────────────────────────
     tr = ws_tr
-    tr_hdr = ["Year", "Scope 1 (t)", "Scope 2 (t)", "Projected emissions (roadmap)", "Baseline",
-              "Linear path to target", "SBTi ACA reference (4.2%/yr, informational)", "Reduction %",
-              "Annual energy cost (€)", "Cumulative investment (€)"]
+    tr_hdr = ["Year", "Scope 1 (t)", "Scope 2 (t)", "Projected emissions — full technical roadmap",
+              f"Baseline ({port.base_year})",
+              f"Planning target path (linear to −{port.target_reduction_pct:.0f}% by {port.target_year})", "SBTi ACA reference (4.2%/yr, informational)", "Reduction %",
+              "Annual energy cost (€)", "Cumulative investment (€)",
+              "Reduction installed that year — roadmap (tCO₂e/yr)"]
     _write_header_row(tr, 1, tr_hdr)
     years = list(range(port.base_year, port.target_year + 1))
     bp_cost = f"SUM('Building Profiles'!U2:U{nb})"
     for i, y in enumerate(years, start=2):
         tr[f"A{i}"] = y
-        tr[f"B{i}"] = f"=MAX(0,'Executive Summary'!$B$5-({phase_sumifs('s1', f'A{i}')}))"
-        tr[f"C{i}"] = f"=MAX(0,'Executive Summary'!$B$6-({phase_sumifs('s2', f'A{i}')}))"
+        tr[f"B{i}"] = f"=MAX(0,'Targets & Totals'!$B$5-({phase_sumifs('s1', f'A{i}')}))"
+        tr[f"C{i}"] = f"=MAX(0,'Targets & Totals'!$B$6-({phase_sumifs('s2', f'A{i}')}))"
         tr[f"D{i}"] = f"=B{i}+C{i}"
-        tr[f"E{i}"] = "='Executive Summary'!$B$4"
-        tr[f"F{i}"] = (f"='Executive Summary'!$B$4*(1-TARGET_PCT*(A{i}-BASE_YEAR)/"
+        tr[f"E{i}"] = "='Targets & Totals'!$B$4"
+        tr[f"F{i}"] = (f"='Targets & Totals'!$B$4*(1-TARGET_PCT*(A{i}-BASE_YEAR)/"
                        f"(TARGET_YEAR-BASE_YEAR))")
-        tr[f"G{i}"] = f"='Executive Summary'!$B$4*MAX(0,1-0.042*(A{i}-BASE_YEAR))"
-        tr[f"H{i}"] = f"=1-D{i}/'Executive Summary'!$B$4"
+        tr[f"G{i}"] = f"='Targets & Totals'!$B$4*MAX(0,1-0.042*(A{i}-BASE_YEAR))"
+        tr[f"H{i}"] = f"=1-D{i}/'Targets & Totals'!$B$4"
         tr[f"I{i}"] = f"=MAX(0,{bp_cost}-({phase_sumifs('annual', f'A{i}')}))"
         tr[f"J{i}"] = f"={phase_sumifs('net', f'A{i}')}"
+        tr[f"K{i}"] = 0 if i == 2 else f"=MAX(0,D{i - 1}-D{i})"
+        tr[f"K{i}"].number_format = "#,##0.0"
         for c in "BCDEFG":
             tr[f"{c}{i}"].number_format = "#,##0.0"
         tr[f"H{i}"].number_format = PCT
         tr[f"I{i}"].number_format = tr[f"J{i}"].number_format = EUR
-    for col, w in zip("ABCDEFGHIJ", [8, 12, 12, 18, 12, 16, 18, 11, 18, 20]):
+    for col, w in zip("ABCDEFGHIJK", [8, 12, 12, 18, 12, 16, 18, 11, 18, 20, 20]):
         tr.column_dimensions[col].width = w
+    tr.row_dimensions[1].height = 48
     last_tr = 1 + len(years)
+    tr_note = last_tr + 2
+    tr.cell(tr_note, 1, "Model output: measure years and savings after interactions come from the app run; the "
+                        "trajectory recalculates from inputs, but measure years and selection change only with "
+                        "a fresh app run. Column K (shown as columns on the chart) is the reduction installed "
+                        "in each implementation year.").font = Font(italic=True, size=9)
+    tr.cell(tr_note, 1).alignment = Alignment(wrap_text=True, vertical="top")
+    tr.merge_cells(start_row=tr_note, start_column=1, end_row=tr_note, end_column=11)
+    tr.row_dimensions[tr_note].height = text_height(tr.cell(tr_note, 1).value, 160, 9)
+    page_setup(tr, landscape=True, title_rows="1:1", area=f"A1:K{tr_note}", paper=A4)
 
     # ── MAC Curve Data (references) ────────────────────────────────────
+    funded_keys = ({(a.building.name, a.ecm.ecm_id) for a in fp.funded_measures} if fp is not None else set())
+    if fp is not None:
+        grp_a, grp_b = "In funded package", "Not funded"
+        ser_a = f"In the €{fp.budget_gross:,.0f} funded package ({fp.budget_period})"
+        ser_b = "Not funded — later phases / deferred"
+    else:
+        grp_a, grp_b = "Phase 1 (proposed)", "Phases 2–3"
+        ser_a = "Phase 1 — proposed first phase (no budget entered)"
+        ser_b = "Phases 2–3"
     _write_header_row(ws_mac, 1, ["Rank", "Measure", "Building", "MAC (€/tCO₂e)", "CO₂ savings (t/yr)",
-                                  "Cumulative CO₂ (t/yr)", "Phase", "Net cost", "Chart label"])
+                                  "Cumulative abatement (tCO₂e/yr, right axis)", "Phase", "Net cost",
+                                  "Chart label", "Package", ser_a, ser_b])
     multi = len(port.buildings) > 1
     order = sorted((e for e in rm.all_ecms if e.annual_co2_savings_tons > 0), key=lambda e: e.mac)
     for i, e in enumerate(order, start=2):
@@ -1009,14 +1342,26 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ws_mac[f"F{i}"] = f"=E{i}" if i == 2 else f"=F{i - 1}+E{i}"
         ws_mac[f"G{i}"] = ref("phase")
         ws_mac[f"H{i}"] = ref("net")
-        label = f"{e.ecm.ecm_id[7:]} {e.ecm.name}" + (f" · {e.building.name}" if multi else "")
-        ws_mac[f"I{i}"] = short_label(label)
-        ws_mac[f"D{i}"].number_format = ws_mac[f"H{i}"].number_format = EUR
+        ws_mac[f"I{i}"] = short_label(f"{i - 1}. {e.ecm.name}" + (f" · {e.building.name}" if multi else ""), 34)
+        in_a = ((e.building.name, e.ecm.ecm_id) in funded_keys) if fp is not None else e.recommended_phase == 1
+        ws_mac[f"J{i}"] = grp_a if in_a else grp_b
+        ws_mac[f"K{i}"] = f'=IF(J{i}="{grp_a}",D{i},NA())'
+        ws_mac[f"L{i}"] = f'=IF(J{i}="{grp_b}",D{i},NA())'
+        for c in "DHKL":
+            ws_mac[f"{c}{i}"].number_format = EUR
         ws_mac[f"E{i}"].number_format = ws_mac[f"F{i}"].number_format = T2
-    for col, w in zip("ABCDEFGHI", [6, 40, 20, 14, 14, 16, 7, 12, 36]):
+    for col, w in zip("ABCDEFGHIJKL", [6, 40, 18, 12, 11, 15, 7, 12, 34, 18, 18, 18]):
         ws_mac.column_dimensions[col].width = w
-    ws_mac.cell(len(order) + 3, 1, "Rows are ordered by MAC at generation time; values update live "
-                                   "but the order does not re-sort when inputs change.").font = Font(italic=True)
+    ws_mac.row_dimensions[1].height = 62
+    mac_note = len(order) + 3
+    ws_mac.cell(mac_note, 1, "Model output: MAC values recalculate from inputs, but the ranking, the measure list "
+                             "and package membership (column J) change only with a fresh app run. Savings are the "
+                             "full-roadmap values (all phases, with interactions).").font = Font(italic=True)
+    ws_mac.cell(mac_note, 1).alignment = Alignment(wrap_text=True, vertical="top")
+    ws_mac.merge_cells(start_row=mac_note, start_column=1, end_row=mac_note, end_column=10)
+    ws_mac.row_dimensions[mac_note].height = text_height(ws_mac.cell(mac_note, 1).value, 160)
+    ws_mac.cell(mac_note + 1, 11, "Columns K–L: chart helper (#N/A = not in that series); not printed.").font = Font(italic=True, size=9)
+    page_setup(ws_mac, landscape=True, title_rows="1:1", area=f"A1:J{mac_note}", paper=A4)
 
     # ── Financial Summary (formulas) ───────────────────────────────────
     fs = ws_fs
@@ -1039,7 +1384,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     _write_header_row(fs, 11, ["Phase", "ECMs", "Installed Cost", "Net Cost", "Annual Savings",
                                "CO₂ Reduction (t)", "Payback (yrs)", "NPV"])
     for k, (n, tab) in enumerate(PHASE_TABS.items(), start=12):
-        fs[f"A{k}"] = f"='Executive Summary'!A{13 + k}"
+        fs[f"A{k}"] = f"='Targets & Totals'!A{13 + k}"
         fs[f"B{k}"] = f"=COUNTA({_q(tab)}!A2:A{MAXR})"
         fs[f"C{k}"] = f"={phase_sum('cost', n)}"
         fs[f"D{k}"] = f"={phase_sum('net', n)}"
@@ -1080,6 +1425,13 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     fs.row_dimensions[tk + 2].height = 32
     for col, w in zip("ABCDEFGHI", [40, 20, 12, 10, 14, 14, 12, 14, 10]):
         fs.column_dimensions[col].width = w
+    for rr in (11, r0 + 1):
+        fs.row_dimensions[rr].height = 30
+        for cell in fs[rr]:
+            cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    fs.cell(tk + 2, 1).alignment = Alignment(wrap_text=True, vertical="top")
+    fs.row_dimensions[tk + 2].height = text_height(fs.cell(tk + 2, 1).value, 150)
+    page_setup(fs, landscape=True, area=f"A1:I{tk + 2}", paper=A4)
 
     # ── Sequencing notes (text) ────────────────────────────────────────
     _write_header_row(ws_sq, 1, ["Building", "Type", "Note"])
@@ -1101,23 +1453,61 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             r += 1
     for col, w in zip("ABC", [22, 26, 100]):
         ws_sq.column_dimensions[col].width = w
+    for rr in range(2, r):
+        for cc in (1, 2, 3):
+            ws_sq.cell(rr, cc).alignment = Alignment(wrap_text=True, vertical="top")
+        ws_sq.row_dimensions[rr].height = text_height(ws_sq.cell(rr, 3).value, 100)
+    page_setup(ws_sq, landscape=True, title_rows="1:1", area=f"A1:C{max(r - 1, 2)}", paper=A4)
 
     if fp is not None:
         _funded_package_sheet(ws_fp, fp)
 
-    # ── Charts (native, referencing the data sheets) ───────────────────
+    # ── Executive Summary (one page, results at export) ───────────────
+    _executive_summary_de(ws_es, rm, fp)
+
+    # ── Charts (native, referencing the data sheets), after the summary ─
+    from src.output.excel_charts import add_glide_combo_chartsheet, add_mac_combo_chartsheet
+    pos = 2 if fp is not None else 1
     if order:
-        add_mac_chartsheet(wb, ws_mac, 1, 1 + len(order), name_col=9, mac_col=4,
-                           negative=[e.mac < 0 for e in order], currency="€")
-    add_glide_chartsheet(wb, tr, 1, last_tr, year_col=1, series=[
-        (4, P.TEAL, "solid"), (6, P.TERRACOTTA, "dash"), (7, P.NAVY, "sysDash"), (5, P.FAINT, "sysDot")])
+        pkg = (f"teal = in the €{fp.budget_gross:,.0f} funded package" if fp is not None
+               else "teal = Phase 1, the proposed first phase (no budget entered)")
+        add_mac_combo_chartsheet(
+            wb, ws_mac, 1, 1 + len(order), label_col=9, bar_cols=(11, 12), cum_col=6,
+            title=f"MAC curve — full technical roadmap, {len(order)} measures ({pkg})",
+            subtitle=("Bars: marginal abatement cost by measure, €/tCO₂e (negative = saves money) · "
+                      "Line: cumulative abatement, tCO₂e/yr (right axis) · Model output: order and "
+                      "selection update only with a fresh app run"),
+            currency="€", index=pos)
+        pos += 1
+    add_glide_combo_chartsheet(
+        wb, tr, 1, last_tr, year_col=1,
+        series=[(5, P.FAINT, "sysDot"), (6, P.TERRACOTTA, "dash"), (7, P.NAVY, "sysDash"), (4, P.TEAL, "solid")],
+        bars=[(11, P.AMBER)],
+        title=(f"Emissions glide path — Scope 1 + 2, tCO₂e/yr ({port.base_year} baseline → "
+               f"{port.target_year} planning target)"),
+        subtitle=("Projections are model outputs: measure years and savings update only with a fresh app "
+                  "run. Columns = reduction installed in each implementation year."),
+        index=pos)
 
     _regulatory_sources_sheet(wb.create_sheet("Regulatory Sources"), rm)
     from src.output.coverage_sheet import write_coverage_sheet
     write_coverage_sheet(wb, rm)
-    wb.calculation.fullCalcOnLoad = True     # no cached values: recalculate on open
+    cov = wb["Coverage & Location"]
+    for rr in (2, 3):
+        if cov[f"A{rr}"].value:
+            cov.row_dimensions[rr].height = text_height(cov[f"A{rr}"].value, 150)
+    page_setup(cov, landscape=True, area=f"A1:L{cov.max_row}", paper=A4)
+    from openpyxl.worksheet.page import PrintPageSetup
+    for cs in wb.chartsheets:
+        cs.pageSetup = PrintPageSetup(orientation="landscape", paperSize=A4)
+    wb.calculation.fullCalcOnLoad = True     # detail sheets recalculate on open
+    wb.active = 0
+    for ws in wb.worksheets:
+        ws.sheet_view.tabSelected = ws.title == ES
     _apply_brand(wb)
     import os
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     wb.save(output_path)
+    from src.output.xlsx_support import SavedValues
+    SavedValues().inject_file(output_path)   # chart sheets precede worksheets: fix print-area sheet ids
     return output_path

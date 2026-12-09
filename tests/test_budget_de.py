@@ -239,7 +239,7 @@ class TestOutputsAgree:
         for key in ("s1", "s2", "co2", "energy_eur", "beg", "isfp"):
             assert str(ws[f"{FC[key]}{FP_FIRST}"].value).startswith("="), key
         assert "EF_GAS" in ws[f"{FC['s1']}{FP_FIRST}"].value
-        es = wb["Executive Summary"]
+        es = wb["Targets & Totals"]
         labels = [es[f"A{r}"].value for r in range(1, es.max_row + 1)]
         assert any(str(v).startswith("Budget Scenario") for v in labels)
         row = labels.index("Funded gross cost") + 1

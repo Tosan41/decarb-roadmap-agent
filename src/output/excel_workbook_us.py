@@ -421,106 +421,29 @@ def _site_text(port) -> str:
 
 
 def _years(recs) -> str:
-    ys = sorted({a.implementation_year for a in recs})
-    return "—" if not ys else (str(ys[0]) if len(ys) == 1 else f"{ys[0]}–{ys[-1]}")
+    from src.output.summary_text import years
+    return years(recs)
 
 
 def _money(x: float) -> str:
     return f"${x:,.0f}"
 
 
-def _next_steps_text(rm, fp, phase_rows: dict) -> list[str]:
+def _next_steps_text(rm, fp, phase_rows: dict | None = None) -> list[str]:
     """Case-specific 'What to do next' bullets, from the same roadmap the app and memo use."""
-    from src.budget import short_id
-    port = rm.portfolio
-    out = []
-    lbl = lambda a: f"{short_id(a.ecm.ecm_id)} {a.ecm.name}"      # noqa: E731
-    by_cost = lambda recs: sorted(recs, key=lambda a: -a.installed_cost)   # noqa: E731
-
-    def domains(recs):
-        d: dict[str, list] = {}
-        for a in recs:
-            d.setdefault(a.ecm.domain, []).append(a)
-        return "; ".join(f"{k} ({len(v)} measure{'s' if len(v) > 1 else ''}, "
-                         f"{_money(sum(a.installed_cost for a in v))})"
-                         for k, v in sorted(d.items(), key=lambda kv: -sum(a.installed_cost for a in kv[1])))
-
-    if fp is not None:
-        f = fp.funded_measures
-        out.append(f"Take forward the funded package for approval: {len(f)} measures, "
-                   f"{_money(fp.total_gross_cost)} gross in {fp.budget_period}. Bundles by domain: "
-                   f"{domains(f)}. Largest items: "
-                   + ", ".join(f"{lbl(a)} ({_money(a.installed_cost)})" for a in by_cost(f)[:3]) + ".")
-        funded = {(a.building.name, a.ecm.ecm_id) for a in f}
-        unf = [a for a in rm.all_ecms if (a.building.name, a.ecm.ecm_id) not in funded]
-        txt = (f"Left unfunded by this budget: {len(unf)} measure(s), {_money(sum(a.installed_cost for a in unf))} "
-               "gross"
-               + (" — mainly " + ", ".join(f"{lbl(a)} ({_money(a.installed_cost)}, phase "
-                                           f"{a.recommended_phase})" for a in by_cost(unf)[:3]) if unf else "")
-               + f". The package leaves a {fp.target_gap_t:,.1f} tCO₂e/yr gap to the planning target")
-        if rm.remaining_gap_tons > 0:
-            txt += (f"; even the full roadmap leaves {rm.remaining_scope1_tons + rm.remaining_scope2_tons:,.1f} "
-                    "tCO₂e/yr (Scope 1 "
-                    f"{rm.remaining_scope1_tons:,.1f}, Scope 2 {rm.remaining_scope2_tons:,.1f})")
-        txt += "."
-        fit = sorted((a for a in unf if 0 < a.installed_cost <= fp.headroom), key=lambda a: a.mac)
-        if fp.headroom > 0 and fit:
-            txt += (f" The {_money(fp.headroom)} headroom could cover later-phase "
-                    + ", ".join(f"{lbl(a)} ({_money(a.installed_cost)})" for a in fit[:3])
-                    + " if brought forward — test that with a fresh app run.")
-        if fp.deferred_measures:
-            txt += (f" Deferred inside the budget period: "
-                    + ", ".join(lbl(a) for a in fp.deferred_measures[:4]) + ".")
-        out.append(txt)
-    else:
-        p1 = next((p for p in rm.phases if p.phase_number == 1), None)
-        if p1 and p1.ecms:
-            out.append(f"Proposed first phase — status PROPOSED, not funded (no capital budget was entered): "
-                       f"Phase 1 {p1.phase_name}, {len(p1.ecms)} measures, "
-                       f"{_money(p1.total_installed_cost)} gross, {p1.start_year}–{p1.end_year}. Bundles by "
-                       f"domain: {domains(p1.ecms)}. Enter a gross budget in the app to get a funded package.")
-        later = [p for p in rm.phases if p.phase_number > 1 and p.ecms]
-        if later:
-            out.append("Later phases (not yet proposed for approval): "
-                       + "; ".join(f"Phase {p.phase_number} {p.phase_name}, {len(p.ecms)} measures, "
-                                   f"{_money(p.total_installed_cost)} gross, {p.start_year}–{p.end_year}"
-                                   for p in later)
-                       + (f". The full roadmap leaves a {rm.remaining_gap_tons:,.1f} tCO₂e/yr gap to the "
-                          "planning target." if rm.remaining_gap_tons > 0 else
-                          ". The full roadmap meets the planning target."))
-    recs = fp.funded_measures if fp is not None else next(
-        (p.ecms for p in rm.phases if p.phase_number == 1), [])
-    verify = []
-    if recs:
-        big = by_cost(recs)[0]
-        verify.append(f"contractor quotes for the costs (database estimates — largest {lbl(big)}, "
-                      f"{_money(big.installed_cost)})")
-    inc = (fp.total_estimated_grants if fp is not None
-           else sum(a.installed_cost - a.net_cost_after_incentives for a in recs))
-    if inc > 0:
-        verify.append(f"incentive eligibility for the {_money(inc)} estimated IRA credits and utility rebates "
-                      "(most rebates need pre-approval)")
-    verify.append(f"the {port.base_year} baseline against 12 months of utility bills")
-    verify.append("savings after interactions through an energy audit (ASHRAE Level 2) or interval data")
-    if any(a.elec_kwh_saved < 0 for a in rm.all_ecms):
-        verify.append("electrical service capacity before the electrification measures")
-    if rm.remaining_gap_tons > 0 and rm.gap_closure_options:
-        verify.append("how the remaining gap will be closed (options: "
-                      + "; ".join(o.split(" — ")[1] if " — " in o else o for o in rm.gap_closure_options[:2]) + ")")
-    out.append("Verify before approval: " + "; ".join(verify) + ".")
-    return out
+    from src.output.summary_text import next_steps
+    return next_steps(
+        rm, fp, _money,
+        incentive_verify=lambda inc: (f"incentive eligibility for the {_money(inc)} estimated IRA credits "
+                                      "and utility rebates (most rebates need pre-approval)"),
+        audit="an energy audit (ASHRAE Level 2) or interval data")
 
 
 def _scenario_ids(rm) -> tuple[str, str]:
     """RE Procurement scenario IDs (funded, full) — the same IDs the app hands off."""
-    try:
-        from src import procurement_handoff as ph
-        full = ph.build_handoff(rm, ph.FULL)["scenario_id"]
-        funded = (ph.build_handoff(rm, ph.FUNDED)["scenario_id"]
-                  if getattr(rm, "funded_package", None) is not None else "")
-        return funded, full
-    except Exception:                       # the summary must not fail on the ID
-        return "", ""
+    from src.output.summary_text import handoffs
+    funded, full = handoffs(rm)
+    return (funded or {}).get("scenario_id", ""), (full or {}).get("scenario_id", "")
 
 
 def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_id) -> None:
@@ -549,10 +472,14 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     merged(4, f"Planning target: {port.target_reduction_pct:.0f}% reduction in Scope 1 and in Scope 2 "
               f"separately by {port.target_year}, from the {port.base_year} baseline — your planning "
               "target (SBTi methodology not applied; reference values on 'Targets & Totals').", bold=True)
+    from src.output.summary_text import decision_line, handoffs, imports_mwh
+    dec = merged(5, decision_line(rm, fp, _money, "incentives"), 10, True)
+    dec.fill = PatternFill("solid", fgColor=P.xl(P.AMBER_SOFT))
     r = 6
     es.cell(r, 1, "Decision summary").font = Font(bold=True, size=12)
     r += 1
-    fid, full_id = _scenario_ids(rm)
+    h_funded, h_full = handoffs(rm)
+    fid, full_id = (h_funded or {}).get("scenario_id", ""), (h_full or {}).get("scenario_id", "")
     p1 = next((p for p in rm.phases if p.phase_number == 1), None)
     if fp is not None:
         col_c = f"Funded package — ${fp.budget_gross:,.0f} gross budget, {fp.budget_period}"
@@ -605,6 +532,9 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     budget_note = "; the budget is a gross ceiling" if fp is not None else ""
     lines = [
         ("id", "Scenario ID (RE Procurement handoff)", "ID", None, None, "Same IDs as the app's RE Procurement page"),
+        ("imports", f"Forecast grid imports after on-site generation, {port.target_year}", "MWh/yr", None, None,
+         "Annual electricity demand handed to RE Procurement (post-retrofit demand less self-used on-site "
+         "generation); model output — needs a fresh app run"),
         ("n", "Measures", "count", None, None, "Measures in each column"),
         ("years", "Implementation years", "years", None, None, "Years the measures are installed (model output)"),
         ("base", "Baseline emissions, Scope 1 + 2", "tCO₂e/yr", None, None,
@@ -630,7 +560,7 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     ]
     if fp is not None:
         lines.append(("headroom", "Budget headroom", "$", None, None, "Gross budget − funded gross capex"))
-    fmt = {"n": "0", "base": "#,##0.0", "tgt": "#,##0.0", "gross": USD, "inc": USD, "net": USD, "annual": USD,
+    fmt = {"n": "0", "imports": "#,##0.000", "base": "#,##0.0", "tgt": "#,##0.0", "gross": USD, "inc": USD, "net": USD, "annual": USD,
            "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0", "share": "0%", "headroom": USD}
     for key, label, unit, _a, _b, basis in lines:
         rows_at[key] = r
@@ -646,6 +576,9 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
             if key == "id":
                 es.cell(r, col, (fid or "—") if col == 3 and fp is not None else
                         ("— (not a handoff scenario)" if col == 3 else (full_id or "—")))
+            elif key == "imports":
+                v = imports_mwh(h_funded if col == 3 else h_full)
+                es.cell(r, col, "—" if v is None or (col == 3 and fp is None) else v)
             elif key == "years":
                 es.cell(r, col, years_c if col == 3 else _years(rm.all_ecms))
             elif key == "base":
@@ -1138,9 +1071,13 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         for c in "DHKL":
             ws_mac[f"{c}{i}"].number_format = USD
         ws_mac[f"E{i}"].number_format = ws_mac[f"F{i}"].number_format = T2
+        for c in "ABCDEFGHIJ":
+            ws_mac[f"{c}{i}"].alignment = Alignment(wrap_text=c in "BC", vertical="top")
+        ws_mac.row_dimensions[i].height = max(text_height(ws_mac[f"B{i}"].value, 40),
+                                              text_height(e.building.name, 16))
     for col, w in zip("ABCDEFGHIJKL", [6, 40, 16, 12, 11, 15, 7, 12, 34, 18, 18, 18]):
         ws_mac.column_dimensions[col].width = w
-    ws_mac.row_dimensions[1].height = 48
+    ws_mac.row_dimensions[1].height = 62
     mac_note = len(order) + 3
     ws_mac.cell(mac_note, 1, "Model output: MAC values recalculate from inputs, but the ranking, the measure "
                              "list and package membership (column J) change only with a fresh app run. "

@@ -748,6 +748,19 @@ def generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
         return _generate_exec_memo(roadmap, output_path, as_of)
 
 
+def _handoff_note(rm) -> str:
+    """The RE Procurement handoff in one line — same records and numbers as the app and workbook."""
+    from src.output.summary_text import handoffs, imports_mwh
+    funded, full = handoffs(rm)
+    if not full:
+        return ""
+    parts = [f"{h['scenario_id']} ({label}) {imports_mwh(h):,.3f} MWh/yr"
+             for h, label in ((funded, "funded package"), (full, "full roadmap")) if h]
+    return (f"RE Procurement handoff — forecast grid imports after on-site generation, "
+            f"{full['target_year']}: " + "; ".join(parts) + f" · load at {'; '.join(s['location_text'] for s in full['sites'])}. "
+            "The scenario ID links this memo to the workbook and the procurement comparison.")
+
+
 def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
                         as_of: Optional[date] = None) -> str:
     from matplotlib.backends.backend_pdf import PdfPages
@@ -795,6 +808,9 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
                      f"{_compact(lp, hl.co2_cost_no_action)} cumulative {hl.exposure_from}–"
                      f"{hl.exposure_to} (€55/t rising €{port.co2_price_escalation_eur:.0f}/t per year)"))
     doc.kv_box("FINANCIAL HIGHLIGHTS", rows)
+    handoff = _handoff_note(rm)
+    if handoff:
+        doc.para(handoff, size=7.6, color=P.MUTED, chars=125)
 
     st = rm.scope_targets
     # from the unrounded tonnes, so the KPI, phase total and glide-path text agree

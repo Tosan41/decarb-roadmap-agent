@@ -384,7 +384,7 @@ class TestAgreement:
                     assert float(val(tab, f"{C['net']}{r}")) == pytest.approx(e.net_cost_after_incentives, abs=2)
                     checked += key[0] == "Bureaux Lyon"
         assert checked >= 5
-        assert float(val("Executive Summary", "B4")) == pytest.approx(mixed.baseline_co2_tons, abs=0.1)
+        assert float(val("Targets & Totals", "B4")) == pytest.approx(mixed.baseline_co2_tons, abs=0.1)
 
     def test_memo_states_the_same_coverage(self, mixed, tmp_path):
         from src.output import pdf_exec_memo as memo

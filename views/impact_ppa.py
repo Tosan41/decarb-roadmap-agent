@@ -1164,7 +1164,7 @@ with tab_de:
         b1, b2 = st.columns(2)
         with b1:
             st.number_input("Buyer demand for this comparison (MWh/yr)", min_value=0.001, step=1.0,
-                            format="%.1f", key="ppa_de_imp_mwh",
+                            format="%.3f", key="ppa_de_imp_mwh",
                             disabled=S.ppa_de_imp_profile == ui.IMPORT_UPLOAD)
             _over = abs(S.ppa_de_imp_mwh - _imp_mwh) > 0.05
             st.caption(f"Imported: {_imp_mwh:,.1f} MWh/yr {ui.LABEL_GRID_IMPORTS.lower()}"
