@@ -50,6 +50,8 @@ from src.impact_ppa.scope2.us_adapter import us_bid
 
 UNITS = "MWh/yr"
 ALL_US = "All US (national REC market)"
+ALL_EU = "All EU (AIB Guarantee of Origin market)"      # German comparison: positions not tied to DE-LU
+WILDCARD_MARKETS = (ALL_US, ALL_EU)
 CONFIRMED, UNCONFIRMED = "Confirmed", "Unconfirmed"
 
 PHYSICAL = "Physical supply"
@@ -62,6 +64,13 @@ EXISTING_TYPES = {
     "Virtual PPA (financial; RECs transferred)": ATTRIBUTE_FINANCIAL,
     "Unbundled RECs": ATTRIBUTE_FINANCIAL,
     "Community solar subscription": ATTRIBUTE_FINANCIAL,
+}
+# The same split for positions a German buyer may hold (used by src/de_procurement.py).
+DE_EXISTING_TYPES = {
+    "Physical or sleeved PPA": PHYSICAL,
+    "Green electricity tariff (Ökostrom; HKN cancelled for the buyer)": PHYSICAL,
+    "Virtual / financial PPA (HKN transferred)": ATTRIBUTE_FINANCIAL,
+    "Unbundled Guarantees of Origin (HKN)": ATTRIBUTE_FINANCIAL,
 }
 
 # How each bid's offtake structure delivers (for the bid-fit table).
@@ -108,14 +117,15 @@ class ExistingPosition:
 
     @property
     def category(self) -> str:
-        return EXISTING_TYPES.get(self.kind, ATTRIBUTE_FINANCIAL)
+        return EXISTING_TYPES.get(self.kind) or DE_EXISTING_TYPES.get(self.kind, ATTRIBUTE_FINANCIAL)
 
     def applies(self, year: int, market: str) -> tuple[bool, str]:
         if not (self.start_year <= year <= self.end_year):
             return False, f"term {self.start_year}–{self.end_year} does not cover {year}"
-        if self.market not in (ALL_US, market):
+        if self.market not in (*WILDCARD_MARKETS, market):
             return False, f"position is in {self.market}, not {market}"
-        return True, f"covers {year} in {market if self.market != ALL_US else 'the US REC market'}"
+        where = {ALL_US: "the US REC market", ALL_EU: "the EU GO market"}.get(self.market, market)
+        return True, f"covers {year} in {where}"
 
 
 def existing_summary(positions: list[ExistingPosition], year: int, market: str) -> dict:

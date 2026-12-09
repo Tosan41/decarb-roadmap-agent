@@ -16,7 +16,7 @@ from src import us_procurement as up
 
 ROOT = Path(__file__).resolve().parents[1]
 PPA = "views/impact_ppa.py"
-TAB_USB, TAB_US, TAB_DE = "🇺🇸 US buyer comparison", "📍 US single project", "🇩🇪 German two-bid pilot"
+TAB_USB, TAB_US, TAB_DE = "🇺🇸 US buyer comparison", "📍 US single project", "🇩🇪 German buyer comparison"
 W = {d: 0.2 for d in ("public_health", "economic_development", "ecosystem_services",
                       "community_benefits", "grid_reliability")}
 

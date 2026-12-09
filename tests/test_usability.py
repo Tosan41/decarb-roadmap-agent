@@ -14,7 +14,7 @@ from tests.test_procurement_handoff import _munich_to_procurement, de_run, rm50,
 ROOT = Path(__file__).resolve().parents[1]
 PPA = "views/impact_ppa.py"
 DECARB = "views/decarb_roadmap.py"
-TAB_DE, TAB_US = "🇩🇪 German two-bid pilot", "📍 US single project"
+TAB_DE, TAB_US = "🇩🇪 German buyer comparison", "📍 US single project"
 
 
 @pytest.fixture
@@ -170,7 +170,7 @@ class TestHandoffRouting:
         mwh = h["totals"]["net_grid_demand_kwh"] / 1000
         assert at.number_input(key="ppa_de_imp_mwh").value == pytest.approx(mwh, abs=0.001)
         info = next(i.value for i in at.info if "Imported buyer demand" in i.value)
-        assert h["scenario_id"] in info and f"{mwh:,.1f} MWh/yr" in info
+        assert h["scenario_id"] in info and f"{mwh:,.3f} MWh/yr" in info and "forecast year 2035" in info
         assert "München 80331" in info and "DE-LU" in info and "annual" in info
         assert at.tabs[0].label == TAB_US                      # standalone US entry kept
 
