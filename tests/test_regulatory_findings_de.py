@@ -278,7 +278,7 @@ class TestOutputs:
 
     def test_benchmark_and_verification_everywhere(self, default):
         rm, wb, memo = default
-        es, src = wb["Executive Summary"], wb["Regulatory Sources"]
+        es, src = wb["Targets & Totals"], wb["Regulatory Sources"]
         for text in (es, memo):
             assert not OBLIGATION.search(text)
             assert "benchmark band on the residential A+–H scale" in text
@@ -298,7 +298,7 @@ class TestOutputs:
         rm, wb, memo = default
         for q in ("Heat plan published", "Site in a designated area (WPG §26)",
                   "Network connection available"):
-            assert q in wb["Executive Summary"] and q in memo and q in wb["Regulatory Sources"]
+            assert q in wb["Targets & Totals"] and q in memo and q in wb["Regulatory Sources"]
         assert "Heating pathway modelled" in memo
 
     def test_finding_with_evidence_and_dates(self, monkeypatch, tmp_path):
@@ -307,7 +307,7 @@ class TestOutputs:
         m = rm.locale_details["buildings"][0]["meps"]
         assert m.status == MEPS_ABOVE
         wb, memo = workbook_text(rm, tmp_path / "w.xlsx"), memo_text(rm, tmp_path / "m.pdf")
-        assert m.finding in wb["Executive Summary"] and m.finding in memo
+        assert m.finding in wb["Targets & Totals"] and m.finding in memo
         assert "BY-2025-000123" in wb["Regulatory Sources"] and "14 Apr 2025" in wb["Regulatory Sources"]
 
 

@@ -149,7 +149,7 @@ class TestSbtiTargetBasis:
         from openpyxl import load_workbook
         from src.output.excel_workbook_de import generate_german_workbook
         with tempfile.TemporaryDirectory() as tmp:
-            es = load_workbook(generate_german_workbook(rm50, f"{tmp}/wb.xlsx"))["Executive Summary"]
+            es = load_workbook(generate_german_workbook(rm50, f"{tmp}/wb.xlsx"))["Targets & Totals"]
         assert es["A15"].value == "Target used" and "SBTi methodology applied: none" in es["B15"].value
 
     def test_step2_labels_the_versions_informational(self, app):

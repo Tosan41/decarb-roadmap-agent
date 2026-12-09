@@ -91,7 +91,7 @@ class TestPlanningNoteInOutputs:
         generate_german_workbook(rm_app_default, str(path))
         wb = load_workbook(path)
         assert note in wb[FP]["A2"].value
-        es = wb["Executive Summary"]
+        es = wb["Targets & Totals"]
         assert any(es[f"A{r}"].value == note for r in range(1, es.max_row + 1))
         captured = []
         orig = memo._Doc.para

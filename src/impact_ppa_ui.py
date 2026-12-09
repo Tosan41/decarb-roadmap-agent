@@ -448,8 +448,15 @@ def _relabel_checklist(rows: list[dict], comp: dict) -> list[dict]:
 
 def _relabel_markdown(md: str, comp: dict) -> str:
     out = []
+    b = comp["buyer"]
     for line in md.split("\n"):
-        if line.startswith("| PROPOSED: hourly matched %"):
+        if line.startswith("**Buyer:**") and ", reporting year " in line:
+            # The engine rounds demand to whole MWh and its "reporting year" is the Scope 2
+            # certificate-vintage check year, not the demand year: say both plainly.
+            head = line.split(f", {b['annual_consumption_mwh']:,.0f} MWh/yr")[0]
+            line = (f"{head}, {b['annual_consumption_mwh']:,.1f} MWh/yr; Scope 2 certificate-vintage "
+                    f"check year {b['reporting_year']}  ")
+        elif line.startswith("| PROPOSED: hourly matched %"):
             line = line.replace("| open ", "| not assessed ")
         elif line.startswith("| Hourly matching | PROPOSED |"):
             line = line.replace("| OPEN — ", f"| {HOURLY_NOT_ASSESSED} — ")
@@ -517,7 +524,8 @@ def imported_buyer(h: dict, annual_mwh: float, location_name: str, bidding_zone:
                          "1 Jan 00:00 local; not verified by this tool"),
             qualified=True)
         annual_mwh = hourly.total_mwh
-    name = (f"{h['client_name']} — {s0['building']}" if len(sites) == 1
+    name = ((h['client_name'] if h['client_name'] == s0['building']
+             else f"{h['client_name']} — {s0['building']}") if len(sites) == 1
             else f"{h['client_name']} — {len(sites)} sites")
     return BuyerProfile(
         name=name,

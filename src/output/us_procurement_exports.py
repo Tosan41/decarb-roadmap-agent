@@ -312,6 +312,37 @@ def comparison_workbook(result: dict) -> bytes:
     bid_row("evidence", "Key evidence to request", [_evidence_to_request(bids[f["bid"]]) for f in F], size=9)
     r += 1
 
+    # Decision at hand (row 3): a live formula over the table, saved with its value at export
+    def _sgn(x: float) -> str:
+        x = round(x, 1)
+        return "0.0" if x == 0 else (f"+{x:,.1f}" if x > 0 else f"−{-x:,.1f}")
+
+    parts_f, parts_v = [], []
+    for j, f in enumerate(F, start=2):
+        col = get_column_letter(j)
+        nm = _short(f["bid"])
+        cov_r, sur_r, fit_r = fit_rows["coverage"], fit_rows["surplus"], fit_rows["fit"]
+        parts_f.append(f'"{nm.replace(chr(34), chr(34) * 2)} covers "&IF(ISNUMBER({col}{cov_r}),'
+                       f'TEXT({col}{cov_r},"0.0%"),{col}{cov_r})&" ("&TEXT({col}{sur_r},"+#,##0.0;−#,##0.0;0.0")'
+                       f'&" MWh/yr, "&{col}{fit_r}&")"')
+        g = f["contracted_exact"]
+        parts_v.append(f"{nm} covers {'undefined' if remaining == 0 else f'{g / remaining:.1%}'} "
+                       f"({_sgn(g - remaining)} MWh/yr, "
+                       f"{'surplus' if round(g - remaining, 1) > 0 else 'shortfall' if round(g - remaining, 1) < 0 else 'matches'})")
+    tail = (" Evidence still needed: see 'Key evidence to request' below; hourly matching, Scope 2 "
+            "evidence and co-benefits are assessed separately.")
+    dec_f = (f'="Decision at hand: which offer, if either, to take forward for "&TEXT({rem},"#,##0.0")&'
+             f'" MWh/yr of remaining demand ("&$B${rows["market"]}&", "&$B${rows["year"]}&"). "&'
+             + '&"; "&'.join(parts_f) + f'&".{tail}"')
+    dec_v = (f"Decision at hand: which offer, if either, to take forward for {remaining:,.1f} MWh/yr of "
+             f"remaining demand ({s['market']}, {s['forecast_year']}). " + "; ".join(parts_v) + f".{tail}")
+    dc = sv.put(ws, 3, 1, dec_f, dec_v)
+    dc.font = Font(bold=True, size=10)
+    dc.alignment = _WRAP
+    dc.fill = PatternFill("solid", fgColor="F6EDD3")
+    ws.merge_cells("A3:H3")
+    ws.row_dimensions[3].height = text_height(dec_v, sum(W.values()) - 6, 10)
+
     # 3 · Trade-off
     label(r, "3 · Trade-off (written at export)", True, 12)
     r += 1
@@ -434,7 +465,8 @@ def comparison_workbook(result: dict) -> bytes:
     rr = 3
     for k, v in R["head"]:
         wa.cell(rr, 1, k).font = _B
-        wa.cell(rr, 2, v).alignment = _WRAP
+        # explicit left: numeric values (the forecast year) keep their type but align like the Summary
+        wa.cell(rr, 2, v).alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
         wa.cell(rr, 1).alignment = _WRAP
         wa.row_dimensions[rr].height = text_height(str(v), 90)
         rr += 1
@@ -447,7 +479,8 @@ def comparison_workbook(result: dict) -> bytes:
             wa.cell(rr, 1, k).font = _B
             wa.cell(rr, 1).alignment = _WRAP
             wa.cell(rr, 2, v).number_format = "#,##0.000" if "MWh" in k else "#,##0"
-            wa.cell(rr, 2).alignment = Alignment(horizontal="left")
+            wa.cell(rr, 2).alignment = Alignment(horizontal="left", vertical="top")
+            wa.row_dimensions[rr].height = text_height(k, 40)
             rr += 1
         rr += 1
     for k, v in [("Existing procurement assumption", ex["label"]), ("Existing procurement basis", ex["basis"]),
@@ -467,7 +500,7 @@ def comparison_workbook(result: dict) -> bytes:
         wa.row_dimensions[rr].height = text_height(txt, 90)
         rr += 1
     wa.column_dimensions["A"].width, wa.column_dimensions["B"].width = 40, 90
-    page_setup(wa, landscape=False, area=f"A1:B{rr}")
+    page_setup(wa, landscape=False, fit_height=1, area=f"A1:B{rr}")
 
     # Bids as entered
     wbids = wb.create_sheet("Bids")

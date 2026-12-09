@@ -61,7 +61,7 @@ class TestWorkbookStructure:
         assert "Locale Spec" in ref and "/kW" in ref and "confirm with contractor quote" in ref
 
     def test_summary_pulls_from_phase_sheets(self, workbook_path):
-        es = load_workbook(workbook_path)["Executive Summary"]
+        es = load_workbook(workbook_path)["Targets & Totals"]
         assert "Phase 1" in es["B19"].value and es["B19"].value.startswith("=SUM(")
         assert es["B4"].value == "=B5+B6"
 
@@ -99,7 +99,7 @@ class TestWorkbookValues:
 
     def test_totals_match_model(self, roadmap, calc):
         _, val = calc
-        es = "Executive Summary"
+        es = "Targets & Totals"
         assert float(val(es, "B4")) == pytest.approx(roadmap.baseline_co2_tons, abs=0.1)
         assert float(val(es, "B19")) == pytest.approx(roadmap.total_net_cost, abs=5)
         assert float(val(es, "B21")) == pytest.approx(roadmap.portfolio_npv, rel=0.003)
@@ -110,7 +110,7 @@ class TestWorkbookValues:
         key = next(k for k in xl.cells if k.upper().endswith("ASSUMPTIONS & METHODOLOGY'!B12"))
         base = run_german_analysis(portfolio(munich(has_pv=True), co2_price_escalation_eur=0), as_of=AS_OF)
         sol = xl.calculate(inputs={key: 0})                       # CO2_ESC → 0
-        npv_key = next(k for k in sol if k.upper().endswith("EXECUTIVE SUMMARY'!B21"))
+        npv_key = next(k for k in sol if k.upper().endswith("TARGETS & TOTALS'!B21"))
         assert float(sol[npv_key].value[0][0]) == pytest.approx(base.portfolio_npv, rel=0.003)
 
 
