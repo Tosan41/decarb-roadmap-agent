@@ -18,7 +18,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from src.impact_ppa_ui import HOURLY_NOT_ASSESSED, LABEL_GRID_IMPORTS, LABEL_POST_RETROFIT
+from src.impact_ppa_ui import HOURLY_NOT_ASSESSED, LABEL_GRID_IMPORTS, LABEL_POST_RETROFIT, scenario_ref
 from src.us_procurement import ALL_US, ATTRIBUTE_FINANCIAL, PHYSICAL, SYNTHETIC_LABEL, UNCONFIRMED
 
 NAVY, TEAL, AMBER = "1F3A5F", "2A9D8F", "FFF3CD"
@@ -52,7 +52,7 @@ def _rows(result: dict) -> dict:
     ex = s["existing_procurement"]
     bids = {b["name"]: b for b in comp["bids"]}
     head = [
-        ("Decarb scenario ID", src["scenario_id"] if src else "— (manual entry, no scenario)"),
+        ("Decarb scenario ID", scenario_ref(src) if src else "— (manual entry, no scenario)"),
         ("Demand source", s["demand_source"]),
         ("Scenario basis", f"{src['scenario']} — {s['forecast_basis']}" if src else s["forecast_basis"]),
         ("Client / buyer", comp["buyer"]["name"]),
@@ -206,7 +206,7 @@ def comparison_workbook(result: dict) -> bytes:
         r += 1
         return c
 
-    kv("id", "Decarb scenario ID", src["scenario_id"] if src else "— (manual entry, no scenario)", bold=True)
+    kv("id", "Decarb scenario ID", scenario_ref(src) if src else "— (manual entry, no scenario)", bold=True)
     kv("market", "Buyer market (eGRID subregion of the load)", s["market"], edit=True)
     kv("year", "Forecast year", s["forecast_year"], edit=True)
     imp = src["imported_net_grid_demand_mwh"] if src else None
@@ -689,7 +689,8 @@ def comparison_pdf(result: dict) -> bytes:
     table(["Item", "Value"], R["head"], (38, 62))
     dem = []
     if src:
-        dem += [(f"{LABEL_POST_RETROFIT} (imported)", _mwh(src["imported_post_retrofit_electricity_demand_mwh"])),
+        dem += [("Decarb scenario", scenario_ref(src)),
+                (f"{LABEL_POST_RETROFIT} (imported)", _mwh(src["imported_post_retrofit_electricity_demand_mwh"])),
                 ("On-site generation, self-used (imported)", _mwh(src["imported_onsite_generation_mwh"])),
                 (f"{LABEL_GRID_IMPORTS} (imported)",
                  f"{src['imported_net_grid_demand_mwh']:,.3f} ({src['imported_net_grid_demand_kwh']:,} kWh/yr)")]

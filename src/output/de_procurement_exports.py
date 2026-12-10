@@ -22,7 +22,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from src.de_procurement import ASSUMPTION, CONTRADICTED, EVIDENCE_MISSING, NOT_ASSESSED, PROXY, _sgn
-from src.impact_ppa_ui import HOURLY_NOT_ASSESSED, LABEL_GRID_IMPORTS
+from src.impact_ppa_ui import HOURLY_NOT_ASSESSED, LABEL_GRID_IMPORTS, scenario_ref
 from src.output.us_procurement_exports import (
     MWH_FMT, _B, _WARN, _WRAP, _font_dir, _header, _status_text,
 )
@@ -144,7 +144,7 @@ def _head(result: dict) -> list[tuple]:
     src = comp.get("source_scenario")
     rule = comp["deliverability_rule"]
     rows = [
-        ("Decarb scenario ID", src["scenario_id"] if src else "— (manual entry, no scenario)"),
+        ("Decarb scenario ID", scenario_ref(src) if src else "— (manual entry, no scenario)"),
         ("Mode", s["mode_label"] + (f" — {s['demo_label']}" if s["demo"] else "")),
         ("Demand source", s["demand_source"]),
         ("Scenario basis", f"{src['scenario']} — {s['forecast_basis']}" if src else "manual entry"),
@@ -241,7 +241,7 @@ def comparison_workbook(result: dict) -> bytes:
         r += 1
         return c
 
-    kv("id", "Decarb scenario ID", src["scenario_id"] if src else "— (manual entry, no scenario)", bold=True)
+    kv("id", "Decarb scenario ID", scenario_ref(src) if src else "— (manual entry, no scenario)", bold=True)
     kv("market", "Buyer market (bidding zone of the load)", s["market"], edit=True)
     kv("year", "Forecast year", s["forecast_year"], edit=True)
     kv("orig", s["original_demand_label"] + " (original)", s["original_demand_mwh"], fmt="#,##0.000")
@@ -798,7 +798,7 @@ def comparison_pdf(result: dict) -> bytes:
     para(s["decision_at_hand"], 8.6, (246, 237, 211), True)
 
     h2("1 · Remaining requirement")
-    dem = [("Decarb scenario ID", src["scenario_id"] if src else "— (manual entry)"),
+    dem = [("Decarb scenario ID", scenario_ref(src) if src else "— (manual entry)"),
            ("Buyer market · forecast year", f"{s['market']} · {s['forecast_year']}"),
            (s["original_demand_label"] + " (original)", f"{s['original_demand_mwh']:,.3f}"),
            ("Buyer demand used in this comparison", f"{s['buyer_demand_exact_mwh']:,.3f}"

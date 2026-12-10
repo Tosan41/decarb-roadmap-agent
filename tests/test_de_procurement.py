@@ -216,8 +216,8 @@ class TestPage:
         assert len(app.get("download_button")) >= 5                       # Excel, PDF, Markdown, JSON, CSV
         # change offer B's volume: surplus becomes a shortfall on the next run
         app.number_input(key="ppa_deo2_mwh").set_value(30.0).run()
-        assert any("Inputs changed" in w.value for w in app.warning)
+        assert any("inputs changed" in w.value for w in app.warning)
         app.button(key="ppa_btn_de").click().run()
-        assert not any("Inputs changed" in w.value for w in app.warning)
+        assert not any("inputs changed" in w.value for w in app.warning)
         (r2,) = app.session_state["ppa_de_results"].values()
         assert [f["fit"] for f in r2["comparison"]["procurement_summary"]["bid_fit"]] == ["shortfall", "shortfall"]

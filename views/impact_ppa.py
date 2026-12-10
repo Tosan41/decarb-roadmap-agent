@@ -23,7 +23,9 @@ from src.impact_ppa.profiles import list_profiles, load_profile
 from src import impact_ppa_ui as ui
 from src import us_procurement as up
 from src import de_procurement as dp
+from src import decision_record as dr
 import app_nav_ui
+import app_scenarios_ui
 from src.procurement_handoff import HANDOFF_KEY, handoff_title
 
 st.set_page_config(page_title="Veridis — RE Procurement & Co-Benefits", page_icon="⚡", layout="wide")
@@ -223,8 +225,12 @@ def _market_chosen() -> None:
         S["_ppa_focus_de" if choice == _MKT_DE_MANUAL else "_ppa_focus_us"] = True
 
 
-if handoff and S.get("ppa_de_import_seen") != handoff["scenario_id"]:
-    S["ppa_de_import_seen"] = handoff["scenario_id"]
+_import_id = app_scenarios_ui.import_id(handoff) if handoff else None
+if handoff and S.get("ppa_de_import_seen") != _import_id:
+    app_scenarios_ui.import_started(S, bool(S.get("ppa_de_results") or S.get("ppa_us_result")),
+                                    S.get("ppa_active_name"))
+    S.pop("ppa_reopened", None)
+    S["ppa_de_import_seen"] = _import_id
     S.pop("ppa_de_results", None)          # results of a previous source would be mislabelled
     S.pop("ppa_us_result", None)
     S.pop("ppa_imp_market_widget", None)
@@ -251,11 +257,17 @@ def _clear_import() -> None:
     S.pop("ppa_de_import_seen", None)
     S.pop("ppa_imp_market", None)
     S.pop("ppa_us_result", None)
+    S.pop("ppa_de_results", None)
+    S.pop("ppa_earlier", None)
+    S.pop("ppa_active_name", None)
     S.ppa_de_buyer_src = "manual"
     S.ppa_us_buyer_src = "manual"
 
 
+_roadmap_changed, _earlier_slot = False, None
 if handoff:
+    _roadmap_changed, _earlier_slot = app_scenarios_ui.render_active(S, handoff)
+    S["ppa_active_name"] = f"{app_scenarios_ui.scenario_name(handoff)} ({handoff['scenario_id']})"
     _t = handoff["totals"]
     _gen = _t["onsite_generation_kwh"]
     st.info(
@@ -603,6 +615,44 @@ with tab_batch:
                 st.markdown(f"#### {r.project.name}")
                 _render_results(r, f"ppa_batch_{i}")
                 st.divider()
+
+_SNAP_EXTRA = {"de": ("ppa_de_imp_upload_kwh", "ppa_de_imp_upload_name", "ppa_de_imp_upload_id",
+                      *(f"ppa_deo{i}_profile_{x}" for i in (1, 2) for x in ("mwh", "name", "id"))),
+               "us": ("ppa_us_upload_kwh", "ppa_us_upload_name", "ppa_us_upload_id",
+                      *(f"ppa_usb{i}_profile{x}" for i in (1, 2) for x in ("", "_name", "_id")))}
+
+
+def _input_keys(kind: str) -> list[str]:
+    """The inputs behind one buyer comparison (the half-typed 'add a position' fields aside)."""
+    own, offer = f"ppa_{kind}_", {"de": "ppa_deo", "us": "ppa_usb"}[kind]
+    shared = ["ppa_profile", "ppa_ms_overlay", "ppa_data_mode", *(f"ppa_w_{k}" for k, _ in _DIMS)]
+    return shared + [k for k in sorted(_PPA_DEFAULTS) if k.startswith(offer)
+                     or (k.startswith(own) and not k.startswith(own + "ex_"))] + list(_SNAP_EXTRA[kind])
+
+
+def _run_sig(kind: str) -> str:
+    """Changes when any input behind a comparison changes, so stale results are flagged."""
+    sig = dr.form_hash(dr.form_snapshot(S, [k for k in _input_keys(kind) if S.get(k) is not None]))
+    if S.get("_ppa_adopt_sig") == kind:        # a reopened comparison: its own inputs are now on the form
+        S.pop("_ppa_adopt_sig")
+        S[f"ppa_{kind}_run_sig"] = sig
+    return sig
+
+
+def _remember_run(kind: str, existing: list, **scoring) -> None:
+    S[f"ppa_{kind}_run_state"] = {
+        "form": dr.form_snapshot(S, _input_keys(kind) + ["ppa_imp_market"]),
+        "scoring": {"weights": weights, "client_profile": S.ppa_profile, **scoring}, "existing": existing}
+    if S.pop("ppa_earlier", None) and _earlier_slot is not None:
+        _earlier_slot.empty()
+    S.pop("ppa_reopened", None)
+    S.pop("_comparison_saved", None)
+
+
+_STALE = ("**Not current: inputs changed since this comparison was run.** The results and downloads below still use "
+          "the earlier inputs. Run the comparison again to update them.")
+_STALE_ROADMAP = ("**Not current: the Roadmap changed since this comparison was run.** The results and downloads below "
+                  "are for the earlier version.")
 
 # ── US buyer comparison ──────────────────────────────────────────────
 
@@ -992,11 +1042,18 @@ with tab_usb:
                                           client_profile=S.ppa_profile)
                 S["ppa_us_files"] = (comparison_workbook(_r), comparison_pdf(_r))
                 S["ppa_us_result"] = _r
+                S["ppa_us_run_sig"] = _run_sig("us")
+                _remember_run("us", list(S.ppa_us_existing), demo_data=demo, overlay=ms_overlay)
         except Exception as exc:
             S.pop("ppa_us_result", None)
             st.error(f"Comparison failed: {exc}")
 
+    _sig_us = _run_sig("us")
     if S.get("ppa_us_result"):
+        _old = S.get("ppa_us_run_sig") != _sig_us
+        if _old or _roadmap_changed:
+            st.warning(_STALE if _old else _STALE_ROADMAP)
+        app_scenarios_ui.save_comparison_panel(S, handoff, "us", {"us": S["ppa_us_result"]}, _old or _roadmap_changed)
         _render_us_results(S["ppa_us_result"], S["ppa_us_files"])
 
 
@@ -1481,11 +1538,7 @@ with tab_de:
                 st.markdown(f"**Offer {'AB'[i - 1]}**")
                 _offer_form(i, _year)
 
-    # Inputs behind a result, so edits after a run are flagged rather than shown beside stale figures
-    _sig = repr([(k, S.get(k)) for k in sorted(_PPA_DEFAULTS)
-                 if (k.startswith("ppa_deo") or (k.startswith("ppa_de_") and not k.startswith("ppa_de_ex_")))]
-                + [S.get("ppa_de_imp_upload_id"), S.get("ppa_deo1_profile_id"), S.get("ppa_deo2_profile_id"),
-                   sorted(weights.items())])
+    _sig = _run_sig("de")      # edits after a run are flagged, not shown beside stale figures
     if st.button("Run German buyer comparison", type="primary", width="stretch", key="ppa_btn_de") and _weights_ok():
         _kw = dict(rule=S.ppa_de_rule, weights=weights, client_profile=S.ppa_profile,
                    carbon_value=S.ppa_de_carbon if S.ppa_de_carbon_on else None,
@@ -1517,15 +1570,19 @@ with tab_de:
             with st.spinner("Writing the decision workbook and PDF ..."):
                 S["ppa_de_files"] = {c: (comparison_workbook(r), comparison_pdf(r)) for c, r in _runs.items()}
             S["ppa_de_results"], S["ppa_de_run_sig"] = _runs, _sig
+            _remember_run("de", list(S.ppa_de_existing), mode=S.ppa_de_mode, deliverability_rule=S.ppa_de_rule,
+                          carbon_value=_kw["carbon_value"], marginal_ef=_kw["marginal_ef"])
         except Exception as exc:
             S.pop("ppa_de_results", None)
             st.error(f"Comparison failed: {exc}")
 
     de_results = S.get("ppa_de_results")
     if de_results and S.get("ppa_de_files"):
-        if S.get("ppa_de_run_sig") != _sig:
-            st.warning("**Inputs changed since this comparison was run.** The results and downloads below still "
-                       "use the earlier inputs — run the comparison again to update them.")
+        _old = S.get("ppa_de_run_sig") != _sig
+        if _old or _roadmap_changed:
+            st.warning(_STALE if _old else _STALE_ROADMAP)
+        app_scenarios_ui.save_comparison_panel(S, handoff, "de", de_results, _old or _roadmap_changed)
+
         def _case_label(c: str) -> str:
             src = de_results[c]["comparison"].get("source_scenario")
             return (f"Decarb scenario {src['scenario_id']}" if src else
