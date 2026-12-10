@@ -360,7 +360,8 @@ def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> d
         for d, v in b["cobenefits"]["assessment"]["dimensions"].items():
             other = [o["cobenefits"]["assessment"]["dimensions"][d]["score"] for o in others]
             if v["score"] is not None and all(x is not None and x < v["score"] for x in other) and n != cb_lead:
-                reasons.append(f"Higher {d.replace('_', ' ')} score ({v['score']:.1f})")
+                reasons.append(f"Higher {d.replace('_', ' ')} score ({v['score']:.1f})"
+                               + (" — from a FLEET PROXY" if v.get("fleet_proxy") else ""))
         if n == closest:
             r = next(r for r in fit if r["bid"] == n)
             reasons.append(f"Closest volume fit ({r['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr vs remaining volume)")

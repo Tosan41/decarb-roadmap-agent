@@ -98,6 +98,19 @@ class TestNotAssessed:
         wb = load_workbook(io.BytesIO(comparison_workbook(r)), data_only=True)
         assert any("PROXY" in str(c.value) for row in wb["Hourly matching"].iter_rows() for c in row)
 
+    def test_a_fleet_proxy_alone_is_not_a_co_benefit_score(self):
+        r = _run()                                                         # A: fleet proxy, no ratings supplied
+        a = r["comparison"]["bids"][0]["cobenefits"]["assessment"]
+        assert a["composite_score"] is None and a["dimensions"]["grid_reliability"]["fleet_proxy"]
+        s = r["comparison"]["procurement_summary"]
+        assert all(g["status"] == dp.NOT_ASSESSED for g in s["decision_gaps"] if g["area"] == "Co-benefits")
+        # with ratings supplied the composite is scored, and says it includes a proxy
+        a_, b_ = _offers()
+        r = _run([replace(a_, cobenefit_ratings={"public_health": 60.0}), b_])
+        assert r["comparison"]["bids"][0]["cobenefits"]["assessment"]["composite_score"] is not None
+        ws = load_workbook(io.BytesIO(comparison_workbook(r)), data_only=True)["Summary"]
+        assert any("FLEET PROXY" in str(c.value) and "/ 100" in str(c.value) for row in ws.iter_rows() for c in row)
+
     def test_missing_evidence_is_reported_per_criterion(self):
         s = _run()["comparison"]["procurement_summary"]
         b = dp.fictional_offers(YEAR)[1].name
@@ -163,6 +176,13 @@ class TestExports:
         row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "Forecast year")
         assert ws.cell(row, 2).value == YEAR and ws.cell(row, 2).alignment.horizontal == "left"
 
+    def test_demo_label_is_on_every_printed_sheet(self):
+        wb = load_workbook(io.BytesIO(comparison_workbook(_run())))
+        assert all(ws.oddHeader.center.text == dp.DEMO_LABEL for ws in wb.worksheets)
+        real = [replace(o, demo=False) for o in _offers()]
+        wb = load_workbook(io.BytesIO(comparison_workbook(_run(real))))
+        assert not any(ws.oddHeader.center.text for ws in wb.worksheets)
+
     def test_pdf_is_written(self):
         pdf = comparison_pdf(_run())
         assert pdf[:4] == b"%PDF" and len(pdf) > 5_000
@@ -196,6 +216,8 @@ class TestPage:
         assert len(app.get("download_button")) >= 5                       # Excel, PDF, Markdown, JSON, CSV
         # change offer B's volume: surplus becomes a shortfall on the next run
         app.number_input(key="ppa_deo2_mwh").set_value(30.0).run()
+        assert any("Inputs changed" in w.value for w in app.warning)
         app.button(key="ppa_btn_de").click().run()
+        assert not any("Inputs changed" in w.value for w in app.warning)
         (r2,) = app.session_state["ppa_de_results"].values()
         assert [f["fit"] for f in r2["comparison"]["procurement_summary"]["bid_fit"]] == ["shortfall", "shortfall"]

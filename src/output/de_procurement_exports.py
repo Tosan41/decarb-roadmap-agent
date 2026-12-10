@@ -43,6 +43,43 @@ FRESH_NOTE = ("Hourly matching, Scope 2 evidence, additionality, co-benefits, sy
               "and any change to project details (technology, instrument, location, evidence).")
 
 
+OFFER_LABELS = {
+    "name": "Offer name", "technology": "Technology", "instrument": "Instrument",
+    "contracted_mwh": "Buyer-contracted volume (MWh/yr)", "delivery_start_year": "Delivery start year",
+    "delivery_end_year": "Delivery end year", "term_years": "Contract term (years)",
+    "delivery_structure": "Delivery structure", "developer": "Developer / seller", "location": "Project location",
+    "region": "Bundesland / region", "bidding_zone": "Bidding zone", "latitude": "Latitude",
+    "longitude": "Longitude", "capacity_mw": "Capacity (MW)", "project_output_mwh": "Project output (MWh/yr)",
+    "price_eur_mwh": "Price (€/MWh)", "price_basis": "Price basis", "price_notes": "Price notes",
+    "demo": "Fictional / demo values", "storage_mw": "Storage power (MW)", "storage_mwh": "Storage energy (MWh)",
+    "registry": "HKN registry", "certs_transferred": "HKN transferred to the buyer",
+    "cancelled_for_buyer": "HKN cancelled on the buyer's behalf", "exclusive_claim": "Exclusive claim",
+    "eeg_market_premium": "Receives EEG market premium", "supplier_not_claiming": "Supplier not claiming attributes",
+    "vintage_year": "HKN vintage year", "granularity": "Certificate granularity", "project_status": "Project status",
+    "commissioning_date": "Commissioning date", "ppa_signing_date": "PPA signing date",
+    "cited_in_financing": "PPA cited in financing", "profile": "Hourly generation profile",
+    "profile_name": "Uploaded profile file",
+}
+PROFILE_TEXT = {"none": "none supplied", "fleet_proxy": "SMARD DE-LU fleet shape — FLEET PROXY", "upload": "uploaded"}
+EVIDENCE_FIELDS = ("registry", "certs_transferred", "cancelled_for_buyer", "exclusive_claim", "eeg_market_premium",
+                   "supplier_not_claiming", "vintage_year", "granularity", "project_status", "commissioning_date",
+                   "ppa_signing_date", "cited_in_financing")
+NOT_STATED_FIELDS = ("project_output_mwh", "capacity_mw", "latitude", "longitude", "developer", "location", "region")
+# Order in which open gaps are named beside an offer
+GAP_ORDER = ["Commercial terms", "Scope 2 evidence (adopted 2015)", "Additionality", "Hourly matching", "Co-benefits"]
+
+
+def _offer_value(field: str, v):
+    if field == "profile":
+        return PROFILE_TEXT.get(v, v)
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if v is None or v == "" or (field in NOT_STATED_FIELDS and not v):
+        return ("not evidenced" if field in EVIDENCE_FIELDS else "not supplied" if field.startswith("price")
+                else "not stated" if field in NOT_STATED_FIELDS else "—")
+    return v.replace("_", " ") if field == "project_status" else v
+
+
 def _short(name: str) -> str:
     return name.replace("Fictional ", "").strip()
 
@@ -56,7 +93,8 @@ def _open_gaps(s: dict, bid: str) -> list[dict]:
 
 
 def _evidence_needed(s: dict, bid: str, n: int = 3) -> str:
-    gs = _open_gaps(s, bid)
+    gs = sorted(_open_gaps(s, bid), key=lambda g: (
+        g["status"] != CONTRADICTED, GAP_ORDER.index(g["area"]) if g["area"] in GAP_ORDER else len(GAP_ORDER)))
     if not gs:
         return "No open gaps on the offer as entered — verify the documents behind the entries."
     more = len(gs) - n
@@ -80,7 +118,8 @@ def _cob(b: dict) -> str:
     if a["composite_score"] is None:
         return f"{NOT_ASSESSED} — no co-benefit information supplied"
     missing = [d.replace("_", " ") for d, v in a["dimensions"].items() if v["score"] is None]
-    return f"{a['composite_score']:.1f} / 100" + (f" — no information for {', '.join(missing)}" if missing else "")
+    return f"{a['composite_score']:.1f} / 100" + (f" — no information for {', '.join(missing)}" if missing else "") + (
+        " — output timing from a FLEET PROXY" if a.get("uses_fleet_proxy") else "")
 
 
 def _impact(b: dict) -> str:
@@ -94,7 +133,8 @@ def _impact(b: dict) -> str:
 
 def _hourly(h: dict) -> str:
     if not h["assessed"]:
-        return f"{HOURLY_NOT_ASSESSED} — {h['detail']}"
+        return f"{HOURLY_NOT_ASSESSED} — {h['detail']}" + (
+            " (generation shape selected: FLEET PROXY)" if h.get("generation_profile_is_proxy") else "")
     return f"{h['label']} ({h['detail']})"
 
 
@@ -139,6 +179,8 @@ def comparison_workbook(result: dict) -> bytes:
     from openpyxl.chart import BarChart, Reference
     from openpyxl.chart.label import DataLabelList
     from openpyxl.chart.marker import DataPoint
+
+    from openpyxl.worksheet.pagebreak import Break
 
     from src.output.excel_charts import _gridlines, _tick_font, _title, _title2
     from src.output.xlsx_support import SavedValues, page_setup, text_height
@@ -235,6 +277,7 @@ def comparison_workbook(result: dict) -> bytes:
 
     # 2 · Offers side by side
     label(r, "2 · Offers, annual volume fit and commercial terms", True, 12)
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3)
     r += 1
     _header(ws, r, ["", *[f["bid"] for f in F]])
     ws.row_dimensions[r].height = 30
@@ -254,7 +297,7 @@ def comparison_workbook(result: dict) -> bytes:
                 shown = v
             c.font = Font(bold=bold, size=size)
             c.alignment = Alignment(wrap_text=True, vertical="top",
-                                    horizontal="right" if fmt and not isinstance(shown, str) else "left")
+                                    horizontal="left")
             if fmt:
                 c.number_format = fmt
             if edit:
@@ -320,6 +363,10 @@ def comparison_workbook(result: dict) -> bytes:
                     "not assessed — price not supplied" if v is None else v))
     bid_row("value", "Indicative annual value, forecast year (€/yr; before fees)", val, fmt=EUR_FMT,
             fills=[STATUS_FILL[NOT_ASSESSED] if terms[f["bid"]]["price_eur_mwh"] is None else None for f in F])
+    page_break = r - 1
+    _header(ws, r, ["", *[f["bid"] for f in F]])        # offer names again: this block prints on page 2
+    ws.row_dimensions[r].height = 30
+    r += 1
     sub("Separate results — shown side by side, never combined into one score")
     hm = s["hourly_matching"]
     bid_row("hourly", "Hourly matching", [_hourly(hm[f["bid"]]) for f in F], size=9,
@@ -345,7 +392,7 @@ def comparison_workbook(result: dict) -> bytes:
                        f'{c}{fr["coverage"]})&" ("&TEXT({c}{fr["surplus"]},"+#,##0.0;−#,##0.0;0.0")&" MWh/yr, "'
                        f'&{c}{fr["fit"]}&")"')
     n_open = sum(1 for g in s["decision_gaps"] if g["status"] in OPEN)
-    tail = f". Evidence still needed: {n_open} open items — see '{GAPS}'."
+    tail = f". Evidence still needed: {n_open} open items, listed under evidence gaps."
     dec_f = (f'="Decision at hand: which offer, if either, to take forward for "&TEXT({rem},"#,##0.0")&'
              f'" MWh/yr of remaining requirement ("&$B${rows["market"]}&", "&{year}&"). "&'
              + '&"; "&'.join(parts_f) + f'&"{tail}"')
@@ -416,8 +463,13 @@ def comparison_workbook(result: dict) -> bytes:
         _tick_font(ax, 9)
     ch.width, ch.height = 11.0, 8.2
     ws.add_chart(ch, f"E{8 + len(F) + 2}")
-    page_setup(ws, landscape=True, fit_height=1, area=f"A1:H{last}", center=True, paper=9,
-               margins=(0.35, 0.35, 0.45, 0.5))
+    # Two A4 pages at a readable size: requirement, offers, fit and commercial terms with the chart, then
+    # the separate results. Excel ignores manual breaks under fit-to-page, so this sheet uses a fixed scale.
+    page_setup(ws, landscape=True, area=f"A1:H{last}", center=True, paper=9, margins=(0.35, 0.35, 0.45, 0.5))
+    ws.sheet_properties.pageSetUpPr.fitToPage = False
+    ws.page_setup.fitToWidth = ws.page_setup.fitToHeight = None
+    ws.page_setup.scale = 74
+    ws.row_breaks.append(Break(id=page_break))
 
     # Gaps & follow-ups
     wgp = wb.create_sheet(GAPS)
@@ -546,29 +598,25 @@ def comparison_workbook(result: dict) -> bytes:
     names = [b["name"] for b in comp["bids"]]
     _header(wo, 1, ["Field"] + names)
     if all(b.get("input") for b in comp["bids"]):
-        keys = [k for k in comp["bids"][0]["input"] if k not in ("cobenefit_ratings",)]
-        rows_o = [(k.replace("_", " "), [b["input"].get(k) for b in comp["bids"]]) for k in keys]
-        rows_o += [(f"co-benefit rating — {d.replace('_', ' ')}",
-                    [b["input"]["cobenefit_ratings"].get(d) for b in comp["bids"]])
+        keys = [k for k in comp["bids"][0]["input"] if k in OFFER_LABELS]
+        rows_o = [(OFFER_LABELS[k], [_offer_value(k, b["input"].get(k)) for b in comp["bids"]]) for k in keys]
+        rows_o += [(f"Co-benefit rating — {d.replace('_', ' ')}",
+                    [x if (x := b["input"]["cobenefit_ratings"].get(d)) is not None else "not supplied"
+                     for b in comp["bids"]])
                    for d in comp["bids"][0]["cobenefits"]["assessment"]["dimensions"]]
     else:
         keys = ["developer", "technology", "instrument", "capacity_mw", "annual_generation_mwh",
                 "contracted_share", "contracted_annual_mwh", "contract_term_years"]
-        rows_o = [(k.replace("_", " "), [b["summary"].get(k) for b in comp["bids"]]) for k in keys]
-        rows_o += [("generation location", [f"{b['summary']['generation_location']['name']}, "
+        rows_o = [(k.replace("_", " ").replace("mwh", "MWh").replace("mw", "MW").capitalize()
+                   .replace("mwh", "MWh").replace(" mw", " MW"), [b["summary"].get(k) for b in comp["bids"]]) for k in keys]
+        rows_o += [("Generation location", [f"{b['summary']['generation_location']['name']}, "
                                             f"{b['summary']['generation_location']['region']}" for b in comp["bids"]]),
-                   ("data label", [b["data_label"] for b in comp["bids"]])]
-    _not_stated = {"project output mwh", "capacity mw", "latitude", "longitude", "delivery start year"}
+                   ("Generation profile", [hm[n]["generation_profile"] for n in names]),
+                   ("Data label", [b["data_label"] for b in comp["bids"]])]
     for i, (k, vals) in enumerate(rows_o, 2):
         wo.cell(i, 1, k).alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
         for j, v in enumerate(vals, 2):
-            if k in _not_stated and not v:
-                shown = "not stated"
-            elif v is None:
-                shown = "not supplied" if k.startswith(("co-benefit", "price")) else "not evidenced"
-            else:
-                shown = v
-            wo.cell(i, j, shown).alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+            wo.cell(i, j, "not stated" if v is None else v).alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
         wo.row_dimensions[i].height = max([text_height(str(v), 40) for v in vals] + [text_height(k, 40)])
     for col, w in zip("ABC", (42, 42, 42)):
         wo.column_dimensions[col].width = w
@@ -614,7 +662,8 @@ def comparison_workbook(result: dict) -> bytes:
         wg.cell(rg, 1, f"{d.replace('_', ' ').capitalize()} score (weight {a0['weights'][d]:.0%})")
         for j, b in enumerate(comp["bids"], 2):
             v = b["cobenefits"]["assessment"]["dimensions"][d]
-            wg.cell(rg, j, "not supplied" if v["score"] is None else v["score"]).alignment = Alignment(horizontal="left")
+            wg.cell(rg, j, "not supplied" if v["score"] is None else
+                    f"{v['score']:.1f} — FLEET PROXY (output timing)" if v.get("fleet_proxy") else v["score"]).alignment = Alignment(horizontal="left")
         rg += 1
     lines = [("Composite (0–100)", [_cob(b) for b in comp["bids"]]),
              ("Monetised co-benefits (EUR/yr)", [
@@ -650,6 +699,8 @@ def comparison_workbook(result: dict) -> bytes:
     wb.active = 0
     for w_ in wb.worksheets:
         w_.sheet_view.tabSelected = w_.title == SUMMARY
+        if s["demo"]:                       # every printed page carries the demo label
+            w_.oddHeader.center.text, w_.oddHeader.center.size = s["demo_label"], 8
         w_.sheet_view.showGridLines = w_.title != SUMMARY
     wb.calculation.fullCalcOnLoad = True
     buf = BytesIO()
@@ -686,9 +737,11 @@ def comparison_pdf(result: dict) -> bytes:
     title = result["title"]
 
     def footer():
-        pdf.set_y(-11)
+        pdf.set_y(-13)
         pdf.set_font("DejaVu", "", 7)
         pdf.set_text_color(120, 120, 120)
+        if s["demo"]:
+            pdf.cell(0, 4, s["demo_label"], align="C", new_x="LMARGIN", new_y="NEXT")
         pdf.cell(0, 5, f"Veridis — German buyer comparison · {title[:90]} · page {pdf.page_no()}", align="C")
         pdf.set_text_color(0, 0, 0)
     pdf.footer = footer
@@ -702,7 +755,7 @@ def comparison_pdf(result: dict) -> bytes:
     pdf.set_text_color(0, 0, 0)
     pdf.set_xy(14, 26)
     pdf.set_font("DejaVu", "B", 11)
-    pdf.multi_cell(0, 5.5, title, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 5.5, title, align="L", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(1)
     W = pdf.epw
 
@@ -720,11 +773,12 @@ def comparison_pdf(result: dict) -> bytes:
         pdf.set_font("DejaVu", "B" if bold else "", size)
         if fill:
             pdf.set_fill_color(*fill)
-        pdf.multi_cell(0, 4.2, t, fill=bool(fill), new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, 4.2, t, align="L", fill=bool(fill), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(0.5)
 
     def table(headers, rows, widths, align=None, size=7.4):
         pdf.set_font("DejaVu", "", size)
+        pdf.set_fill_color(255, 255, 255)
         with pdf.table(col_widths=widths, line_height=3.8, text_align=align or "LEFT",
                        headings_style=FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=(31, 58, 95)),
                        width=W) as t:
@@ -739,7 +793,8 @@ def comparison_pdf(result: dict) -> bytes:
 
     if s["demo"]:
         para(f"{s['demo_label']}: " + ", ".join(f["bid"] for f in F if f["demo"]) + ". "
-             + s["bid_sizing"]["note"].replace(s["demo_label"], "").strip(" .:—") + ".", 8, (255, 243, 205), True)
+             + (s["bid_sizing"]["note"].split(f" — {s['demo_label']}")[0] if s["bid_sizing"]["mode"] == "as_entered"
+                else s["bid_sizing"]["note"].replace(s["demo_label"], "").strip()).strip(" .:—") + ".", 8, (255, 243, 205), True)
     para(s["decision_at_hand"], 8.6, (246, 237, 211), True)
 
     h2("1 · Remaining requirement")
@@ -760,7 +815,7 @@ def comparison_pdf(result: dict) -> bytes:
             f"{f['contracted_exact']:,.3f}", f"{f['volume_in_forecast_year_mwh']:,.3f} "
             f"({'delivers' if f['delivers_in_forecast_year'] != 'no' else 'does not deliver'})",
             f["coverage_label"], f"{_sgn(f['surplus_shortfall_exact'])} ({f['fit']})") for f in F],
-          (20, 16, 15, 12, 9, 11, 8, 11), size=7)
+          (18, 15, 14, 12, 11, 12, 10.5, 13), size=7)
     para("MWh/yr. Coverage = volume in the forecast year ÷ remaining requirement (raw; may exceed 100%). An offer "
          "whose delivery window does not cover the forecast year counts 0 MWh/yr.")
 

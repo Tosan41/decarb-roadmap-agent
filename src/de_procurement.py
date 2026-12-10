@@ -38,6 +38,7 @@ from typing import Optional
 from src import impact_ppa_ui as ui
 from src import us_procurement as up
 from src.impact_ppa.models import Technology
+from src.impact_ppa.scope2.cobenefits import weight_sensitivity
 from src.impact_ppa.scope2.comparison import compare_bids, evidence_checklist, render_markdown
 from src.impact_ppa.scope2.de_pilot import GERMAN_CITIES, german_buyer
 from src.impact_ppa.scope2.models import (
@@ -275,10 +276,10 @@ def manual_buyer(name: str, city: str, annual_mwh: float, load_profile: str = ui
     return replace(b, name=name.strip() or f"Buyer ({city})")
 
 
-def existing(positions: list[dict], year: int) -> dict:
-    s = up.existing_summary([up.ExistingPosition(**p) for p in positions], year, MARKET)
+def existing(positions: list[dict], year: int, market: str = MARKET) -> dict:
+    s = up.existing_summary([up.ExistingPosition(**p) for p in positions], year, market)
     s["basis"] = ("Remaining requirement = buyer demand used less every applicable position (term covers "
-                  f"the forecast year; market {MARKET} or EU-wide), physical or attribute-only/financial. "
+                  f"the forecast year; market {market} or EU-wide), physical or attribute-only/financial. "
                   "Unconfirmed positions are deducted but flagged; confirm them before relying on the "
                   "remaining volume.")
     return s
@@ -294,6 +295,25 @@ def _hourly_entry(h: dict, bid: Bid) -> dict:
     if h["assessed"] and proxy:
         out["label"] = f"{h['label']} — generation is a FLEET PROXY"
     return out
+
+
+def _cobenefit_basis(comp: dict, bids: list[Bid]) -> None:
+    """Say what each co-benefit score rests on. The engine scores generation timing from the
+    hourly shape alone: if that is an offer's only indicator, no co-benefit information was
+    supplied, so there is no composite; a fleet-average shape is marked as a proxy."""
+    for b, bid in zip(comp["bids"], bids):
+        a = b["cobenefits"]["assessment"]
+        gp = bid.generation_profile
+        a["uses_fleet_proxy"] = gp is not None and gp.basis == ProfileBasis.FLEET_PROXY
+        grid = a["dimensions"]["grid_reliability"]
+        grid["fleet_proxy"] = a["uses_fleet_proxy"] and grid["score"] is not None
+        if not bid.indicators and a["composite_score"] is not None:
+            a["composite_score"] = None
+            a["composite_basis"] = ("Not assessed: no co-benefit information supplied (output timing alone is not "
+                                    "a co-benefit assessment)")
+    comp["weight_sensitivity"] = weight_sensitivity({
+        b["name"]: {d: (None if b["cobenefits"]["assessment"]["composite_score"] is None else v["score"])
+                    for d, v in b["cobenefits"]["assessment"]["dimensions"].items()} for b in comp["bids"]})
 
 
 def _fit_rows(bids: list[Bid], offers: Optional[list[DeOffer]], remaining: float, year: int, demo: bool) -> list[dict]:
@@ -420,7 +440,9 @@ def decision_gaps(s: dict, comp: dict, bids: list[Bid]) -> list[dict]:
 
         h = s["hourly_matching"][n]
         if not h["assessed"]:
-            add(n, "Hourly matching", NOT_ASSESSED, h["detail"],
+            add(n, "Hourly matching", NOT_ASSESSED, h["detail"]
+                + (" (generation would be a FLEET PROXY, not a site profile)" if h.get("generation_profile_is_proxy")
+                   else ""),
                 "Whether the offer supports an hourly (24/7, PROPOSED) matching claim and fits the load shape.",
                 "Provide buyer interval data (8,760 h) and request the offer's hourly P50 generation profile.")
         elif h.get("generation_profile_is_proxy"):
@@ -462,7 +484,8 @@ def decision_gaps(s: dict, comp: dict, bids: list[Bid]) -> list[dict]:
         else:
             missing = [d.replace("_", " ") for d, v in cob["dimensions"].items() if v["score"] is None]
             add(n, "Co-benefits", ASSESSED if not missing else EVIDENCE_MISSING,
-                f"Composite {cob['composite_score']:.1f}" + (f"; no information for {', '.join(missing)}" if missing else ""),
+                f"Composite {cob['composite_score']:.1f}" + (f"; no information for {', '.join(missing)}" if missing else "")
+                + ("; output timing from a FLEET PROXY" if cob["uses_fleet_proxy"] else ""),
                 "Co-benefit ranking between the offers.",
                 "Request the missing dimensions." if missing else "Verify the supplied information.")
     return rows
@@ -479,7 +502,7 @@ def decision_text(s: dict) -> str:
     return (f"Decision at hand: which offer, if either, to take forward for "
             f"{s['remaining_volume_to_procure_mwh_exact']:,.1f} MWh/yr of remaining requirement "
             f"({s['market']}, {s['forecast_year']}). " + "; ".join(parts) + f". Evidence still needed: "
-            f"{n_open} open items — see 'Gaps & follow-ups'.")
+            f"{n_open} open items, listed under evidence gaps.")
 
 
 def _sgn(x: float) -> str:
@@ -517,6 +540,7 @@ def run_de_comparison(buyer: BuyerProfile, mode: str, forecast_year: int, existi
         raise ValueError(f"Unknown mode {mode!r}")
 
     comp = compare_bids(buyer, bids, weights=weights, rule=ui.DE_RULES[rule], marginal_ef_t_per_mwh=marginal_ef)
+    _cobenefit_basis(comp, bids)
     for k, (b, bid) in enumerate(zip(comp["bids"], bids)):
         b["demo"] = mode == MODE_DEMO or bid.data_label == DEMO_LABEL
         b["input"] = offers[k].to_dict() if offers else None

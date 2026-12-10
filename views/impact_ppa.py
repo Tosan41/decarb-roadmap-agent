@@ -1192,7 +1192,9 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
         st.dataframe(pd.DataFrame(
             [{"Dimension": d.replace("_", " ").capitalize(), "Weight": f"{dims[d]['weight']:.0%}",
               **{b["name"]: ("not supplied" if b["cobenefits"]["assessment"]["dimensions"][d]["score"] is None
-                             else f"{b['cobenefits']['assessment']['dimensions'][d]['score']:.1f}") for b in bids}}
+                             else f"{b['cobenefits']['assessment']['dimensions'][d]['score']:.1f}"
+                             + (" — FLEET PROXY" if b["cobenefits"]["assessment"]["dimensions"][d].get("fleet_proxy")
+                                else "")) for b in bids}}
              for d in dims]
             + [{"Dimension": "Composite", "Weight": "",
                 **{b["name"]: ("not assessed" if b["cobenefits"]["assessment"]["composite_score"] is None
@@ -1217,8 +1219,11 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
         st.dataframe(pd.DataFrame(r["checklist"]), width="stretch", hide_index=True)
     with st.expander("Weight sensitivity"):
         sens = comp["weight_sensitivity"]
-        st.dataframe(pd.DataFrame([{"Weight set": n, "Ranking": " > ".join(x["ranking"])}
-                                   for n, x in sens["rankings"].items()]), width="stretch", hide_index=True)
+        if kt["headline"].startswith("Co-benefits are not compared"):
+            st.caption("Not ranked — " + kt["headline"].split(". ")[0] + ".")
+        else:
+            st.dataframe(pd.DataFrame([{"Weight set": n, "Ranking": " > ".join(x["ranking"])}
+                                       for n, x in sens["rankings"].items()]), width="stretch", hide_index=True)
     with st.expander("Source register"):
         st.dataframe(pd.DataFrame(comp["sources"])[["id", "title", "publisher", "version", "status", "url"]],
                      width="stretch", hide_index=True)
@@ -1245,7 +1250,7 @@ def _offer_form(i: int, year: int) -> None:
     k = lambda f: f"ppa_deo{i}_{f}"                         # noqa: E731
     if S[k("demo")]:
         st.markdown(f'<span class="ppa-synth">{dp.DEMO_LABEL}</span>', unsafe_allow_html=True)
-    st.text_input("Offer name", key=k("name"))
+    st.text_input("Offer name", key=k("name"), max_chars=80)
     st.text_input("Developer / seller (optional)", key=k("dev"))
     c1, c2 = st.columns(2)
     c1.selectbox("Technology", dp.TECHNOLOGIES, key=k("tech"))
@@ -1428,7 +1433,8 @@ with tab_de:
                         format="%.3f", key="ppa_de_mef", disabled=not S.ppa_de_mef_on)
 
     st.markdown("**Existing procurement** — positions you already hold")
-    _ex = dp.existing(list(S.ppa_de_existing), _year)
+    _market = (S.ppa_de_imp_zone.strip() or dp.MARKET) if imported else dp.MARKET
+    _ex = dp.existing(list(S.ppa_de_existing), _year, _market)
     if S.ppa_de_existing:
         st.dataframe(pd.DataFrame([{
             "Type": p["type"], "Category": p["category"], "MWh/yr": p["mwh_per_yr"],
@@ -1441,7 +1447,7 @@ with tab_de:
                                             f"{S.ppa_de_existing[j]['mwh_per_yr']:,.1f} MWh/yr")
         rc2.button("Remove", key="ppa_btn_de_ex_remove", on_click=_remove_de_position, width="stretch")
     (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(
-        f"Applicable to {_year} in {dp.MARKET}: {_ex['label']}.")
+        f"Applicable to {_year} in {_market}: {_ex['label']}.")
     with st.expander("Add an existing position"):
         a1, a2, a3 = st.columns(3)
         a1.selectbox("Type", list(up.DE_EXISTING_TYPES), key="ppa_de_ex_kind",
@@ -1475,6 +1481,11 @@ with tab_de:
                 st.markdown(f"**Offer {'AB'[i - 1]}**")
                 _offer_form(i, _year)
 
+    # Inputs behind a result, so edits after a run are flagged rather than shown beside stale figures
+    _sig = repr([(k, S.get(k)) for k in sorted(_PPA_DEFAULTS)
+                 if (k.startswith("ppa_deo") or (k.startswith("ppa_de_") and not k.startswith("ppa_de_ex_")))]
+                + [S.get("ppa_de_imp_upload_id"), S.get("ppa_deo1_profile_id"), S.get("ppa_deo2_profile_id"),
+                   sorted(weights.items())])
     if st.button("Run German buyer comparison", type="primary", width="stretch", key="ppa_btn_de") and _weights_ok():
         _kw = dict(rule=S.ppa_de_rule, weights=weights, client_profile=S.ppa_profile,
                    carbon_value=S.ppa_de_carbon if S.ppa_de_carbon_on else None,
@@ -1505,13 +1516,16 @@ with tab_de:
                          for c, b in _buyers.items()}
             with st.spinner("Writing the decision workbook and PDF ..."):
                 S["ppa_de_files"] = {c: (comparison_workbook(r), comparison_pdf(r)) for c, r in _runs.items()}
-            S["ppa_de_results"] = _runs
+            S["ppa_de_results"], S["ppa_de_run_sig"] = _runs, _sig
         except Exception as exc:
             S.pop("ppa_de_results", None)
             st.error(f"Comparison failed: {exc}")
 
     de_results = S.get("ppa_de_results")
     if de_results and S.get("ppa_de_files"):
+        if S.get("ppa_de_run_sig") != _sig:
+            st.warning("**Inputs changed since this comparison was run.** The results and downloads below still "
+                       "use the earlier inputs — run the comparison again to update them.")
         def _case_label(c: str) -> str:
             src = de_results[c]["comparison"].get("source_scenario")
             return (f"Decarb scenario {src['scenario_id']}" if src else
