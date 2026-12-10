@@ -5,7 +5,7 @@ The full technical roadmap shows every applicable measure. A building owner
 also needs to know what a given capital budget buys now. Rules:
 
 - The budget is a GROSS installed-cost ceiling. Incentives (DE: BEG/iSFP
-  grants; US: IRA tax credits and utility rebates) are estimated and shown
+  grants; US: federal solar credit and utility rebates) are estimated and shown
   separately; they never expand the budget.
 - It covers near-term measures: Phase 1 by default (``budget_phases`` = N
   covers Phases 1..N). The period is labelled in every output.
@@ -87,7 +87,7 @@ class FundedPackage:
     period_start: int = 0
     period_end: int = 0
     headroom: float = 0.0
-    total_beg: float = 0.0            # first incentive component (DE: BEG; US: IRA tax credit)
+    total_beg: float = 0.0            # first incentive component (DE: BEG; US: federal solar credit)
     total_isfp: float = 0.0           # second component (DE: iSFP bonus; US: utility rebate)
     funded_scope1_t: float = 0.0
     funded_scope2_t: float = 0.0

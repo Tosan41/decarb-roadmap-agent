@@ -694,7 +694,7 @@ def _phase_interp(ph, roadmap) -> str:
                 f"<b>{elec_co2:.0f} tCO₂e/yr net reduction</b>. "
                 + ("Heat pumps receive 30–70% BEG funding and carry no green-fuel quota under the GModG."
                    if roadmap.portfolio.locale == Locale.DE else
-                   "Solar PV qualifies for the 30% IRA ITC.")
+                   "A federal solar credit is counted only where eligibility is established.")
             )
         return (
             "<b>What this means:</b> Deep decarbonization measures with longer paybacks. "
@@ -1720,7 +1720,7 @@ elif _step == 1:
         "<b>Budget as overlay, not filter:</b> All three phases are always shown. With a capital "
         "budget, a separate <b>Funded Package</b> view shows which measures fit (gross cost, "
         "cheapest abatement first, complete prerequisite bundles), what is deferred and why, and "
-        "the savings of that package alone. Estimated IRA tax credits and utility rebates are "
+        "the savings of that package alone. Estimated utility rebates and any federal solar credit are "
         "shown separately."
     )
 
@@ -1795,7 +1795,7 @@ elif _step == 1:
         else:
             _fh(
                 "Gross installed-cost ceiling before "
-                + ("grants. " if _is_de else "IRA credits and rebates. ")
+                + ("grants. " if _is_de else "incentives. ")
                 + "Type the amount directly or use −/+. A Funded Package view then shows what "
                 "fits (cheapest abatement first, complete prerequisite bundles) next to the full roadmap."
             )
@@ -1814,8 +1814,8 @@ elif _step == 1:
         _fh(
             "Rooftop PV earns EEG feed-in for exported power; install after roof insulation."
             if _is_de else
-            "Rooftop solar PV qualifies for the 30% IRA Investment Tax Credit and is "
-            "one of the most cost-effective Scope 2 measures available."
+            "Rooftop solar PV cuts Scope 2 emissions. A federal tax credit is counted only if the "
+            "project facts below support it."
         )
 
     _b3, _b4 = st.columns(2)
@@ -1844,6 +1844,10 @@ elif _step == 1:
 
     _section("Carbon cost")
     app_finance_ui.render_carbon_inputs(S, european=_is_de, germany=_is_de and not _eu_screen, fh=_fh)
+
+    if not _is_de:
+        _section("Federal solar credit")
+        app_finance_ui.render_federal_inputs(S, _fh)
 
     # ── SBTi reference (informational) ───────────────────────────────
     _section("SBTi reference — informational")
@@ -2009,6 +2013,7 @@ elif _step == 1:
                     co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
                     carbon_cost_enabled  = bool(S.get("de_carbon_on", True)) if _is_de else True,
                     internal_carbon      = app_finance_ui.internal_carbon_from_state(S, _is_de),
+                    federal_solar        = None if _is_de else app_finance_ui.federal_solar_from_state(S),
                     capital_budget       = app_budget_ui.capital_budget_from_state(S, _is_de),
                     budget_phases        = app_budget_ui.BUDGET_PHASES_OF.get(
                         S.get("de_budget_phases" if _is_de else "us_budget_phases"), 1),
@@ -2395,6 +2400,8 @@ elif _step == 3:
             _rm, actions=lambda: _procurement_button(_rm, "funded_package", "btn_proc_funded"))
 
     app_finance_ui.render_reconciliation(_rm, _lp.money)
+    if _rm.portfolio.locale != Locale.DE:
+        app_finance_ui.render_federal_results(_rm, _lp.money)
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_target_basis_html(_rm), unsafe_allow_html=True)

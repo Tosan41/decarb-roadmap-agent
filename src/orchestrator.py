@@ -44,6 +44,7 @@ def run_decarb_analysis(
     if not all(isinstance(b, BuildingProfile) for b in portfolio.buildings):
         raise TypeError("The US workflow needs US site inputs; a portfolio mixing US and "
                         "European sites is not supported in this phase — run them separately.")
+    from src.us_credits import apply_federal_credit
     ecm_database = load_ecm_database()
 
     normalized_buildings: list[NormalizedEnergy] = []
@@ -73,8 +74,9 @@ def run_decarb_analysis(
         applied, ctx = analyse_building_ctx(
             building, normalized, applicable, portfolio, EGRID_SUBREGIONS[subregion]["ef"])
         # Each measure starts at the opening year of its phase window
-        all_applied.extend(replace(a, implementation_year=windows[a.recommended_phase][0])
-                           for a in applied)
+        # (the federal solar credit is applied last, so it cannot change the measures or years)
+        all_applied.extend(apply_federal_credit(
+            replace(a, implementation_year=windows[a.recommended_phase][0]), portfolio) for a in applied)
         contexts[building.name] = ctx
 
     roadmap = build_roadmap(portfolio, all_applied, normalized_buildings,

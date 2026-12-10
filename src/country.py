@@ -271,7 +271,7 @@ _US_SOURCES = {
     "engineering": ("Veridis US measure database",),
     "benchmarks": ("CBECS 2018", "ENERGY STAR"),
     "tariffs_factors": ("eGRID subregion factors", "site tariffs"),
-    "funding": ("IRA tax credits + utility rebates — estimates",),
+    "funding": ("Utility rebate estimates; federal solar credit only where eligibility is established",),
     "regulatory": (),
 }
 
@@ -292,7 +292,7 @@ def country_coverage(code: str) -> dict[str, Coverage]:
             "engineering": Coverage(FULL, "US measure models and costs", _US_SOURCES["engineering"]),
             "benchmarks": Coverage(FULL, "CBECS / ENERGY STAR", _US_SOURCES["benchmarks"]),
             "tariffs_factors": Coverage(FULL, "eGRID factors; site tariffs", _US_SOURCES["tariffs_factors"]),
-            "funding": Coverage(FULL, "IRA credit and utility rebate estimates (verify eligibility)", _US_SOURCES["funding"]),
+            "funding": Coverage(FULL, "Utility rebate estimates; §48E solar credit eligibility test", _US_SOURCES["funding"]),
             "regulatory": Coverage(NOT_ASSESSED, REGULATORY_NOT_ASSESSED),
         }
     return {

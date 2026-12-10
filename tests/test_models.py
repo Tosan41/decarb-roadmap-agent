@@ -164,7 +164,6 @@ class TestECMRecord:
         assert ecm.sequence_priority == 50
         assert ecm.max_building_size_sf == float("inf")
         assert ecm.min_building_size_sf == 0
-        assert ecm.ira_eligible is False
         assert ecm.interaction_type == "none"
         assert ecm.confidence_level == "medium"
 
@@ -182,7 +181,6 @@ class TestECMRecord:
             savings_fuel=FuelType.ELECTRICITY,
             affected_end_use="Lighting",
             sequence_priority=15,
-            ira_eligible=False,
         )
         assert ecm.ecm_id == "LTG-001"
         assert ecm.savings_pct_mid == 40

@@ -75,28 +75,28 @@ def test_case_by_case(de):
 
 
 def test_independent_hand_calculation():
-    """10 t/yr of gas CO₂ saved from 2026 for 4 years, worked by hand (no app formula).
+    """9.07 t/yr of gas CO₂ saved from 2026 for 4 years, worked by hand (no app formula).
 
-    50,000 kWh × 0.201 kg = 10.05 t. Prices 65, 65, 75, 85 €/t →
-    653.25, 653.25, 753.75, 854.25 €. At 6%: 616.27 + 581.39 + 632.86 + 676.65 = 2,507.17 €.
+    50,000 billed kWh × 0.18139464 kg = 9.069732 t. Prices 65, 65, 75, 85 €/t →
+    589.53, 589.53, 680.23, 770.93 €. At 6%: 556.16 + 524.68 + 571.13 + 610.65 = 2,262.63 €.
     """
     b = munich()
     prices = [added_carbon_price(b, y, 10.0) for y in (2026, 2027, 2028, 2029)]
     assert prices == [65, 65, 75, 85]
-    avoided = [50_000 * 0.201 / 1000 * p for p in prices]
-    assert avoided == pytest.approx([653.25, 653.25, 753.75, 854.25])
+    avoided = [50_000 * 0.18139464 / 1000 * p for p in prices]
+    assert avoided == pytest.approx([589.53, 589.53, 680.23, 770.93], abs=0.01)
     from types import SimpleNamespace as N
     e = N(energy_delta_kwh={"natural_gas": 50_000.0}, pv_export_kwh=0, feed_in_eur_per_kwh=0, building=b,
           implementation_year=2026, installed_cost=20_000, beg_subsidy_eur=3_000, isfp_bonus_eur=0,
-          maintenance_pct=0.0, scope1_co2_savings_tons=10.05, scope2_co2_savings_tons=0,
+          maintenance_pct=0.0, scope1_co2_savings_tons=9.069732, scope2_co2_savings_tons=0,
           ecm=N(useful_life_years=4))
     p = N(discount_rate=0.06, target_year=2029, regulatory_escalation=10.0, internal_carbon=None)
     c = carbon.financial_case([e], p)
-    assert c.npv_reg == pytest.approx(2507.17, abs=0.01)
+    assert c.npv_reg == pytest.approx(2262.63, abs=0.01)
     assert (c.gross, c.incentives, c.net) == (20_000, 3_000, 17_000)
-    # energy 50,000 × €0.085 = €4,250; payback 17,000 / 4,250 = 4.00 → 17,000 / 4,903.25 = 3.47 yr
+    # energy 50,000 × €0.085 = €4,250; payback 17,000 / 4,250 = 4.00 → 17,000 / 4,839.53 = 3.51 yr
     assert c.annual_base == pytest.approx(50_000 * 0.085)
-    assert c.payback() == pytest.approx(17_000 / (50_000 * 0.085 + 653.25))
+    assert c.payback() == pytest.approx(17_000 / (50_000 * 0.085 + 589.53258))
 
 
 def test_price_years():

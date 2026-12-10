@@ -283,7 +283,8 @@ METHODOLOGY_REFERENCES = [
     ("BEG EM", "Federal funding for individual measures (BAFA/KfW), applications from 21 Jul "
                "2026: 15% envelope & heating optimisation, +5% iSFP bonus only above €30,000 "
                "eligible cost, heat pumps 30% base + bonuses, max 70%."),
-    ("UBA emission factors", "Grid electricity 0.380, natural gas 0.201, heating oil 0.266 "
+    ("Emission factors", "Natural gas 0.1814 kg CO₂ per billed kWh (gross, Hs; EBeV 2030 Annex 2). "
+                         "UBA: grid electricity 0.380, heating oil 0.266 "
                              "kg CO₂/kWh; district heating uses the local network factor."),
     ("BEHG / ETS2", "National CO₂ price: BEHG §10 corridor €55–65/t for 2026 and 2027 (all 2026 "
                     "auctions cleared at €65). From 2028 EU ETS 2, modelled as an assumed yearly rise."),

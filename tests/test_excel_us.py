@@ -56,8 +56,8 @@ def _phase_rows(rm, n):
 class TestStructure:
     def test_sheets_names_charts(self, path):
         wb = load_workbook(path)
-        # Executive Summary (first, active) + Targets & Totals + 11 analysis sheets + coverage
-        assert len(wb.worksheets) == 14 and wb.worksheets[-1].title == "Coverage & Location"
+        # Executive Summary (first, active) + Targets & Totals + 12 analysis sheets + coverage
+        assert len(wb.worksheets) == 15 and wb.worksheets[-1].title == "Coverage & Location"
         assert wb.sheetnames[:3] == ["Executive Summary", "MAC Chart", "Glide Path Chart"]
         assert wb.active.title == "Executive Summary"
         assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]

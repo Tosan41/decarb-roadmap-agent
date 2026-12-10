@@ -101,8 +101,6 @@ def chiller_ecm():
         cost_tier="High",
         useful_life_years=20,
         annual_maintenance_pct=0.015,
-        ira_eligible=True,
-        ira_credit_pct=0.30,
         sequence_priority=55,
     )
 
@@ -235,15 +233,6 @@ class TestGasEcmFinancials:
         )
         # Should be in the same ballpark (affected fraction is 100% of heating end use)
         assert result.annual_cost_savings <= expected_max * 1.5
-
-
-class TestIraIncentive:
-    def test_ira_reduces_net_cost(self, chiller_ecm, philly_office, normalized_office, portfolio):
-        result = calculate_ecm_financials(chiller_ecm, philly_office, normalized_office, portfolio)
-        assert result.net_cost_after_incentives < result.installed_cost
-        expected_incentive = result.installed_cost * chiller_ecm.ira_credit_pct
-        actual_reduction = result.installed_cost - result.net_cost_after_incentives
-        assert actual_reduction == pytest.approx(expected_incentive, rel=0.05)
 
 
 class TestClimateAdjustment:

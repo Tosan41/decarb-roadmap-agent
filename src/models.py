@@ -171,6 +171,8 @@ class PortfolioInput:
     # Optional internal carbon price (src.carbon.InternalCarbonPrice): a sensitivity, never
     # part of the headline payback or NPV
     internal_carbon: Optional[object] = None
+    # US: facts for the §48E solar credit (src.us_credits.FederalSolarInputs); None = unverified
+    federal_solar: Optional[object] = None
     # Optional gross capital budget in the locale currency (US $, DE €) → funded package
     # next to the full roadmap. None = full technical roadmap only. budget_phases = N
     # covers Phases 1..N. capital_budget_eur is the earlier (DE-only) name, still accepted.
@@ -326,8 +328,6 @@ class ECMRecord:
     useful_life_years: int = 15
     annual_maintenance_pct: float = 0.01
 
-    ira_eligible: bool = False
-    ira_credit_pct: float = 0.0
     common_utility_rebate: bool = False
     typical_rebate_per_unit: float = 0.0
 
@@ -390,7 +390,13 @@ class AppliedECM:
     elec_kwh_saved: float = 0.0      # interactive, negative = added (electrification)
     gas_therms_saved: float = 0.0
     quantity: float = 0.0            # priced quantity (cost_unit) — shown in the workbook
-    ranking_npv: Optional[float] = None   # DE: NPV on the fixed reference CO₂ path; ranks measures
+    # Ranks measures. DE: NPV on the fixed reference CO₂ path; US solar: NPV before a federal credit
+    ranking_npv: Optional[float] = None
+    # US federal solar credit included in net cost (src/us_credits.py)
+    federal_credit: float = 0.0
+    federal_rate: float = 0.0
+    federal_basis_pct: float = 0.0
+    federal_status: str = ""
     annual_cost_savings_exact: Optional[float] = None   # unrounded, for the reconciliation
 
 

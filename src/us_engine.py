@@ -219,8 +219,7 @@ def _reprice(a: AppliedECM, qty: float) -> AppliedECM:
     """Cost a measure at a different quantity (generation sized from its output)."""
     e = a.ecm
     installed = e.cost_per_unit * qty * e.regional_cost_factor
-    incentive = (installed * e.ira_credit_pct if e.ira_eligible else 0.0) + \
-                (e.typical_rebate_per_unit * qty if e.common_utility_rebate else 0.0)
+    incentive = e.typical_rebate_per_unit * qty if e.common_utility_rebate else 0.0
     return replace(a, quantity=qty, installed_cost=round(installed),
                    net_cost_after_incentives=round(max(0.0, installed - incentive)),
                    annual_maintenance=round(installed * e.annual_maintenance_pct))

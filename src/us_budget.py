@@ -7,9 +7,8 @@ Uses the shared selection in src/budget.py with the US engine's own logic:
   funded subset gets its interactive savings and PV is re-sized on its output;
 - prerequisites: ECMRecord.prerequisite_ecms (e.g. CTL-001 BAS before the
   controls measures that need it);
-- incentives: IRA tax credit and utility rebate exactly as the engine prices
-  them (net = max(0, installed − credit − rebate)), shown separately from the
-  gross budget.
+- incentives: utility rebate as the engine prices it, plus a federal solar credit only
+  where eligibility is established (src/us_credits.py), shown separately from the gross budget.
 """
 
 from __future__ import annotations
@@ -19,18 +18,14 @@ from dataclasses import replace
 from src.budget import BudgetAdapter, FundedPackage, build_funded_package
 from src.models import AppliedECM, DecarbRoadmap
 from src.normalization import KBTU_FACTORS
+from src.us_credits import apply_federal_credit
 from src.us_engine import run_us_sequence
 
 
 def us_incentives(a: AppliedECM) -> tuple[float, float]:
-    """(IRA tax credit, utility rebate) for a record, capped like the engine's net cost."""
-    e = a.ecm
-    qty = a.quantity or 0.0
-    ira = a.installed_cost * e.ira_credit_pct if e.ira_eligible else 0.0
-    rebate = e.typical_rebate_per_unit * qty if e.common_utility_rebate else 0.0
-    total = max(0.0, a.installed_cost - a.net_cost_after_incentives)   # engine's capped value
-    ira = min(ira, total)
-    return round(ira, 2), round(total - ira, 2)
+    """(federal solar credit, utility rebate) included in a record's net cost."""
+    total = max(0.0, a.installed_cost - a.net_cost_after_incentives)
+    return round(a.federal_credit, 2), round(total - a.federal_credit, 2)
 
 
 # A prerequisite measure is unnecessary when the building already has what it installs.
@@ -59,8 +54,10 @@ def us_adapter(roadmap: DecarbRoadmap) -> BudgetAdapter:
 
     def rerun(bname: str, ids: set[str]) -> list[AppliedECM]:
         # Phase / year come from the full roadmap (the re-run only changes savings & sizing)
-        return [replace(a, recommended_phase=rec[(bname, a.ecm.ecm_id)].recommended_phase,
-                        implementation_year=rec[(bname, a.ecm.ecm_id)].implementation_year)
+        return [apply_federal_credit(
+                    replace(a, recommended_phase=rec[(bname, a.ecm.ecm_id)].recommended_phase,
+                            implementation_year=rec[(bname, a.ecm.ecm_id)].implementation_year),
+                    roadmap.portfolio)
                 for a in run_us_sequence(ctxs[bname], ids)]
 
     kwh_per_kbtu = 1.0 / KBTU_FACTORS["kwh"]
@@ -74,8 +71,8 @@ def us_adapter(roadmap: DecarbRoadmap) -> BudgetAdapter:
         energy=lambda a: a.annual_energy_savings_kbtu,
         energy_kwh=lambda a: a.annual_energy_savings_kbtu * kwh_per_kbtu,
         currency="$",
-        incentive_label="incentives (IRA tax credits + utility rebates)",
-        incentive_parts=("IRA tax credit", "Utility rebate"),
+        incentive_label="incentives (federal solar credit + utility rebates)",
+        incentive_parts=("Federal solar credit", "Utility rebate"),
         energy_unit="kBtu/yr",
     )
 

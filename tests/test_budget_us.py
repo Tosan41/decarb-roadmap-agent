@@ -112,7 +112,7 @@ class TestIncentivesSeparate:
         fp = rm150.funded_package
         assert fp.total_estimated_grants == pytest.approx(7_500)        # LTG-005 utility rebate
         assert (fp.total_beg, fp.total_isfp) == (0.0, 7_500.0)
-        assert fp.incentive_parts == ("IRA tax credit", "Utility rebate")
+        assert fp.incentive_parts == ("Federal solar credit", "Utility rebate")
         assert fp.net_cost_after_grants == pytest.approx(fp.total_gross_cost - 7_500)
 
     def test_incentives_match_engine_net_cost(self, rm150):
@@ -248,7 +248,7 @@ class TestOutputsAgree:
         assert f"Budget scenario — {fp.budget_period}" in t
         assert (f"Within your $150,000 budget, {len(fp.funded_measures)} measures can be "
                 f"implemented for ${fp.total_gross_cost:,.0f} gross capex") in t
-        assert "$7,500 in incentives (IRA tax credits + utility rebates)" in t
+        assert "$7,500 in incentives (federal solar credit + utility rebates)" in t
         assert "Incentive eligibility requires verification" in t
         assert f"remaining {fp.target_gap_t:,.1f} tCO₂e gap" in t
         assert fp.planning_note in t

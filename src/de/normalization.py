@@ -33,7 +33,7 @@ class MissingLocalInput(LookupError):
 
 
 def emission_factor(carrier: str, building: GermanBuilding) -> float:
-    """kg CO₂/kWh. Germany: UBA factors and the building's district-heating factor.
+    """kg CO₂/kWh. Germany: EBeV gas factor per billed (Hs) kWh, UBA factors otherwise, and the building's district-heating factor.
     Elsewhere: only the site-supplied factor (no German default)."""
     if not building.is_germany:
         v = building.local_inputs.emission_factor(carrier)
@@ -120,6 +120,14 @@ def primary_energy_kwh(totals: dict[str, float]) -> float:
 
 def _charged_fuel(b: GermanBuilding) -> bool:
     return b.heating_carrier in CO2_PRICED_CARRIERS
+
+
+def gas_input_text(b: GermanBuilding) -> str:
+    """How the site's gas kWh were entered and what the model did with them."""
+    if b.heating_fuel_kwh_entered is not None:
+        return (f"{b.heating_fuel_kwh_entered:,.0f} kWh net (Heizwert, Hi) ÷ 0.903 = "
+                f"{b.heating_fuel_kwh:,.0f} kWh gross")
+    return f"{b.heating_fuel_kwh:,.0f} kWh gross (billed, Brennwert, Hs): not converted"
 
 
 def tariff_status_text(b: GermanBuilding) -> str:

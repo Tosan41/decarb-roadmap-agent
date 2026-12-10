@@ -142,6 +142,8 @@ BUDGET_AMOUNTS_DE = {BudgetTier.LOW_COST: 50_000, BudgetTier.MODERATE: 150_000,
                      BudgetTier.AGGRESSIVE: 750_000, BudgetTier.DEEP_RETROFIT: float("inf")}
 
 # Spec §6 sample building — 1,500 m² office in Munich, built 1985
+GAS_SYSTEMS = (HeatingSystem.GAS_BOILER, HeatingSystem.GAS_CONDENSING)
+GAS_BASIS_LABELS = {"Billed, gross (Brennwert, Hs)": "gross", "Net (Heizwert, Hi)": "net"}
 TARIFF_CO2_LABELS = {"Excludes the CO₂ charge": "excluded",
                      "Already includes the CO₂ charge": "included",
                      "Not recorded": "not_recorded"}
@@ -198,6 +200,7 @@ DE_DEFAULTS: dict = {
     "de_co2_esc":     10.0,
     "de_tariff_co2":  "Excludes the CO₂ charge",
     "de_tariff_co2_price": None,
+    "de_gas_basis":   "Billed, gross (Brennwert, Hs)",
     "de_budget_mode":    "none",      # "none" = no budget limit | "set" = gross budget below
     "de_capital_budget": None,
     "de_budget_phases":  "Phase 1 only (near-term, default)",
@@ -395,7 +398,12 @@ def render_building_form(S, section, fh) -> None:
                "electricity total above.")
         elif heat != HeatingSystem.HEAT_PUMP:
             st.number_input(fuel_kwh_label(heat), min_value=0, step=1_000, key="de_fuel_kwh")
-            fh("Space heating + hot water. For gas, use the kWh on the bill (Brennwert).")
+            fh("Space heating + hot water.")
+            if heat in GAS_SYSTEMS:
+                st.selectbox("Basis of the gas kWh", list(GAS_BASIS_LABELS), key="de_gas_basis")
+                fh("Gas bills use gross kWh (Brennwert, Hs). Net kWh (Heizwert, Hi) are converted once "
+                   "(÷ 0.903). Emissions: 0.1814 kg CO₂ per billed kWh (EBeV 2030 Annex 2). Enter the "
+                   "fuel price per billed kWh.")
         else:
             fh("Heat pump electricity is included in the electricity figure above.")
     with e2:
@@ -573,6 +581,8 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         electricity_kwh=float(S["de_elec_kwh"]),
         heating_system=heat,
         heating_fuel_kwh=0.0 if heat == HeatingSystem.HEAT_PUMP else float(S["de_fuel_kwh"]),
+        gas_input_basis=(GAS_BASIS_LABELS.get(S.get("de_gas_basis"), "gross")
+                         if heat in GAS_SYSTEMS else "gross"),
         electricity_rate=float(S["de_elec_rate"]),
         heating_fuel_rate=float(S["de_dh_rate"] if heat == HeatingSystem.DISTRICT_HEATING
                                 else S["de_fuel_rate"]),

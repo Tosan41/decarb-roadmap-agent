@@ -132,8 +132,13 @@ class GermanBuilding:
     electricity_kwh: float = 0.0
     heating_system: HeatingSystem = HeatingSystem.GAS_BOILER
     heating_fuel_kwh: float = 0.0      # 0 for heat pumps (their use is in electricity_kwh)
+    # Basis of the gas kWh as entered: "gross" (billed, Brennwert, Hs) or "net" (Heizwert, Hi).
+    # A net figure is converted once, below, so heating_fuel_kwh is always billed kWh;
+    # heating_fuel_kwh_entered keeps the original (and marks the conversion as done).
+    gas_input_basis: str = "gross"
+    heating_fuel_kwh_entered: Optional[float] = None
     electricity_rate: float = 0.28
-    heating_fuel_rate: float = 0.085
+    heating_fuel_rate: float = 0.085   # gas: per billed (Hs) kWh
     # Does heating_fuel_rate already contain the CO₂ charge (gas/oil/LPG)? "excluded" |
     # "included" | "not_recorded" (treated as excluded, and flagged). tariff_co2_price = the
     # €/t inside the tariff, if the bill states it.
@@ -206,6 +211,13 @@ class GermanBuilding:
             raise ValueError(f"area_m2 must be positive, got {self.area_m2}")
         if self.electricity_kwh < 0 or self.heating_fuel_kwh < 0:
             raise ValueError("energy consumption must be non-negative")
+        if self.gas_input_basis not in ("gross", "net"):
+            raise ValueError("gas_input_basis must be gross or net")
+        if self.gas_input_basis == "net" and self.heating_fuel_kwh_entered is None \
+                and self.is_germany and self.heating_carrier == "natural_gas":
+            from src.de.constants import GAS_HI_PER_HS
+            self.heating_fuel_kwh_entered = self.heating_fuel_kwh
+            self.heating_fuel_kwh = self.heating_fuel_kwh / GAS_HI_PER_HS
         if self.din_zone is not None and self.din_zone not in range(1, 16):
             raise ValueError(f"din_zone must be 1–15, got {self.din_zone}")
         if self.country is not None:
