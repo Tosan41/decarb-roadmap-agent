@@ -142,6 +142,10 @@ BUDGET_AMOUNTS_DE = {BudgetTier.LOW_COST: 50_000, BudgetTier.MODERATE: 150_000,
                      BudgetTier.AGGRESSIVE: 750_000, BudgetTier.DEEP_RETROFIT: float("inf")}
 
 # Spec §6 sample building — 1,500 m² office in Munich, built 1985
+TARIFF_CO2_LABELS = {"Excludes the CO₂ charge": "excluded",
+                     "Already includes the CO₂ charge": "included",
+                     "Not recorded": "not_recorded"}
+
 DE_DEFAULTS: dict = {
     "de_name":        "Bürogebäude München",
     "de_type":        TYPE_LABELS[0],
@@ -192,6 +196,8 @@ DE_DEFAULTS: dict = {
     "de_pop":         list(POP_LABELS)[0],
     "de_pathway":     WaermeplanPathway.UNKNOWN.value,
     "de_co2_esc":     10.0,
+    "de_tariff_co2":  "Excludes the CO₂ charge",
+    "de_tariff_co2_price": None,
     "de_budget_mode":    "none",      # "none" = no budget limit | "set" = gross budget below
     "de_capital_budget": None,
     "de_budget_phases":  "Phase 1 only (near-term, default)",
@@ -397,9 +403,20 @@ def render_building_form(S, section, fh) -> None:
                         format="%.3f", key="de_elec_rate")
         if heat not in (HeatingSystem.HEAT_PUMP, HeatingSystem.DISTRICT_HEATING,
                         HeatingSystem.ELECTRIC_RESISTANCE):
-            st.number_input("Fuel price (€/kWh, excl. CO₂ levy)", min_value=0.01, max_value=0.5,
+            st.number_input("Fuel price (€/kWh)", min_value=0.01, max_value=0.5,
                             step=0.005, format="%.3f", key="de_fuel_rate")
-            fh("The BEHG CO₂ levy (€55/t in 2026, ≈1.1 ct/kWh on gas) is added by the model.")
+            if heat != HeatingSystem.WOOD_PELLETS:
+                st.selectbox("Does this fuel price include the CO₂ charge?", list(TARIFF_CO2_LABELS),
+                             key="de_tariff_co2")
+                if S.get("de_tariff_co2") == "Already includes the CO₂ charge":
+                    st.number_input("CO₂ price inside the tariff (€/t, if the bill states it)",
+                                    min_value=0.0, max_value=500.0, step=5.0, key="de_tariff_co2_price",
+                                    placeholder="Optional")
+                    fh("Veridis will not add this charge again. If you give the amount, only later rises "
+                       "above it are added; if not, no CO₂ cost is added.")
+                else:
+                    fh("The BEHG CO₂ charge (€65/t in 2026) is added separately. German supply bills "
+                       "normally itemise it, so check yours.")
     if heat == HeatingSystem.DISTRICT_HEATING or S.get("de_dh_avail"):
         d1, d2 = st.columns(2)
         with d1:
@@ -559,6 +576,9 @@ def build_german_building(S, budget_tier: BudgetTier) -> GermanBuilding:
         electricity_rate=float(S["de_elec_rate"]),
         heating_fuel_rate=float(S["de_dh_rate"] if heat == HeatingSystem.DISTRICT_HEATING
                                 else S["de_fuel_rate"]),
+        fuel_tariff_co2=TARIFF_CO2_LABELS.get(S.get("de_tariff_co2"), "not_recorded"),
+        tariff_co2_price=(S.get("de_tariff_co2_price")
+                          if S.get("de_tariff_co2") == "Already includes the CO₂ charge" else None),
         district_heating_rate=float(S["de_dh_rate"]),
         district_heating_ef=float(S["de_dh_ef"]),
         district_heating_available=bool(S.get("de_dh_avail")),

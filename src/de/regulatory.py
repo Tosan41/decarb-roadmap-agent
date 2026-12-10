@@ -285,8 +285,8 @@ METHODOLOGY_REFERENCES = [
                "eligible cost, heat pumps 30% base + bonuses, max 70%."),
     ("UBA emission factors", "Grid electricity 0.380, natural gas 0.201, heating oil 0.266 "
                              "kg CO₂/kWh; district heating uses the local network factor."),
-    ("BEHG / ETS2", "National CO₂ price €55/t in 2026, escalated per year in the financial "
-                    "model."),
+    ("BEHG / ETS2", "National CO₂ price: BEHG §10 corridor €55–65/t for 2026 and 2027 (all 2026 "
+                    "auctions cleared at €65). From 2028 EU ETS 2, modelled as an assumed yearly rise."),
     ("Wärmeplanungsgesetz", "Municipal heat plans: >100k inhabitants by 30 Jun 2026, others by "
                             "30 Jun 2028 (§4). Three facts are reported separately: plan "
                             "published (§23; no external legal effect), site in a designated "

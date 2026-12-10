@@ -154,7 +154,7 @@ class BudgetAdapter:
 PRIORITISATION_METHOD = (
     "Gross-cost budget ({incentives} excluded) applied to {period}. Bundles ranked by marginal "
     "abatement cost, lowest first (negative MAC = pays for itself over its life): bundle MAC = "
-    "−ΣNPV ÷ Σ(annual tCO₂e × useful life) from the full-roadmap figures. A measure is bought "
+    "−ΣNPV ÷ Σ(annual tCO₂e × useful life) from the full-roadmap figures{ranking}. A measure is bought "
     "together with every unfunded prerequisite/companion; a bundle that exceeds the remaining "
     "budget is deferred whole and the next bundle is tried. {scope}Funded savings are "
     "recalculated from the baseline with only the funded measures, stacked sequentially in the "
@@ -166,7 +166,8 @@ def _bundle_mac(records: list[AppliedECM]) -> float:
     life_co2 = sum(a.annual_co2_savings_tons * a.ecm.useful_life_years for a in records)
     if life_co2 <= 0.1:
         return NO_MAC
-    return -sum(a.npv for a in records) / life_co2
+    # DE: NPV on a fixed reference CO₂ path, so a carbon assumption cannot change the package
+    return -sum(a.npv if a.ranking_npv is None else a.ranking_npv for a in records) / life_co2
 
 
 def budget_period(roadmap: DecarbRoadmap, n: int) -> tuple[str, int, int]:
@@ -192,7 +193,7 @@ def build_funded_package(
     ctxs = adapter.contexts
 
     roadmap_rec = {(a.building.name, a.ecm.ecm_id): a for a in roadmap.all_ecms}
-    order = {k: i for i, k in enumerate(roadmap_rec)}
+    order = {k: i for i, k in enumerate(sorted(roadmap_rec, key=lambda k: _bundle_mac([roadmap_rec[k]])))}
     in_period = [k for k, a in roadmap_rec.items() if a.recommended_phase <= budget_phases]
 
     funded_ids: dict[str, set[str]] = {b: set() for b in ctxs}
@@ -327,6 +328,8 @@ def build_funded_package(
         target_gap_t=round(gap, 4),
         prioritisation_method=PRIORITISATION_METHOD.format(
             period=period, incentives=adapter.incentive_label,
+            ranking=(", with NPV on a fixed reference CO₂ path so that carbon-price settings do not "
+                     "change which measures are funded" if cur == "€" else ""),
             scope=("Portfolio mode: one shared budget, bundles compete across buildings. "
                    if multi else "")),
         budget_phases=budget_phases,

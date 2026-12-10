@@ -56,8 +56,8 @@ def _phase_rows(rm, n):
 class TestStructure:
     def test_sheets_names_charts(self, path):
         wb = load_workbook(path)
-        # Executive Summary (first, active) + Targets & Totals + 9 analysis sheets + coverage
-        assert len(wb.worksheets) == 12 and wb.worksheets[-1].title == "Coverage & Location"
+        # Executive Summary (first, active) + Targets & Totals + 11 analysis sheets + coverage
+        assert len(wb.worksheets) == 14 and wb.worksheets[-1].title == "Coverage & Location"
         assert wb.sheetnames[:3] == ["Executive Summary", "MAC Chart", "Glide Path Chart"]
         assert wb.active.title == "Executive Summary"
         assert [c.title for c in wb.chartsheets] == ["MAC Chart", "Glide Path Chart"]
@@ -126,7 +126,9 @@ class TestSavedValues:
                     assert saved is not None, f"{ws.title}!{c.coordinate} has no saved value"
                     got = val(ws.title, c.coordinate)
                     if isinstance(saved, (int, float)) and not isinstance(got, str):
-                        assert math.isclose(saved, float(got), rel_tol=1e-6, abs_tol=1e-6), \
+                        # the reconciliation saves the app's own unrounded results: equal to the displayed $1
+                        tol = 0.5 if ws.title == "Financial Reconciliation" else 1e-6
+                        assert math.isclose(saved, float(got), rel_tol=1e-6, abs_tol=tol), \
                             (ws.title, c.coordinate, saved, got)
                     elif saved != "#N/A":
                         assert str(saved) == str(got), (ws.title, c.coordinate, saved, got)
@@ -135,7 +137,7 @@ class TestSavedValues:
     def test_summary_headline_matches_the_app(self, roadmap, path):
         ws = load_workbook(path, data_only=True)["Executive Summary"]
         rows = {ws.cell(r, 1).value: [ws.cell(r, c).value for c in (3, 4)] for r in range(1, ws.max_row + 1)}
-        assert rows["Gross capex"][1] == pytest.approx(roadmap.total_installed_cost, abs=1)
+        assert rows["Gross installed capex"][1] == pytest.approx(roadmap.total_installed_cost, abs=1)
         assert rows["Annual energy cost savings"][1] == pytest.approx(roadmap.total_annual_savings, rel=0.002)
         assert rows["Remaining planning-target gap"][1] == pytest.approx(roadmap.remaining_gap_tons, abs=0.06)
         assert rows["Scenario ID (RE Procurement handoff)"][0].startswith("—")      # no budget: phase 1

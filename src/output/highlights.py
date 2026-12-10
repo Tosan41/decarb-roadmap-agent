@@ -3,7 +3,7 @@ Portfolio financial highlights for the executive memo (both locales).
 
 20-year NPV: investments in each measure's implementation year and savings over
 its useful life, discounted to the base year at the portfolio discount rate.
-For Germany, savings include the BEHG/ETS2 CO₂ levy at each year's price.
+For Germany, savings include the CO₂ cost added to the tariff at each year's price.
 """
 
 from __future__ import annotations
@@ -39,15 +39,10 @@ def _flow(e, year: int, portfolio) -> float:
     if hasattr(e, "energy_delta_kwh"):          # German measure
         from src.de.financial import annual_savings_eur
         gross, _ = annual_savings_eur(e.energy_delta_kwh, e.building, year,
-                                      portfolio.co2_price_escalation_eur,
+                                      portfolio.regulatory_escalation,
                                       e.pv_export_kwh, e.feed_in_eur_per_kwh)
         return gross - e.annual_maintenance
     return e.annual_cost_savings - e.annual_maintenance
-
-
-def _priced_t(delta_kwh: dict) -> float:
-    from src.de.constants import CO2_PRICED_CARRIERS, EF_KG_PER_KWH
-    return sum(delta_kwh.get(c, 0.0) * EF_KG_PER_KWH[c] for c in CO2_PRICED_CARRIERS) / 1000.0
 
 
 def compute_highlights(rm: DecarbRoadmap, horizon: int = 20,
@@ -69,15 +64,15 @@ def compute_highlights(rm: DecarbRoadmap, horizon: int = 20,
     energy = annual
     y0 = max(as_of.year, p.base_year)
     if de:
-        from src.de.constants import co2_price_eur_per_t
-        esc = p.co2_price_escalation_eur
+        from src.de.normalization import carrier_totals, site_carbon_levy
+        esc = p.regulatory_escalation
+        saved = lambda y: sum(site_carbon_levy(e.energy_delta_kwh, e.building, y, esc)  # noqa: E731
+                              for e in rm.all_ecms)
         energy = annual - sum(e.co2_cost_savings_yr1_eur for e in rm.all_ecms)
-        saved_t = sum(_priced_t(e.energy_delta_kwh) for e in rm.all_ecms)
-        levy_now = saved_t * co2_price_eur_per_t(as_of.year, esc)
-        levy_target = saved_t * co2_price_eur_per_t(p.target_year, esc)
-        from src.de.normalization import carrier_totals
-        base_t = sum(_priced_t(carrier_totals(n.end_use_kwh)) for n in rm.normalized_buildings)
-        no_action = sum(base_t * co2_price_eur_per_t(y, esc) for y in range(y0, p.target_year + 1))
+        levy_now, levy_target = saved(as_of.year), saved(p.target_year)
+        by_name = {b.name: b for b in p.buildings}
+        no_action = sum(site_carbon_levy(carrier_totals(n.end_use_kwh), by_name[n.building_name], y, esc)
+                        for n in rm.normalized_buildings for y in range(y0, p.target_year + 1))
 
     return Highlights(
         gross_investment=rm.total_installed_cost,

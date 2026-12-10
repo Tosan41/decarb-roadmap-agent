@@ -257,6 +257,7 @@ def _applied_from_delta(base: AppliedECM, delta: dict[str, float], b: BuildingPr
                   annual_energy_savings_kbtu=round(kbtu, 2),
                   annual_energy_savings_pct=round(kbtu / max(n.total_kbtu, 1) * 100, 2),
                   annual_cost_savings=round(usd),
+                  annual_cost_savings_exact=usd,
                   annual_co2_savings_tons=round(s1 + s2, 4),
                   scope1_co2_savings_tons=round(s1, 4),
                   scope2_co2_savings_tons=round(s2, 4),

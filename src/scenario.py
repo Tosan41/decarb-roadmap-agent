@@ -22,6 +22,15 @@ def _sites(rm) -> list:
     return ld.get("site_objects") or list(rm.portfolio.buildings)
 
 
+def _financials(rm) -> dict:
+    """Capex, base case, carbon effect and the carbon assumptions behind them (src/carbon.py)."""
+    from src import carbon
+    fc = carbon.funded_case(rm)
+    return {"full_roadmap": carbon.full_case(rm).to_dict(),
+            "funded_package": None if fc is None else fc.to_dict(),
+            "carbon_assumptions": [vars(a) for a in carbon.carbon_assumptions(rm)]}
+
+
 def scenario_record(rm) -> dict:
     ld = rm.locale_details or {}
     port = rm.portfolio
@@ -64,6 +73,7 @@ def scenario_record(rm) -> dict:
             "discount_rate": port.discount_rate,
             "capital_budget": port.capital_budget,
         },
+        "financials": _financials(rm),
         "exchange_rates": ld.get("fx_rates", []),
         "sites": sites,
         "rollup": {

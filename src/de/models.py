@@ -134,6 +134,11 @@ class GermanBuilding:
     heating_fuel_kwh: float = 0.0      # 0 for heat pumps (their use is in electricity_kwh)
     electricity_rate: float = 0.28
     heating_fuel_rate: float = 0.085
+    # Does heating_fuel_rate already contain the CO₂ charge (gas/oil/LPG)? "excluded" |
+    # "included" | "not_recorded" (treated as excluded, and flagged). tariff_co2_price = the
+    # €/t inside the tariff, if the bill states it.
+    fuel_tariff_co2: str = "not_recorded"
+    tariff_co2_price: Optional[float] = None
     district_heating_rate: float = 0.115
     district_heating_ef: float = 0.150  # kg CO₂/kWh of the local network
     # User-stated: a network connection is available at the site. Without an operator
@@ -214,6 +219,10 @@ class GermanBuilding:
             raise ValueError("num_units must be at least 1 when given")
         if self.window_type not in ("single", "double", "triple"):
             raise ValueError(f"window_type must be single/double/triple, got {self.window_type!r}")
+        if self.fuel_tariff_co2 not in ("excluded", "included", "not_recorded"):
+            raise ValueError("fuel_tariff_co2 must be excluded, included or not_recorded")
+        if self.tariff_co2_price is not None and self.tariff_co2_price < 0:
+            raise ValueError("tariff_co2_price must be non-negative")
         if self.heating_system_basis not in HEATING_BASIS:
             raise ValueError(f"heating_system_basis must be one of {HEATING_BASIS}")
         if self.heat_pump_source is not None and self.heat_pump_source not in HEAT_PUMP_SOURCES:

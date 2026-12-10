@@ -64,7 +64,7 @@ def decision_line(rm, fp, money: Callable[[float], str], incentives: str) -> str
     if fp is not None:
         share = _share(rm, fp.funded_scope1_t, fp.funded_scope2_t)
         return (f"Decision at hand: approve the funded package — {len(fp.funded_measures)} measures, "
-                f"{money(fp.total_gross_cost)} gross ({money(fp.net_cost_after_grants)} net if {incentives} "
+                f"{money(fp.total_gross_cost)} gross capex ({money(fp.net_cost_after_grants)} net if {incentives} "
                 f"are realised) within the {money(fp.budget_gross)} budget for {fp.budget_period}. It cuts "
                 f"{fp.funded_co2_savings_t:,.1f} tCO₂e/yr ({share:.0%} of the planning target) and leaves "
                 f"{fp.target_gap_t:,.1f} tCO₂e/yr to close." + tail)

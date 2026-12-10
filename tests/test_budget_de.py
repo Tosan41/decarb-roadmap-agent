@@ -242,7 +242,8 @@ class TestOutputsAgree:
         es = wb["Targets & Totals"]
         labels = [es[f"A{r}"].value for r in range(1, es.max_row + 1)]
         assert any(str(v).startswith("Budget Scenario") for v in labels)
-        row = labels.index("Funded gross cost") + 1
+        # last match: the budget-scenario block (the full roadmap uses the same term above it)
+        row = len(labels) - labels[::-1].index("Gross installed capex")
         assert es[f"B{row}"].value == f"='{FP}'!B6"
 
     def test_workbook_values_match(self, rm50, workbook):
@@ -279,7 +280,7 @@ class TestOutputsAgree:
         text = "\n".join(captured)
         fp = rm50.funded_package
         assert (f"Within your €50,000 budget, {len(fp.funded_measures)} measures can be implemented "
-                f"for €{fp.total_gross_cost:,.0f} gross cost") in text
+                f"for €{fp.total_gross_cost:,.0f} gross capex") in text
         assert f"€{fp.total_estimated_grants:,.0f} in BEG/iSFP grants" in text
         assert "Grant eligibility requires verification" in text
         assert f"remaining {fp.target_gap_t:,.1f} tCO₂e gap requires the full roadmap" in text
@@ -321,8 +322,8 @@ class TestOutputsAgree:
         assert any(e.label.startswith("Funded Package (€50,000 budget)") for e in at.expander)
         assert any(e.label.startswith("Phase 1:") for e in at.expander)   # full roadmap still shown
         metrics = {m.label: m.value for m in at.metric}
-        assert metrics["Funded gross cost"] == f"€{fp.total_gross_cost:,.0f}"
-        assert metrics["Estimated grants (separate)"] == f"€{fp.total_estimated_grants:,.0f}"
+        assert metrics["Gross installed capex"] == f"€{fp.total_gross_cost:,.0f}"
+        assert metrics["Estimated incentives"] == f"€{fp.total_estimated_grants:,.0f}"
         # Same Munich building/measures as the library run → same selection
         assert [a.ecm.ecm_id for a in fp.funded_measures] == \
                [a.ecm.ecm_id for a in rm50.funded_package.funded_measures]

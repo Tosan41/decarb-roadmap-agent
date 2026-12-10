@@ -19,7 +19,8 @@ import tempfile
 from datetime import date
 from typing import Optional
 
-from src.locale_profile import profile_for
+from src import carbon
+from src.locale_profile import GROSS_LABEL, profile_for
 from src.models import DecarbRoadmap, Locale
 from src.output import palette as P
 from src.output.highlights import compute_highlights
@@ -178,7 +179,7 @@ class _Doc:
         yy = top - 0.5
         for k, v in rows:
             self._txt(M + 0.18, yy, k, 8.3, P.MUTED)
-            self._txt(M + 2.0, yy, v, 8.6, P.NAVY, "bold")
+            self._txt(M + 2.9, yy, v, 8.2, P.NAVY, "bold")
             yy -= 0.25
         self.y = top - h - 0.25
 
@@ -304,7 +305,7 @@ def _phase_meaning(rm, lp) -> str:
     if p1 and p1.ecms:
         out.append(
             f"Phase 1 delivers the best return: {len(p1.ecms)} measures costing "
-            f"{_compact(lp, p1.total_net_cost)} net that cut {p1.total_co2_reduction_tons:,.0f} "
+            f"{_compact(lp, p1.total_installed_cost)} gross that cut {p1.total_co2_reduction_tons:,.0f} "
             f"tCO₂e/yr with a {_yr_adj(p1.phase_simple_payback)} payback. These are low-risk "
             "operational and low-disruption improvements that can be approved now.")
     p2 = ph.get(2)
@@ -331,7 +332,7 @@ def _phase_meaning(rm, lp) -> str:
             out.append(
                 f"Phase 3 replaces fossil heating ({conv[0].ecm.name.lower()}, "
                 f"{conv[0].implementation_year}), removing most remaining Scope 1 emissions; "
-                "its economics depend on the rising CO₂ price and available subsidies.")
+                "its economics depend on the CO₂ price and available subsidies.")
         else:
             out.append(f"Phase 3 completes the deep-retrofit measures ({len(p3.ecms)} measures).")
     return " ".join(out)
@@ -349,8 +350,8 @@ def _mac_meaning(rm, lp) -> str:
         f"{len(neg)} of {len(ecms)} measures have a negative abatement cost — they save more "
         f"than they cost over their lifetime — and deliver {share:.0f}% of the CO₂ reduction. "
         f"The bars to the right cost money per tonne abated (highest: {worst.ecm.name}, "
-        f"{lp.money(worst.mac)}/t); they are justified by the carbon price trajectory, target "
-        "commitments and asset value rather than energy savings alone.")
+        f"{lp.money(worst.mac)}/t); they need a case beyond energy savings: target "
+        "commitments, asset value or a carbon price. " + lp.carbon_price_note)
 
 
 def _target_meaning(rm) -> str:
@@ -600,8 +601,8 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
     multi = len(rm.portfolio.buildings) > 1
     doc.section(f"Budget scenario — {fp.budget_period}")
     doc.para(f"Within your {m(fp.budget_gross)} budget, {len(fp.funded_measures)} measures can be "
-             f"implemented for {m(fp.total_gross_cost)} gross cost "
-             f"({m(max(fp.headroom, 0))} headroom). The budget is a gross ceiling; savings below "
+             f"implemented for {m(fp.total_gross_cost)} gross capex "
+             f"({m(max(fp.headroom, 0))} headroom). The gross budget is tested against gross capex; savings below "
              "are recalculated for this package alone, stacked sequentially, so they are lower "
              "than the full roadmap's.", color=P.NAVY)
     if fp.planning_note:
@@ -613,14 +614,14 @@ def _budget_scenario(doc: "_Doc", rm, lp) -> None:
                  m(a.installed_cost), f"{fp.energy_of(a):,.0f}",
                  f"{a.annual_co2_savings_tons:,.2f}"]
                 for a in fp.funded_measures]
-        doc.table(["Funded measure", "Gross cost", f"{fp.energy_unit.split('/')[0]}/yr saved",
+        doc.table(["Funded measure", "Gross capex", f"{fp.energy_unit.split('/')[0]}/yr saved",
                    "tCO₂e/yr"], rows,
                   [0, 3.7, 4.95, 6.2],
                   total=["TOTAL", m(fp.total_gross_cost), f"{fp.funded_energy_savings:,.0f}",
                          f"{fp.funded_co2_savings_t:,.2f}"])
     kind = "Grant" if lp.is_de else "Incentive"
     doc.para(f"These measures may qualify for {m(fp.total_estimated_grants)} in "
-             f"{fp.incentive_label}, reducing net cost to {m(fp.net_cost_after_grants)}. "
+             f"{fp.incentive_label}. Net capex if incentives are realised: {m(fp.net_cost_after_grants)}. "
              f"{kind} eligibility requires verification — see Next Steps.")
     pct = min(fp.target_achieved_pct, 100.0)
     if fp.target_gap_t > 0:
@@ -664,8 +665,8 @@ def _next_steps(rm, lp, today: date) -> list[str]:
                     steps.append(f"Book the GModG §60b heating inspection and optimisation at "
                                  f"{d['building']} (due by {st_['year']}; covered by H04).")
         if p1 and p1.ecms:
-            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
-                         f"{_yr_adj(p1.phase_simple_payback)} payback) — operational and low-disruption "
+            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_installed_cost)} gross capex, "
+                         f"{_yr_adj(p1.phase_simple_payback)} payback on net capex) — operational and low-disruption "
                          "improvements that need no structural work.")
         if bds:
             steps.append("Engage a BAFA-listed Energieeffizienz-Experte to prepare the BEG applications "
@@ -713,8 +714,8 @@ def _next_steps(rm, lp, today: date) -> list[str]:
                          "not assessed.")
     else:
         if p1 and p1.ecms:
-            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_net_cost)} net, "
-                         f"{_yr_adj(p1.phase_simple_payback)} payback) — low-risk operational improvements.")
+            steps.append(f"Approve the Phase 1 measures ({_compact(lp, p1.total_installed_cost)} gross capex, "
+                         f"{_yr_adj(p1.phase_simple_payback)} payback on net capex) — low-risk operational improvements.")
         steps.append("Apply for utility rebates and confirm IRA tax-credit eligibility before "
                      "procurement — most rebates require pre-approval.")
         fp = getattr(rm, "funded_package", None)
@@ -746,6 +747,37 @@ def generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     # rendered as mathtext and the dollar signs swallowed
     with matplotlib.rc_context({"text.parse_math": False}):
         return _generate_exec_memo(roadmap, output_path, as_of)
+
+
+def _carbon_section(doc: "_Doc", rm, lp) -> None:
+    """Base result, carbon effect and the assumptions behind it (src/carbon.py)."""
+    port = rm.portfolio
+    icp = port.internal_carbon is not None
+    doc.section("How carbon cost affects the financial case")
+
+    def cell(v, kind, change):
+        if v is None:
+            return "N/A"
+        if kind == "years":
+            if change and abs(v) < 0.05:
+                return "0.0 yr"
+            return f"{v:+.1f} yr" if change else ("> 50 yr" if v >= 50 else f"{v:.1f} yr")
+        v = round(v)
+        return ("+" if change and v > 0 else "") + lp.money(v)
+    heads = ["", "Base case", "Add: CO₂ cost", "Financial case"] + (["Add: internal", "With sensitivity"] if icp else [])
+    xs = [0, 2.3, 3.2, 4.1, 5.0, 6.1] if icp else [0, 2.8, 4.1, 5.4]
+    for title, c in (("Funded package", carbon.funded_case(rm)), ("Full roadmap", carbon.full_case(rm))):
+        if c is None:
+            continue
+        doc.para(title + ":", size=8.5, color=P.NAVY)
+        doc.table(heads, [[lab] + [cell(v[i], kind, i in (1, 3)) for i in range(len(heads) - 1)]
+                          for lab, kind, v in c.rows(port.target_year)], xs)
+    doc.para("Base case: tariffs as entered. Payback is net capex ÷ year-1 savings; NPV is over measure lives, after "
+             "maintenance. Carbon prices do not change energy, emissions or the MWh to procure."
+             + (" The internal price is a planning sensitivity, not part of the financial case." if icp else ""),
+             size=8, color=P.MUTED)
+    for a in carbon.carbon_assumptions(rm):
+        doc.para(f"• {a.item}: {a.value} [{a.status}]" + (f". {a.source}" if a.source else ""), size=7.8, color=P.MUTED)
 
 
 def _handoff_note(rm) -> str:
@@ -785,28 +817,24 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
               f"{port.target_year} target  ·  {len(port.buildings)} building(s)")
 
     # ── Financial highlights ──────────────────────────────────────────
-    rows = [
-        ("Total investment",
-         f"{_compact(lp, hl.gross_investment)} gross → {_compact(lp, hl.net_investment)} net "
-         f"(after {lp.incentive_name})"),
-    ]
-    if de:
-        rows.append(("Annual savings",
-                     f"{_compact(lp, hl.energy_savings)}/yr energy + "
-                     f"{_compact(lp, hl.levy_avoided_now)}/yr CO₂ levy avoided"))
-        rows.append(("CO₂ levy avoided, rising",
-                     f"{_compact(lp, hl.levy_avoided_target)}/yr by {port.target_year} as the CO₂ "
-                     "price increases"))
-    else:
-        rows.append(("Annual savings", f"{_compact(lp, hl.annual_savings_yr1)}/yr energy cost"))
+    fc, ff = carbon.full_case(rm), carbon.funded_case(rm)
+    pb = lambda c: "N/A" if c.payback() is None else _yrs(c.payback())          # noqa: E731
+    rows = []
+    for title, c in ((("Funded package", ff),) if ff else ()) + (("Full roadmap", fc),):
+        rows += [(f"{title}: {GROSS_LABEL.lower()}", lp.money(c.gross)),
+                 (f"{title}: estimated incentives",
+                  f"{lp.money(c.incentives)}  →  net if realised {lp.money(c.net)}")]
     rows += [
-        ("Portfolio simple payback", _yrs(hl.simple_payback_years)),
-        (f"{hl.horizon_years}-year NPV at {port.discount_rate * 100:.0f}%", _compact(lp, hl.npv_20yr)),
+        ("Full roadmap: annual savings, year 1",
+         f"{lp.money(fc.annual)} = {lp.money(fc.annual_base)} energy + {lp.money(fc.annual_reg)} CO₂ cost avoided"
+         if de else f"{lp.money(fc.annual)} energy cost"),
+        ("Full roadmap: payback on net capex", pb(fc)),
+        (f"Full roadmap: NPV over measure lives, {port.discount_rate * 100:g}%", lp.money(fc.npv)),
     ]
-    if de:
+    if de and port.carbon_cost_enabled and round(hl.co2_cost_no_action):
         rows.append(("CO₂ cost without action",
                      f"{_compact(lp, hl.co2_cost_no_action)} cumulative {hl.exposure_from}–"
-                     f"{hl.exposure_to} (€55/t rising €{port.co2_price_escalation_eur:.0f}/t per year)"))
+                     f"{hl.exposure_to} (cost added to tariffs as entered)"))
     doc.kv_box("FINANCIAL HIGHLIGHTS", rows)
     handoff = _handoff_note(rm)
     if handoff:
@@ -830,18 +858,22 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
                    f"Scope 1 ({lp.scope1_label}) / Scope 2", P.SLATE))
     doc.kpis(kp)
 
+    _carbon_section(doc, rm, lp)
+
     # ── Phase summary + MAC ───────────────────────────────────────────
     doc.section("Phase summary")
     prows, dots = [], []
     for p in rm.phases:
+        c = carbon.financial_case(p.ecms, port)
         prows.append([p.phase_name, f"{p.start_year}–{p.end_year}", str(len(p.ecms)),
-                      lp.money(p.total_net_cost), f"{p.total_co2_reduction_tons:,.0f}",
-                      _yrs(p.phase_simple_payback).replace(" years", " yr")])
+                      lp.money(c.gross), lp.money(c.incentives), lp.money(c.net),
+                      f"{p.total_co2_reduction_tons:,.0f}", pb(c).replace(" years", " yr")])
         dots.append(P.PHASE.get(p.phase_number))
-    doc.table(["Phase", "Years", "ECMs", "Net cost", "CO₂ t/yr", "Payback"], prows,
-              [0, 2.2, 3.0, 3.6, 4.9, 6.0], dots=dots,
-              total=["TOTAL", "", str(len(rm.all_ecms)), lp.money(rm.total_net_cost),
-                     f"{rm.total_co2_reduction_tons:,.0f} ({red_pct:.0f}%)", ""])
+    doc.table(["Phase", "Years", "ECMs", "Gross capex", "Est. incentives", "Net if realised",
+               "CO₂ t/yr", "Payback"], prows,
+              [0, 1.75, 2.5, 3.0, 3.85, 4.85, 5.8, 6.45], dots=dots,
+              total=["TOTAL", "", str(len(rm.all_ecms)), lp.money(fc.gross), lp.money(fc.incentives),
+                     lp.money(fc.net), f"{rm.total_co2_reduction_tons:,.0f}", pb(fc).replace(" years", " yr")])
     doc.callout("means", _phase_meaning(rm, lp))
     if getattr(rm, "funded_package", None) is not None:
         _budget_scenario(doc, rm, lp)
@@ -913,7 +945,7 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
     assume = ([
         f"Energy balance: DIN V 18599; EPC classes A+–H; GEG Anlage 4 primary energy factors",
         "Emission factors (UBA): grid 0.380, gas 0.201, oil 0.266 kg CO₂/kWh",
-        f"CO₂ price: €55/t in 2026, +€{port.co2_price_escalation_eur:.0f}/t per year (capped €200/t)",
+        "CO₂ cost: see 'How carbon cost affects the financial case'",
         "Funding: BEG EM (BAFA/KfW) deducted; iSFP +5% only on eligible cost above €30,000 (from 21 Jul 2026)",
         f"Discount rate {port.discount_rate * 100:.0f}%; useful life per measure (VDI 2067-based)",
         "Savings stacked sequentially (phase, then MAC); heat pumps at SCOP 3.0 (≤55 °C) / 2.5",
@@ -922,7 +954,7 @@ def _generate_exec_memo(roadmap: DecarbRoadmap, output_path: str,
         "Benchmark: ASHRAE 90.1-2022 / CBECS 2018",
         "Emission factors: EPA eGRID 2022 subregions; gas 0.00531 tCO₂e/therm",
         "Cost basis: RSMeans 2024 regional cost factors",
-        f"Discount rate {port.discount_rate * 100:.0f}%; 15-year NPV; useful life per measure",
+        f"Discount rate {port.discount_rate * 100:.0f}%; NPV over each measure's useful life",
         "IRA: 30% ITC for solar PV, ASHP, GSHP, HPWH",
         "Interaction effects: compound reduction on shared end uses",
     ])

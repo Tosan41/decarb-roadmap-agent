@@ -10,7 +10,7 @@ Scope 2 (electricity + district heat).
 from __future__ import annotations
 
 from src.de.constants import (
-    CO2_PRICED_CARRIERS, EF_KG_PER_KWH, END_USE_PROFILES, GEG_REFERENCE_PRIMARY_OFFICE,
+    CO2_PRICE_DEFAULT_ESCALATION, CO2_PRICED_CARRIERS, EF_KG_PER_KWH, END_USE_PROFILES, GEG_REFERENCE_PRIMARY_OFFICE,
     PRIMARY_ENERGY_FACTORS, REFERENCE_ZONE, RESIDENTIAL_TYPES, SCOPE1_CARRIERS, co2_price_eur_per_t, epc_class,
 )
 from src.de.climate import zone_hdd
@@ -46,7 +46,7 @@ def emission_factor(carrier: str, building: GermanBuilding) -> float:
 
 
 def carrier_price(carrier: str, building: GermanBuilding) -> float:
-    """Price per kWh excl. CO₂ levy. Elsewhere than Germany: site-supplied tariff only."""
+    """Price per kWh as entered (GermanBuilding.fuel_tariff_co2 records whether a CO₂ charge is inside). Elsewhere than Germany: site-supplied tariff only."""
     if not building.is_germany:
         v = building.local_inputs.tariff(carrier)
         if v is None:
@@ -118,23 +118,73 @@ def primary_energy_kwh(totals: dict[str, float]) -> float:
     return sum(kwh * PRIMARY_ENERGY_FACTORS[c] for c, kwh in totals.items())
 
 
-def site_carbon_levy(totals: dict[str, float], building: GermanBuilding, year: int,
-                     escalation: float | None = None) -> float:
-    """CO₂ price on fossil heating fuels. Germany: BEHG path. Elsewhere: a site-supplied
-    flat price, if any (otherwise not assessed = 0)."""
-    if building.is_germany:
-        price = co2_price_eur_per_t(year) if escalation is None else co2_price_eur_per_t(year, escalation)
-        return sum(totals.get(c, 0.0) * EF_KG_PER_KWH[c] / 1000.0 * price for c in CO2_PRICED_CARRIERS)
-    cp = building.local_inputs.carbon_price_value()
-    if cp is None:
+def _charged_fuel(b: GermanBuilding) -> bool:
+    return b.heating_carrier in CO2_PRICED_CARRIERS
+
+
+def tariff_status_text(b: GermanBuilding) -> str:
+    """The recorded CO₂ status of the site's fuel tariff and what the model does with it."""
+    if not _charged_fuel(b):
+        return "No gas, oil or LPG tariff: no CO₂ cost applies"
+    if b.fuel_tariff_co2 == "included":
+        if b.tariff_co2_price is None:
+            return ("Already includes the CO₂ charge (amount not recorded): none added, "
+                    "and future rises are not modelled")
+        return (f"Already includes the CO₂ charge at €{b.tariff_co2_price:g}/t: "
+                "only the price above that is added")
+    if b.fuel_tariff_co2 == "excluded":
+        return "Excludes the CO₂ charge: added separately"
+    return "Not recorded: treated as excluding the CO₂ charge. Check the bill"
+
+
+def added_carbon_price(b: GermanBuilding, year: int, escalation: float | None) -> float:
+    """€/t to add to the site's fuel tariff. ``escalation`` None = carbon cost switched off.
+    A charge already inside the tariff is never added again."""
+    if escalation is None:
         return 0.0
-    return sum(totals.get(c, 0.0) * emission_factor(c, building) / 1000.0 * cp
+    if not b.is_germany:
+        return b.local_inputs.carbon_price_value() or 0.0
+    path = co2_price_eur_per_t(year, escalation)
+    if b.fuel_tariff_co2 == "included" and _charged_fuel(b):
+        return 0.0 if b.tariff_co2_price is None else max(0.0, path - b.tariff_co2_price)
+    return path
+
+
+def carbon_price_already_paid(b: GermanBuilding, year: int, escalation: float | None) -> float:
+    """€/t a tonne of charged fuel already carries in the financial case: the charge inside
+    the tariff plus what the model adds."""
+    inside = 0.0
+    if b.is_germany and b.fuel_tariff_co2 == "included" and _charged_fuel(b):
+        inside = (b.tariff_co2_price if b.tariff_co2_price is not None
+                  else co2_price_eur_per_t(year, 0.0))
+    return inside + added_carbon_price(b, year, escalation)
+
+
+def reference_carbon_saving(totals: dict[str, float], b: GermanBuilding, year: int) -> float:
+    """Carbon cost on the fixed reference path used only to rank measures: the default
+    path, whatever the run's carbon assumptions and the tariff's recorded status."""
+    price = (co2_price_eur_per_t(year) if b.is_germany
+             else b.local_inputs.carbon_price_value() or 0.0)
+    return sum(totals[c] * emission_factor(c, b) / 1000.0 * price
+               for c in CO2_PRICED_CARRIERS if totals.get(c)) if price else 0.0
+
+
+def site_carbon_levy(totals: dict[str, float], building: GermanBuilding, year: int,
+                     escalation: float | None = CO2_PRICE_DEFAULT_ESCALATION) -> float:
+    """Carbon cost on fossil heating fuels that the tariff does not already contain.
+    Germany: BEHG / EU ETS 2 path. Elsewhere: a site-supplied flat price, if any.
+    ``escalation`` None = switched off."""
+    price = added_carbon_price(building, year, escalation)
+    if not price:
+        return 0.0
+    return sum(totals[c] * emission_factor(c, building) / 1000.0 * price
                for c in CO2_PRICED_CARRIERS if totals.get(c))
 
 
-def normalize_german_building(building: GermanBuilding, base_year: int) -> GermanNormalizedEnergy:
+def normalize_german_building(building: GermanBuilding, base_year: int,
+                              carbon_cost: bool = True) -> GermanNormalizedEnergy:
     if not building.is_germany:
-        return _normalize_screening_site(building)
+        return _normalize_screening_site(building, carbon_cost)
     area = building.area_m2
     end_use = end_use_by_carrier(building)
     totals = carrier_totals(end_use)
@@ -153,11 +203,8 @@ def normalize_german_building(building: GermanBuilding, base_year: int) -> Germa
     elec_t = totals.get("electricity", 0.0) * EF_KG_PER_KWH["electricity"] / 1000.0
     dh_t = totals.get("district_heating", 0.0) * building.district_heating_ef / 1000.0
 
-    co2_price = co2_price_eur_per_t(base_year)
-    levy = sum(
-        totals.get(c, 0.0) * EF_KG_PER_KWH[c] / 1000.0 * co2_price
-        for c in CO2_PRICED_CARRIERS
-    )
+    levy = site_carbon_levy(totals, building, base_year,
+                            CO2_PRICE_DEFAULT_ESCALATION if carbon_cost else None)
     cost = sum(kwh * carrier_price(c, building) for c, kwh in totals.items()) + levy
 
     cls, rating = epc_class(primary_eui)
@@ -218,7 +265,7 @@ def normalize_german_building(building: GermanBuilding, base_year: int) -> Germa
     )
 
 
-def _normalize_screening_site(building: GermanBuilding) -> GermanNormalizedEnergy:
+def _normalize_screening_site(building: GermanBuilding, carbon_cost: bool = True) -> GermanNormalizedEnergy:
     """Baseline for a European site outside Germany: energy, site-supplied factors and
     tariffs only. No primary-energy factors, climate zone or benchmark band (German
     references) — benchmarks are not assessed."""
@@ -230,7 +277,7 @@ def _normalize_screening_site(building: GermanBuilding) -> GermanNormalizedEnerg
     elec_t = totals.get("electricity", 0.0) * emission_factor("electricity", building) / 1000.0
     dh_t = (totals.get("district_heating", 0.0) * emission_factor("district_heating", building) / 1000.0
             if totals.get("district_heating") else 0.0)
-    levy = site_carbon_levy(totals, building, 0)
+    levy = site_carbon_levy(totals, building, 0, 0.0 if carbon_cost else None)
     cost = sum(kwh * carrier_price(c, building) for c, kwh in totals.items()) + levy
     sf = area * M2_TO_SF
     heat_fuel_kwh = 0.0 if building.heating_carrier == "electricity" else building.heating_fuel_kwh

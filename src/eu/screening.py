@@ -200,7 +200,7 @@ def analyze_screening_site(b, portfolio, db, as_of: date):
     if gaps:
         return None, None, {**base, "coverage": site_coverage(b, portfolio, baseline_gaps=gaps)}
 
-    norm = normalize_german_building(b, portfolio.base_year)
+    norm = normalize_german_building(b, portfolio.base_year, portfolio.carbon_cost_enabled)
     sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
     part = partition(sel.selected, set(sel.in_place), b)
     years, phases, sched_notes = schedule(sel.selected, portfolio.base_year, portfolio.target_year,
@@ -232,7 +232,7 @@ def analyze_screening_site(b, portfolio, db, as_of: date):
         "context": ctx,
         "co2_price_path": ({y: b.local_inputs.carbon_price_value()
                             for y in range(portfolio.base_year, portfolio.target_year + 1)}
-                           if cp else {}),
+                           if cp and portfolio.carbon_cost_enabled else {}),
     }
     return kept, norm, details
 

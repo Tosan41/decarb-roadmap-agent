@@ -12,6 +12,12 @@ from dataclasses import dataclass
 from src.models import Locale
 
 
+# One set of capex terms for app, memo and workbook
+GROSS_LABEL = "Gross installed capex"
+INCENTIVE_LABEL = "Estimated incentives"
+NET_LABEL = "Net capex if incentives are realised"
+
+
 @dataclass(frozen=True)
 class LocaleProfile:
     locale: Locale
@@ -19,7 +25,7 @@ class LocaleProfile:
     area_unit: str
     eui_unit: str
     incentive_name: str          # what "incentives" are called
-    incentive_note: str          # one-line explanation for net cost
+    incentive_note: str          # what the estimated incentives are
     scope1_label: str
     scope2_label: str
     benchmark_name: str
@@ -43,18 +49,18 @@ _PROFILES = {
     Locale.US: LocaleProfile(
         locale=Locale.US, currency="$", area_unit="sf", eui_unit="kBtu/sf",
         incentive_name="Incentives",
-        incentive_note="After IRA incentives and utility rebates",
+        incentive_note="IRA tax credits and utility rebates",
         scope1_label="gas", scope2_label="electricity",
         benchmark_name="CBECS 2018",
-        carbon_price_note="EPA social cost of carbon ($190/tCO₂e in 2024)",
+        carbon_price_note="MAC includes no carbon cost, so compare it directly with your internal carbon price.",
     ),
     Locale.DE: LocaleProfile(
         locale=Locale.DE, currency="€", area_unit="m²", eui_unit="kWh/m²",
         incentive_name="BEG subsidies",
-        incentive_note="After BEG subsidies (BAFA/KfW) and iSFP bonus",
+        incentive_note="BEG grants (BAFA/KfW) and iSFP bonus",
         scope1_label="on-site combustion", scope2_label="electricity + district heat",
         benchmark_name="EPC class / GEG Referenzgebäude",
-        carbon_price_note="BEHG CO₂ price (€55/t in 2026, rising toward ETS2)",
+        carbon_price_note="MAC is already net of the CO₂ cost in the financial case, so do not subtract that cost again.",
     ),
 }
 

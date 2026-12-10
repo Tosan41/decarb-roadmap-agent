@@ -171,9 +171,10 @@ class TestBenchmarking:
 
 class TestFinancial:
     def test_co2_price_path(self):
-        assert co2_price_eur_per_t(2026) == 55
+        assert co2_price_eur_per_t(2026) == co2_price_eur_per_t(2027) == 65
         assert co2_price_eur_per_t(2030) == 95
-        assert co2_price_eur_per_t(2030, escalation=0) == 55
+        assert co2_price_eur_per_t(2030, escalation=0) == 65
+        assert co2_price_eur_per_t(2020) == 0 and co2_price_eur_per_t(2025) == 55
         assert co2_price_eur_per_t(2100) == 200
 
     def test_beg_deducted_from_net_cost(self, roadmap):
