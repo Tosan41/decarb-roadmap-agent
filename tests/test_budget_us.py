@@ -247,7 +247,7 @@ class TestOutputsAgree:
         fp = rm150.funded_package
         assert f"Budget scenario — {fp.budget_period}" in t
         assert (f"Within your $150,000 budget, {len(fp.funded_measures)} measures can be "
-                f"implemented for ${fp.total_gross_cost:,.0f} gross cost") in t
+                f"implemented for ${fp.total_gross_cost:,.0f} gross capex") in t
         assert "$7,500 in incentives (IRA tax credits + utility rebates)" in t
         assert "Incentive eligibility requires verification" in t
         assert f"remaining {fp.target_gap_t:,.1f} tCO₂e gap" in t
@@ -279,8 +279,8 @@ def test_app_us_budget_end_to_end():
     assert not at.exception
     assert any(e.label == f"Funded Package ($150,000 budget) · {fp.budget_period}" for e in at.expander)
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Funded gross cost"] == f"${fp.total_gross_cost:,.0f}"
-    assert metrics["Estimated incentives (separate)"] == "$7,500"
+    assert metrics["Gross installed capex"] == f"${fp.total_gross_cost:,.0f}"
+    assert metrics["Estimated incentives"] == "$7,500"
     assert metrics["Funded CO₂ savings"] == f"{fp.funded_co2_savings_t:,.1f} t/yr"
     assert any(fp.planning_note in c.value for c in at.caption)
     deferred = next(d.value for d in at.dataframe if "Why" in d.value.columns)

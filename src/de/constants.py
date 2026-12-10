@@ -59,25 +59,31 @@ DEFAULT_RATES_EUR: dict[str, float] = {
 EEG_FEED_IN_EUR_PER_KWH = 0.07
 
 # ---------------------------------------------------------------------------
-# BEHG CO₂ price (spec §2.1): €55/t in 2026, rising.
-# The escalation after 2026 is an assumption (ETS2 timing and price are
-# uncertain); it is a portfolio-level input so users can run sensitivities.
+# BEHG CO₂ price, €/t. Verified 10 Dec 2026:
+# - 2021–2025 fixed prices: BEHG §10(2).
+# - 2026 and 2027: BEHG §10(2) corridor €55–65 (2027 added by the third BEHG amendment,
+#   BGBl. 2026 I Nr. 359). All eleven 2026 auctions cleared at the €65 maximum
+#   (DEHSt, page dated 3 Dec 2026). 2027 is taken at the same €65: the legal maximum.
+# - From 2028 the fuels move to EU ETS 2, a market price nobody knows yet: base €65 plus
+#   the portfolio's escalation is a PLANNING ASSUMPTION, not regulation.
 # ---------------------------------------------------------------------------
-CO2_PRICE_BASE_YEAR = 2026
-CO2_PRICE_BASE_EUR_PER_T = 55.0
+BEHG_PRICE_EUR_PER_T = {2021: 25.0, 2022: 30.0, 2023: 30.0, 2024: 45.0, 2025: 55.0,
+                        2026: 65.0, 2027: 65.0}
+CO2_PRICE_BASE_YEAR = 2027            # last year set by law; the escalation starts after it
+CO2_PRICE_BASE_EUR_PER_T = BEHG_PRICE_EUR_PER_T[CO2_PRICE_BASE_YEAR]
 CO2_PRICE_DEFAULT_ESCALATION = 10.0   # €/t per year (assumption)
 CO2_PRICE_CAP_EUR_PER_T = 200.0       # assumption
+CO2_PRICE_SOURCE = ("BEHG §10(2), corridor €55–65 for 2026 and 2027 (BGBl. 2026 I Nr. 359); all 2026 "
+                    "auctions cleared at €65 (DEHSt, 3 Dec 2026); 2027 taken at the €65 maximum. "
+                    "Checked 10 Dec 2026")
 
 
-def co2_price_eur_per_t(
-    year: int,
-    escalation: float = CO2_PRICE_DEFAULT_ESCALATION,
-    base_price: float = CO2_PRICE_BASE_EUR_PER_T,
-) -> float:
-    """BEHG/ETS2 CO₂ price for a calendar year (flat before 2026, capped)."""
+def co2_price_eur_per_t(year: int, escalation: float = CO2_PRICE_DEFAULT_ESCALATION) -> float:
+    """BEHG price set by law to 2027 (0 before 2021), then the assumed EU ETS 2 path."""
     if year <= CO2_PRICE_BASE_YEAR:
-        return base_price
-    return min(base_price + escalation * (year - CO2_PRICE_BASE_YEAR), CO2_PRICE_CAP_EUR_PER_T)
+        return BEHG_PRICE_EUR_PER_T.get(year, 0.0)
+    return min(CO2_PRICE_BASE_EUR_PER_T + escalation * (year - CO2_PRICE_BASE_YEAR),
+               CO2_PRICE_CAP_EUR_PER_T)
 
 
 # ---------------------------------------------------------------------------

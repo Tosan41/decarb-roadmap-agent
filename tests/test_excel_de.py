@@ -122,8 +122,8 @@ class TestHighlights:
         assert 0 < h.levy_avoided_now < h.levy_avoided_target
         assert h.energy_savings + sum(e.co2_cost_savings_yr1_eur for e in roadmap.all_ecms) == \
             pytest.approx(h.annual_savings_yr1)
-        # 33.2 t of gas CO₂ × (55 + 65 + … + 145) €/t for 2026–2035
-        assert h.co2_cost_no_action == pytest.approx(165_000 * 0.201 / 1000 * sum(55 + 10 * k for k in range(10)), rel=0.001)
+        # 33.2 t of gas CO₂ × (65 + 65 + 75 + … + 145) €/t for 2026–2035
+        assert h.co2_cost_no_action == pytest.approx(165_000 * 0.201 / 1000 * (65 + sum(65 + 10 * k for k in range(9))), rel=0.001)
 
     def test_us_highlights_have_no_levy(self):
         b = BuildingProfile(name="US", building_type=BuildingType.OFFICE, climate_zone=ClimateZone.CZ_4A,

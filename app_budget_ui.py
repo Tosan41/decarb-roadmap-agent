@@ -11,7 +11,10 @@ from html import escape
 
 import streamlit as st
 
+from app_finance_ui import years
 from src.budget import short_id
+from src.carbon import funded_case
+from src.locale_profile import GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL
 
 BUDGET_PHASE_LABELS = ["Phase 1 only (near-term, default)", "Phases 1–2", "All phases (1–3)"]
 BUDGET_PHASES_OF = dict(zip(BUDGET_PHASE_LABELS, (1, 2, 3)))
@@ -59,23 +62,31 @@ def render_funded_package(rm, actions=None) -> None:
     inc_short = "grants" if fp.currency == "€" else "incentives"
     with st.expander(f"Funded Package ({money(fp.budget_gross)} budget) · {fp.budget_period}",
                      expanded=True):
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Funded gross cost", money(fp.total_gross_cost),
+        c1, c2, c3 = st.columns(3)
+        c1.metric(GROSS_LABEL, money(fp.total_gross_cost),
                   f"{money(fp.headroom)} headroom", delta_color="off")
-        c2.metric(f"Estimated {inc_short} (separate)", money(fp.total_estimated_grants),
-                  f"net {money(fp.net_cost_after_grants)} if approved", delta_color="off")
-        c3.metric("Funded CO₂ savings", f"{fp.funded_co2_savings_t:,.1f} t/yr",
+        c2.metric(INCENTIVE_LABEL, money(fp.total_estimated_grants),
+                  "not secured, not in the budget", delta_color="off")
+        c3.metric(NET_LABEL, money(fp.net_cost_after_grants), "gross less incentives",
+                  delta_color="off")
+        c4, c5, c6 = st.columns(3)
+        c4.metric("Funded CO₂ savings", f"{fp.funded_co2_savings_t:,.1f} t/yr",
                   f"{fp.funded_energy_savings:,.0f} {fp.energy_unit}", delta_color="off")
-        c4.metric("Planning target delivered", f"{min(fp.target_achieved_pct, 100):.0f}%",
+        c5.metric("Planning target delivered", f"{min(fp.target_achieved_pct, 100):.0f}%",
                   f"gap {fp.target_gap_t:,.1f} t/yr" if fp.target_gap_t > 0 else "target met",
                   delta_color="off")
-        st.caption(
+        fc = funded_case(rm)
+        npv = money(fc.npv) if fc.npv >= 0 else "-" + money(-fc.npv)
+        c6.metric("Simple payback on net capex", years(fc.payback()),
+                  f"{years(fc.payback(gross=True))} on gross · NPV {npv}", delta_color="off")
+        st.caption((
+            f"**The {money(fp.budget_gross)} gross budget is tested against gross installed capex.** "
             f"{len(fp.funded_measures)} measure(s) within {money(fp.budget_gross)} gross for "
             f"{fp.budget_period}. Estimated {fp.incentive_label} are shown separately — they do "
             "not expand the budget and require verification. Savings are recalculated for this "
             "package alone, with interactions between the funded measures, so they are lower "
             f"than the full roadmap ({fp.full_roadmap_co2_t:,.1f} t/yr) — the full roadmap "
-            "remains below." + (f" {fp.planning_note}" if fp.planning_note else ""))
+            "remains below." + (f" {fp.planning_note}" if fp.planning_note else "")).replace("$", r"\$"))
         bundle_of = {(b.building, m): b.label for b in fp.bundles
                      if b.funded and len(b.member_ids) > 1 for m in b.member_ids}
         rows = []
@@ -88,6 +99,7 @@ def render_funded_package(rm, actions=None) -> None:
                 "Year": a.implementation_year,
                 "Gross cost": money(a.installed_cost),
                 f"Est. {inc_short}": money(fp.incentive_of(a)),
+                "Net if realised": money(max(0, a.installed_cost - fp.incentive_of(a))),
                 f"{fp.energy_unit.split('/')[0]}/yr saved": f"{fp.energy_of(a):,.0f}",
                 "tCO₂e/yr": round(a.annual_co2_savings_tons, 2),
                 "Bundle": bundle_of.get((a.building.name, a.ecm.ecm_id), "—"),

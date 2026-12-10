@@ -28,7 +28,9 @@ import app_eu_ui
 from app_eu_ui import EU_DEFAULTS
 import app_de_ui as de_ui
 import app_budget_ui
+import app_finance_ui
 import app_nav_ui
+from src import carbon
 from src.mac_curve import generate_mac_curve, mac_curve_data
 from src.output.glide_path import generate_glide_path
 from src.output.excel_workbook import generate_decarb_workbook
@@ -610,7 +612,9 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
         '<table class="ecm-tbl"><thead><tr>'
         '<th>Measure</th><th>Scope</th>'
         '<th style="text-align:right">CO₂ t/yr</th>'
-        '<th style="text-align:right">Net cost</th>'
+        '<th style="text-align:right">Gross capex</th>'
+        '<th style="text-align:right">Est. incentives</th>'
+        '<th style="text-align:right">Net if realised</th>'
         '<th style="text-align:right">Payback</th>'
         '<th style="text-align:right">MAC</th>'
         '</tr></thead><tbody>'
@@ -620,7 +624,7 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
     for e in sorted(ecms, key=order):
         pb       = f"{e.simple_payback_years:.1f} yr" if e.simple_payback_years < 50 else ">50 yr"
         mac_cls  = "ecm-neg" if e.mac < 0 else "ecm-pos"
-        mac_str  = f"{'−' if e.mac < 0 else '+'}{lp.money(abs(e.mac))}"
+        mac_str  = f"{'−&#8288;' if e.mac < 0 else '+'}{lp.money(abs(e.mac))}"
         rows.append(
             f'<tr>'
             f'<td class="ecm-name">{e.ecm.name}'
@@ -634,6 +638,8 @@ def _ecm_table_html(ecms: list, lp=None) -> str:
             + '</td>'
             f'<td>{_scope_tag_html(e.ecm.scope_impact)}</td>'
             f'<td style="text-align:right">{e.annual_co2_savings_tons:.1f}</td>'
+            f'<td style="text-align:right"><b>{lp.money(e.installed_cost)}</b></td>'
+            f'<td style="text-align:right">{lp.money(e.installed_cost - e.net_cost_after_incentives)}</td>'
             f'<td style="text-align:right">{lp.money(e.net_cost_after_incentives)}</td>'
             f'<td style="text-align:right">{pb}</td>'
             f'<td style="text-align:right" class="{mac_cls}">{mac_str}</td>'
@@ -888,7 +894,7 @@ def _mac_chart(roadmap, budget_co2: float) -> go.Figure:
             f"Phase {row['phase']}",
             scope,
             row["co2_savings"],
-            ecm.net_cost_after_incentives if ecm else 0,
+            ecm.installed_cost if ecm else 0,
             ecm.annual_cost_savings        if ecm else 0,
             ecm.simple_payback_years       if ecm else 0,
         ])
@@ -914,7 +920,7 @@ def _mac_chart(roadmap, budget_co2: float) -> go.Figure:
             "<b>%{customdata[0]}</b><br>"
             f"MAC: %{{y:+,.0f}} {cur}/tCO₂e<br>"
             "CO₂ abated: %{customdata[3]:.1f} tCO₂e/yr<br>"
-            f"Net cost: {cur}%{{customdata[4]:,.0f}}<br>"
+            f"Gross capex: {cur}%{{customdata[4]:,.0f}}<br>"
             f"Annual savings: {cur}%{{customdata[5]:,.0f}}<br>"
             "Payback: %{customdata[6]:.1f} yr<br>"
             "Scope: %{customdata[2]}<br>"
@@ -1165,6 +1171,7 @@ _DEFAULTS: dict = {
 }
 _DEFAULTS.update(DE_DEFAULTS)
 _DEFAULTS.update(EU_DEFAULTS)
+_DEFAULTS.update(app_finance_ui.FINANCE_DEFAULTS)
 for _k, _v in _DEFAULTS.items():
     if _k not in st.session_state:
         st.session_state[_k] = _v
@@ -1831,22 +1838,12 @@ elif _step == 1:
             key="tgt_discount",
         )
         _fh(
-            "Used for NPV calculations across the 15-year analysis horizon. "
+            "Used for NPV over each measure's useful life. "
             "Typical corporate hurdle rates range from 6–12%."
         )
 
-    if _is_de:
-        _c1, _c2 = st.columns(2)
-        with _c1:
-            st.number_input(
-                "CO₂ price escalation (€/t per year)",
-                min_value=0.0, max_value=50.0, step=2.5,
-                key="de_co2_esc",
-            )
-            _fh(
-                "BEHG CO₂ price is €55/t in 2026; this sets the yearly rise toward ETS2. "
-                "It is applied to saved gas/oil in payback and NPV (capped at €200/t)."
-            )
+    _section("Carbon cost")
+    app_finance_ui.render_carbon_inputs(S, european=_is_de, germany=_is_de and not _eu_screen, fh=_fh)
 
     # ── SBTi reference (informational) ───────────────────────────────
     _section("SBTi reference — informational")
@@ -2010,6 +2007,8 @@ elif _step == 1:
                     scope3_footprint_tons= float(S.get("sbti_s3", 0)),
                     locale               = Locale.DE if _is_de else Locale.US,
                     co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
+                    carbon_cost_enabled  = bool(S.get("de_carbon_on", True)) if _is_de else True,
+                    internal_carbon      = app_finance_ui.internal_carbon_from_state(S, _is_de),
                     capital_budget       = app_budget_ui.capital_budget_from_state(S, _is_de),
                     budget_phases        = app_budget_ui.BUDGET_PHASES_OF.get(
                         S.get("de_budget_phases" if _is_de else "us_budget_phases"), 1),
@@ -2108,7 +2107,7 @@ elif _step == 2 and S.roadmap is not None and S.roadmap.portfolio.locale == Loca
         (
             _lp.money(_rm.baseline_cost),
             "Annual energy cost",
-            f"incl. {_lp.money(sum(n.co2_levy_eur for n in _rm.normalized_buildings))} CO₂ levy · "
+            f"incl. {_lp.money(sum(n.co2_levy_eur for n in _rm.normalized_buildings))} CO₂ cost added to tariffs · "
             f"{_lp.money(_rm.baseline_cost / sum(b.area_m2 for b in _rm.portfolio.buildings), 2)}/m²",
         ),
         (
@@ -2354,14 +2353,17 @@ elif _step == 3:
     )
 
     # ── Summary metrics ───────────────────────────────────────────────
-    _pb_all = _rm.total_net_cost / max(_rm.total_annual_savings, 1)
-    _pb_str = f"{_pb_all:.1f} yr" if _pb_all < 50 else ">50 yr"
+    _fc = carbon.full_case(_rm)
     _gap_pct = _rm.remaining_gap_pct
     _achieved_val = (
         f'<span style="color:#2A7F6F">{_rm.total_co2_reduction_pct:.1f}%</span>'
         if _rm.remaining_gap_tons <= 0
         else f'<span style="color:#8C6D1F">{_rm.total_co2_reduction_pct:.1f}%</span>'
     )
+    _section("Funding decision: full technical roadmap")
+    _metrics_row(app_finance_ui.capex_cards(
+        _fc, _lp.money, app_eu_ui.incentive_note(_rm, _lp) + ". Estimates, not approvals.",
+        "Installed cost before any incentive. A gross budget is tested against gross capex."))
     _metrics_row([
         (
             _achieved_val,
@@ -2373,15 +2375,12 @@ elif _step == 3:
                 for n, k in ((1, "scope1"), (2, "scope2"))
             ),
         ),
+        (app_finance_ui.years(_fc.payback()), "Simple payback", app_finance_ui.payback_text(_fc)),
         (
-            _lp.money(_rm.total_net_cost),
-            "Total investment (net)",
-            app_eu_ui.incentive_note(_rm, _lp),
-        ),
-        (
-            _pb_str,
-            "Portfolio payback",
-            f"NPV: {_lp.money(_rm.portfolio_npv)} · savings {_lp.money(_rm.total_annual_savings)}/yr",
+            _lp.money(_fc.npv),
+            "NPV over measure lives",
+            f"Savings {_lp.money(_fc.annual)} in year 1"
+            + (f", incl. {_lp.money(_fc.annual_reg)} CO₂ cost avoided" if round(_fc.annual_reg) else ""),
         ),
     ])
 
@@ -2394,6 +2393,8 @@ elif _step == 3:
     if _rm.funded_package is not None:
         app_budget_ui.render_funded_package(
             _rm, actions=lambda: _procurement_button(_rm, "funded_package", "btn_proc_funded"))
+
+    app_finance_ui.render_reconciliation(_rm, _lp.money)
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_target_basis_html(_rm), unsafe_allow_html=True)
@@ -2432,7 +2433,7 @@ elif _step == 3:
 
     # ── Phase cards ───────────────────────────────────────────────────
     for _ph in _rm.phases:
-        _pb_ph = f"{_ph.phase_simple_payback:.1f} yr" if _ph.phase_simple_payback < 50 else ">50 yr"
+        _pfc = carbon.financial_case(_ph.ecms, _rm.portfolio)
         _dot   = _PHASE_COLORS.get(_ph.phase_number, "#888")
 
         # Scope tag summary for header
@@ -2450,9 +2451,12 @@ elif _step == 3:
         # Keyed container → .st-key-phase_card_N lets the CSS tint each phase
         with st.container(key=f"phase_card_{_ph.phase_number}"), st.expander(
             f"Phase {_ph.phase_number}: {_ph.phase_name}  ·  "
-            f"{len(_ph.ecms)} ECMs  ·  {_lp.money(_ph.total_net_cost)} net  ·  {_pb_ph}  ·  {_scope_summary}",
+            f"{len(_ph.ecms)} ECMs  ·  {_lp.money(_pfc.gross)} gross capex  ·  "
+            f"{_lp.money(_pfc.incentives)} est. incentives  ·  {_lp.money(_pfc.net)} net if realised".replace("$", r"\$"),
             expanded=(_ph.phase_number == 1),
         ):
+            st.caption(f"Simple payback {app_finance_ui.years(_pfc.payback())} "
+                       f"{app_finance_ui.payback_text(_pfc)}  ·  {_scope_summary}".replace("$", r"\$"))
             st.markdown(
                 _ecm_table_html(_ph.ecms, _lp)
                 + f'<div class="vrd-interp" style="margin-top:10px">'
@@ -2491,7 +2495,7 @@ elif _step == 3:
         "<b>How to read this:</b> Bars to the left of zero save money — seven or more "
         "measures in Phase 1 typically fall here. "
         "The dashed blue line (if present) marks your budget boundary. "
-        f"Compare each bar with the {_lp.carbon_price_note} and your internal carbon price."
+        + _lp.carbon_price_note
     )
 
     st.markdown("<hr class='vrd-hr'>", unsafe_allow_html=True)
@@ -2641,7 +2645,7 @@ elif _step == 4:
     if _rm.portfolio.locale == Locale.DE:
         _metrics_row([
             ("Live model", "Formulas, not a snapshot",
-             "Change a rate or the CO₂ price on the Assumptions sheet and every result updates"),
+             "Change a rate or the CO₂ price on the Assumptions sheet and the financial results update"),
             ("Traceable", "Phase sheets + Cash Flows",
              "Per-fuel kWh → CO₂, € savings, BEG, payback, NPV, IRR, MAC · cost reference per measure"),
             ("Charts", "MAC Chart · Glide Path Chart",

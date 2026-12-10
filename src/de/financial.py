@@ -5,8 +5,9 @@ German financial engine (spec §2.1, §7 item 3). All amounts in EUR.
 - iSFP bonus adds 5 percentage points on eligible measures when the building
   has an individueller Sanierungsfahrplan — since 21 Jul 2026 only on eligible
   cost above €30,000 (BEG EM, BAFA).
-- The BEHG/ETS2 CO₂ price (€55/t in 2026, rising) is applied year by year to
-  saved gas/oil/LPG, so payback and NPV reflect carbon cost escalation.
+- The BEHG / EU ETS 2 CO₂ price is applied year by year to saved gas/oil/LPG unless it is
+  switched off or already inside the tariff; payback, NPV and MAC reflect it. Measures are
+  ranked and stacked on a fixed reference path instead (see src/carbon.py).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from src.de.constants import (
     ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, co2_price_eur_per_t,
 )
 from src.de.models import GermanBuilding, GermanECM, HeatingSystem
-from src.de.normalization import carrier_price
+from src.de.normalization import carrier_price, reference_carbon_saving
 
 HEAT_PUMP_IDS = {"ECM-DE-H06", "ECM-DE-H07"}
 PAYBACK_HORIZON_YEARS = 50
@@ -85,7 +86,7 @@ def annual_savings_eur(
     delta_kwh: dict[str, float],
     b: GermanBuilding,
     year: int,
-    co2_escalation: float,
+    co2_escalation: Optional[float],
     pv_export_kwh: float = 0.0,
     feed_in_eur: float = 0.0,
 ) -> tuple[float, float]:
@@ -125,6 +126,8 @@ class Metrics:
     npv_eur: float
     irr: Optional[float]
     mac_eur_per_t: float
+    ranking_mac_eur_per_t: float
+    ranking_npv_eur: float
     lifetime_net_savings_eur: float
 
 
@@ -140,7 +143,7 @@ def compute_metrics(
     useful_life: int,
     implementation_year: int,
     discount_rate: float,
-    co2_escalation: float,
+    co2_escalation: Optional[float],
     b: GermanBuilding,
 ) -> Metrics:
     maintenance = installed_cost * maintenance_pct
@@ -155,6 +158,12 @@ def compute_metrics(
     life_flows = [f[0] for f in flows[:useful_life]]
 
     npv = -net_cost + sum(cf / (1.0 + discount_rate) ** t for t, cf in enumerate(life_flows, 1))
+    # NPV on the fixed reference CO₂ path: ranks and stacks measures, so that a carbon-price
+    # assumption (path, on/off, tariff status) cannot change a package or its energy.
+    npv_ref = -net_cost + sum(
+        (annual_savings_eur(delta_kwh, b, 0, None, pv_export_kwh, feed_in_eur)[0] - maintenance
+         + reference_carbon_saving(delta_kwh, b, implementation_year + t - 1))
+        / (1.0 + discount_rate) ** t for t in range(1, useful_life + 1))
 
     # Simple payback with escalating CO₂ cost (undiscounted, interpolated)
     payback = math.inf
@@ -171,6 +180,7 @@ def compute_metrics(
     lifetime_net = sum(life_flows)
     lifetime_co2 = annual_co2_t * useful_life
     # MAC = (net cost − present value of lifetime savings) / lifetime CO₂ = −NPV / lifetime CO₂
+    ranking_mac = -npv_ref / lifetime_co2 if lifetime_co2 > 0.1 else 99_999.0
     mac = -npv / lifetime_co2 if lifetime_co2 > 0.1 else 99_999.0
 
     return Metrics(
@@ -181,5 +191,7 @@ def compute_metrics(
         npv_eur=npv,
         irr=_irr([-net_cost] + life_flows),
         mac_eur_per_t=mac,
+        ranking_mac_eur_per_t=ranking_mac,
+        ranking_npv_eur=npv_ref,
         lifetime_net_savings_eur=lifetime_net,
     )

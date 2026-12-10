@@ -20,7 +20,7 @@ from openpyxl.utils import get_column_letter as L
 from openpyxl.workbook.defined_name import DefinedName
 
 from src.de.constants import (
-    BUILDING_TYPE_DE, CO2_PRICE_BASE_EUR_PER_T, CO2_PRICE_BASE_YEAR, CO2_PRICE_CAP_EUR_PER_T,
+    BUILDING_TYPE_DE, CO2_PRICE_BASE_EUR_PER_T, CO2_PRICE_BASE_YEAR, CO2_PRICE_CAP_EUR_PER_T, CO2_PRICE_SOURCE,
     EEG_FEED_IN_EUR_PER_KWH, EF_KG_PER_KWH, ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, BEG_MAX_RATE, BOILER_EFFICIENCY,
     HEAT_PUMP_SCOP_HIGH_TEMP, HEAT_PUMP_SCOP_LOW_TEMP,
 )
@@ -28,7 +28,10 @@ from src.de.normalization import carrier_price
 from src.de.regulatory import METHODOLOGY_REFERENCES
 from src.mac_curve import mac_curve_data
 from src.models import DecarbRoadmap
+from src import carbon
+from src.locale_profile import GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL
 from src.output import palette as P
+from src.output.finance_sheet import CP, FR, CarbonRanges, write_carbon_sheet, write_reconciliation_sheet
 from src.output.excel_charts import short_label
 from src.output.xlsx_support import page_setup, text_height
 from src.roadmap_builder import sbti_required_targets
@@ -57,12 +60,6 @@ def _q(sheet: str) -> str:
     return "'" + sheet.replace("'", "''") + "'"
 
 
-def _co2_price(year_ref: str) -> str:
-    """Excel expression for the BEHG/ETS2 price in a calendar year."""
-    return (f"MIN(CO2_CAP,IF({year_ref}<=CO2_BASE_YEAR,CO2_BASE,"
-            f"CO2_BASE+CO2_ESC*({year_ref}-CO2_BASE_YEAR)))")
-
-
 _SITE_SUBS = [(r"\bEF_ELEC\b", "BLD_EF_ELEC"), (r"\bEF_GAS\b", "BLD_EF_GAS"),
               (r"\bEF_OIL\b", "BLD_EF_OIL"), (r"\bEF_LPG\b", "BLD_EF_LPG"),
               (r"\bEF_PELLETS\b", "BLD_EF_PELLETS"), (r"\bFEED_IN\b", "BLD_FEED_IN")]
@@ -80,10 +77,6 @@ def _localise(formulas: dict[str, str], brow: str, germany: bool) -> dict[str, s
             f = re.sub(pat, f"INDEX({nm},{brow})", f)
         out[k] = f
     return out
-
-
-def _site_carbon_price(brow: str) -> str:
-    return f"INDEX(BLD_CO2_FLAT,{brow})"
 
 
 def _name(wb, name: str, sheet: str, ref: str) -> None:
@@ -110,16 +103,16 @@ COLS = [
     ("final", "Final energy saved (kWh)", 13, "f"),
     ("s1", "Scope 1 CO₂ (t)", 10, "f"), ("s2", "Scope 2 CO₂ (t)", 10, "f"),
     ("co2", "CO₂ savings (t/yr)", 11, "f"), ("levy_t", "CO₂-levy tonnes (t)", 11, "f"),
-    ("energy_eur", "Energy € savings/yr", 13, "f"), ("levy_eur", "CO₂ levy avoided (yr 1)", 13, "f"),
+    ("energy_eur", "Energy € savings/yr (tariff as entered)", 13, "f"), ("levy_eur", "CO₂ cost avoided (yr 1)", 13, "f"),
     ("annual", "Annual € savings (yr 1)", 13, "f"),
-    ("cost", "Installed cost", 12, "in"), ("ref", "Cost Reference", 48, "t"),
+    ("cost", GROSS_LABEL, 12, "in"), ("ref", "Cost Reference", 48, "t"),
     ("beg_cat", "BEG category", 9, "t"), ("beg_rate", "BEG rate", 8, "in"),
     ("beg_share", "BEG eligible share", 9, "in"), ("beg", "BEG subsidy", 11, "f"),
     ("isfp_flag", "iSFP-eligible measure", 9, "in"), ("isfp", "iSFP bonus", 10, "f"),
-    ("net", "Net cost", 12, "f"), ("maint_pct", "Maintenance %/yr", 12, "in"),
+    ("net", NET_LABEL, 13, "f"), ("maint_pct", "Maintenance %/yr", 12, "in"),
     ("maint", "Maintenance €/yr", 12, "f"), ("life", "Useful life (yrs)", 8, "in"),
-    ("payback", "Payback (yrs)", 9, "f"), ("npv", "NPV", 12, "f"), ("irr", "IRR", 8, "f"),
-    ("mac", "MAC (€/tCO₂e)", 11, "f"),
+    ("payback", "Payback (yrs, on net)", 9, "f"), ("npv", "NPV", 12, "f"), ("irr", "IRR", 8, "f"),
+    ("mac", "MAC (€/tCO₂e, after CO₂ cost)", 11, "f"),
     ("prereq", "Prerequisites", 12, "t"), ("geg", "GEG reference", 24, "t"),
     ("brow", "Rate row (helper)", 6, "f"),
 ]
@@ -139,7 +132,6 @@ def _phase_row_formulas(r: int, cf_row: int) -> dict[str, str]:
                        f"+{c['lpg']}*{rate('BLD_LPG_RATE')}+{c['pel']}*{rate('BLD_PELLET_RATE')}"
                        f"+{c['ele']}*{rate('BLD_ELEC_RATE')}+{c['dh']}*{rate('BLD_DH_RATE')}"
                        f"+{c['exp']}*FEED_IN"),
-        "levy_eur": f"={c['levy_t']}*{_co2_price(c['year'])}",
         "annual": f"={c['energy_eur']}+{c['levy_eur']}",
         "beg": f"={c['cost']}*{c['beg_share']}*{c['beg_rate']}",
         "isfp": (f"=IF(AND({c['isfp_flag']}=\"Yes\",{rate('BLD_ISFP')}=\"Yes\",{c['beg_rate']}>0),"
@@ -181,7 +173,7 @@ FP_COLS = [
     ("final", "Final energy saved (kWh)", 13, "f"),
     ("s1", "Scope 1 CO₂ (t)", 10, "f"), ("s2", "Scope 2 CO₂ (t)", 10, "f"),
     ("co2", "CO₂ savings (t/yr)", 11, "f"), ("energy_eur", "Energy € savings/yr", 13, "f"),
-    ("cost", "Gross installed cost", 13, "in"), ("beg_rate", "BEG rate", 8, "in"),
+    ("cost", GROSS_LABEL, 13, "in"), ("beg_rate", "BEG rate", 8, "in"),
     ("beg_share", "BEG eligible share", 9, "in"), ("beg", "Est. BEG grant", 11, "f"),
     ("isfp_flag", "iSFP-eligible measure", 9, "in"), ("isfp", "Est. iSFP bonus", 10, "f"),
     ("grants", "Est. grants total", 11, "f"), ("mac", "Ranking MAC (€/t, full roadmap)", 12, "t"),
@@ -219,10 +211,11 @@ def _fp_row_formulas_site(r: int, germany: bool) -> dict[str, str]:
     return _localise(_fp_row_formulas(r), f"${FC['brow']}{r}", germany)
 
 
-def _phase_row_formulas_site(r: int, cf_row: int, germany: bool) -> dict[str, str]:
+def _phase_row_formulas_site(r: int, cf_row: int, germany: bool, added: str) -> dict[str, str]:
+    """``added``: the site's yearly CO₂-cost range on the Carbon Pricing sheet."""
     f = _localise(_phase_row_formulas(r, cf_row), f"${C['brow']}{r}", germany)
-    if not germany:
-        f["levy_eur"] = f"=${C['levy_t']}{r}*" + _site_carbon_price(f"${C['brow']}{r}")
+    year = f"${C['year']}{r}"
+    f["levy_eur"] = f"=${C['levy_t']}{r}*{CarbonRanges.at(added, year)}"
     return f
 
 
@@ -234,7 +227,7 @@ def _funded_package_sheet(ws, fp) -> None:
 
     ws["A1"] = f"Funded Package — €{fp.budget_gross:,.0f} gross budget · {fp.budget_period}"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = ("Budget is a gross installed-cost ceiling. Estimated BEG/iSFP grants are shown "
+    ws["A2"] = ("The gross budget is tested against gross installed capex. Estimated BEG/iSFP grants are shown "
                 "separately and do not expand it. Savings are recalculated with only the funded "
                 "measures, stacked sequentially — lower than the full roadmap by design. The "
                 "Phase sheets still show the full technical opportunity."
@@ -250,12 +243,12 @@ def _funded_package_sheet(ws, fp) -> None:
     summary = [
         ("budget", "Capital budget (gross €)", fp.budget_gross, EUR),
         ("period", "Budget period", fp.budget_period, None),
-        ("gross", "Funded gross cost", f"=SUM({rng('cost')})", EUR),
+        ("gross", GROSS_LABEL, f"=SUM({rng('cost')})", EUR),
         ("headroom", "Remaining headroom", "=B4-B6", EUR),
         ("beg", "Estimated BEG grants (separate)", f"=SUM({rng('beg')})", EUR),
         ("isfp", "Estimated iSFP bonus (separate)", f"=SUM({rng('isfp')})", EUR),
-        ("grants", "Estimated grants total (BEG + iSFP)", "=B8+B9", EUR),
-        ("net", "Net cost if grants are approved", "=MAX(0,B6-B10)", EUR),
+        ("grants", INCENTIVE_LABEL + " (BEG + iSFP)", "=B8+B9", EUR),
+        ("net", NET_LABEL, "=MAX(0,B6-B10)", EUR),
         ("co2", "Funded CO₂ savings (t/yr, sequential)", f"=SUM({rng('co2')})", T2),
         ("s1", "  Scope 1", f"=SUM({rng('s1')})", T2),
         ("s2", "  Scope 2", f"=SUM({rng('s2')})", T2),
@@ -265,7 +258,7 @@ def _funded_package_sheet(ws, fp) -> None:
          f"=MAX(0,{es}!C11-B13)+MAX(0,{es}!C12-B14)", T2),
         ("share", "Share of planning target delivered",
          f"=IF(B16>0,(MIN(B13,{es}!C11)+MIN(B14,{es}!C12))/B16,1)", PCT),
-        ("full", "Full technical roadmap CO₂ (t/yr)", f"={es}!E25+{es}!E26+{es}!E27", T2),
+        ("full", "Full technical roadmap CO₂ (t/yr)", f"={es}!G25+{es}!G26+{es}!G27", T2),
         ("n", "Measures funded", f"=COUNTA({rng('id')})", None),
     ]
     for key, label, val, fmt in summary:
@@ -499,10 +492,10 @@ def _budget_scenario_block(es, fp, nr: int) -> int:
     rows = [
         ("Capital budget (gross)", ref("budget"), EUR),
         ("Measures funded", ref("n"), None),
-        ("Funded gross cost", ref("gross"), EUR),
+        (GROSS_LABEL, ref("gross"), EUR),
         ("Remaining headroom", ref("headroom"), EUR),
-        ("Estimated BEG/iSFP grants (separate — verify eligibility)", ref("grants"), EUR),
-        ("Net cost if grants are approved", ref("net"), EUR),
+        (INCENTIVE_LABEL + " (BEG/iSFP, verify eligibility)", ref("grants"), EUR),
+        (NET_LABEL, ref("net"), EUR),
         ("Funded CO₂ savings (t/yr, sequential)", ref("co2"), "#,##0.0"),
         ("Share of planning target delivered", ref("share"), PCT),
         ("Remaining target gap (t/yr)", ref("gap"), "#,##0.0"),
@@ -597,10 +590,11 @@ def _executive_summary_de(es, rm, fp) -> None:
     def figures(recs, s1=None, s2=None):
         s1 = sum(a.scope1_co2_savings_tons for a in recs) if s1 is None else s1
         s2 = sum(a.scope2_co2_savings_tons for a in recs) if s2 is None else s2
-        gross = sum(a.installed_cost for a in recs)
-        net = sum(a.net_cost_after_incentives for a in recs)
+        case = carbon.financial_case(recs, port)
+        gross, net = case.gross, case.net
         return {"n": len(recs), "years": years(recs), "gross": gross, "inc": gross - net, "net": net,
-                "annual": sum(a.annual_cost_savings for a in recs), "s1": s1, "s2": s2, "co2": s1 + s2,
+                "energy": case.annual_base, "levy": case.annual_reg, "annual": case.annual,
+                "payback": "n/a" if case.payback() is None else case.payback(), "npv": case.npv, "s1": s1, "s2": s2, "co2": s1 + s2,
                 "gap": max(0, t1 - s1) + max(0, t2 - s2),
                 "share": (min(s1, t1) + min(s2, t2)) / tgt if tgt > 0 else 1.0}
 
@@ -624,7 +618,7 @@ def _executive_summary_de(es, rm, fp) -> None:
         es.cell(r, j).font = Font(bold=True, size=10)
     es.row_dimensions[r].height = max(text_height(col_c, W["C"] * 0.85, 10), text_height(col_d, W["D"] * 0.85, 10))
     r += 1
-    budget_note = "; the budget is a gross ceiling" if fp is not None else ""
+    budget_note = "; the gross budget is tested against this" if fp is not None else ""
     c["id"] = (h_funded or {}).get("scenario_id", "—") if fp is not None else "— (not a handoff scenario)"
     full["id"] = (h_full or {}).get("scenario_id", "—")
     c["imports"] = imports_mwh(h_funded) if fp is not None else "—"
@@ -642,13 +636,19 @@ def _executive_summary_de(es, rm, fp) -> None:
          f"{port.base_year} baseline: on-site fuels + grid electricity and district heat (location-based)"),
         ("tgt", "Planning-target reduction required", "tCO₂e/yr",
          f"{port.target_reduction_pct:.0f}% of each scope's {port.base_year} baseline"),
-        ("gross", "Gross capex", "€", "Installed cost before grants" + budget_note),
-        ("inc", "Estimated grants (BEG + iSFP bonus)", "€",
-         "Estimates, not approvals — apply before contracts are signed; not added to any budget"),
-        ("net", "Net capex if grants are approved", "€", "Gross capex − estimated grants"),
-        ("annual", "Annual energy cost savings (year 1)", "€/yr",
-         "Energy savings at current tariffs plus the avoided BEHG CO₂ levy, after interactions"
+        ("gross", GROSS_LABEL, "€", "Before incentives" + budget_note),
+        ("inc", INCENTIVE_LABEL, "€",
+         "BEG + iSFP bonus. Estimates, not approvals — apply before contracts are signed; not added to any budget"),
+        ("net", NET_LABEL, "€", "Gross capex − estimated incentives"),
+        ("energy", "Annual energy savings (year 1)", "€/yr",
+         "At the tariffs as entered, after interactions"
          + ("; funded package re-run on its own" if fp is not None else "")),
+        ("levy", "CO₂ cost avoided (year 1)", "€/yr",
+         f"Only where the tariff does not already include it; see '{CP}'"),
+        ("annual", "Annual savings (year 1)", "€/yr", "Energy savings + CO₂ cost avoided"),
+        ("payback", "Simple payback on net capex", "years", "Net capex ÷ annual savings (year 1)"),
+        ("npv", "NPV over measure lives", "€",
+         f"At {port.discount_rate * 100:g}%, after maintenance, incl. CO₂ cost; see '{FR}'"),
         ("s1", "Annual emissions reduction — Scope 1", "tCO₂e/yr", "On-site combustion (gas, oil, LPG, pellets)"),
         ("s2", "Annual emissions reduction — Scope 2", "tCO₂e/yr",
          "Grid electricity (UBA location-based factor) and district heat; excludes RE procurement"),
@@ -660,7 +660,7 @@ def _executive_summary_de(es, rm, fp) -> None:
     if fp is not None:
         lines.append(("headroom", "Budget headroom", "€", "Gross budget − funded gross capex"))
     fmt = {"n": "0", "imports": "#,##0.000", "base": "#,##0.0", "tgt": "#,##0.0", "gross": EUR, "inc": EUR,
-           "net": EUR, "annual": EUR, "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0",
+           "net": EUR, "energy": EUR, "levy": EUR, "annual": EUR, "payback": "0.0", "npv": EUR, "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0",
            "share": "0%", "headroom": EUR}
     gap_row = None
     for key, label, unit, basis in lines:
@@ -707,11 +707,12 @@ def _executive_summary_de(es, rm, fp) -> None:
         "Figures on this page are results saved at export from the app run — the same model as the executive "
         "memo — and do not recalculate. The live formulas are on 'Targets & Totals', the phase sheets, "
         "'Cash Flows' and 'Funded Package'.",
-        "Recalculates in Excel: tariffs, emission factors, CO₂ price path, discount rate and the planning-target % "
-        "(Assumptions & Methodology); consumption (Building Profiles); installed costs, BEG rates and lives "
+        "Recalculates in Excel (detail sheets only): tariffs, emission factors, CO₂ price path, discount rate and the "
+        "planning-target % (Assumptions & Methodology); CO₂ cost on/off, tariff status and internal price (Carbon Pricing); consumption (Building Profiles); installed costs, BEG rates and lives "
         "(phase sheets and Funded Package).",
         "Needs a fresh app run: which measures are selected or funded, savings after interactions, phases and "
-        "implementation years, the budget allocation, the MAC ranking, the handoff to RE Procurement and this page.",
+        "implementation years, the budget allocation, the MAC ranking, the handoff to RE Procurement and every "
+        "figure on this page, including capex, savings, payback and NPV.",
     ):
         merged(r, txt, 9, italic=True)
         r += 1
@@ -739,10 +740,15 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ws_mac = wb.create_sheet("MAC Curve Data")
     ws_tr = wb.create_sheet("Emissions Trajectory")
     ws_fs = wb.create_sheet("Financial Summary")
+    ws_fr = wb.create_sheet(FR)
+    ws_cp = wb.create_sheet(CP)
     ws_sq = wb.create_sheet("Sequencing Notes")
     ws_as = wb.create_sheet(ASSUMP)
 
     # ── Assumptions: reference table ───────────────────────────────────
+    from src.output.xlsx_support import SavedValues
+    sv = SavedValues()
+    rg = write_carbon_sheet(ws_cp, rm, sv)
     ws_as["A1"] = "Assumptions & Methodology"
     ws_as["A1"].font = Font(bold=True, size=13)
     ws_as["A2"] = ("Reference table — values in shaded cells are inputs. Every formula in the "
@@ -753,10 +759,10 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("EF_OIL", "Heating oil emission factor", EF_KG_PER_KWH["heating_oil"], "kg CO₂/kWh", "UBA (Heizöl EL)"),
         ("EF_LPG", "LPG emission factor", EF_KG_PER_KWH["lpg"], "kg CO₂/kWh", "UBA"),
         ("EF_PELLETS", "Wood pellet emission factor", EF_KG_PER_KWH["wood_pellets"], "kg CO₂/kWh", "UBA"),
-        ("CO2_BASE", "CO₂ price (BEHG)", CO2_PRICE_BASE_EUR_PER_T, "€/t", "BEHG — 2026 price, per Veridis German Locale Spec §2.1"),
-        ("CO2_BASE_YEAR", "CO₂ price base year", CO2_PRICE_BASE_YEAR, "year", "BEHG"),
-        ("CO2_ESC", "CO₂ price escalation", port.co2_price_escalation_eur, "€/t per year", "Veridis assumption (ETS2 path uncertain)"),
-        ("CO2_CAP", "CO₂ price cap", CO2_PRICE_CAP_EUR_PER_T, "€/t", "Veridis assumption"),
+        ("CO2_BASE", f"CO₂ price in {CO2_PRICE_BASE_YEAR} (BEHG)", CO2_PRICE_BASE_EUR_PER_T, "€/t", CO2_PRICE_SOURCE),
+        ("CO2_BASE_YEAR", "Last year set by law (BEHG)", CO2_PRICE_BASE_YEAR, "year", "BEHG §10(2)"),
+        ("CO2_ESC", "CO₂ price rise after that year", port.co2_price_escalation_eur, "€/t per year", "Planning assumption (EU ETS 2 price not known)"),
+        ("CO2_CAP", "CO₂ price cap", CO2_PRICE_CAP_EUR_PER_T, "€/t", "Planning assumption"),
         ("DISCOUNT_RATE", "Discount rate", port.discount_rate, "", "Portfolio input (Veridis default 6%)"),
         ("ISFP_BONUS", "BEG iSFP bonus", ISFP_BONUS_PCT / 100, "", "BEG EM — iSFP bonus (+5 percentage points)"),
         ("BEG_MAX", "BEG maximum combined rate", BEG_MAX_RATE / 100, "", "BEG EM — subsidy cap"),
@@ -786,7 +792,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     r += 2
 
     # ── Assumptions: per-building rates ────────────────────────────────
-    ws_as.cell(r, 1, "Building rates & inputs (€/kWh excl. CO₂ levy)").font = Font(bold=True, size=11)
+    ws_as.cell(r, 1, "Building rates & inputs (€/kWh as entered; CO₂ status on 'Carbon Pricing')").font = Font(bold=True, size=11)
     r += 1
     rate_hdr = ["Building", "Electricity €/kWh", "Gas €/kWh", "Oil €/kWh", "LPG €/kWh",
                 "Pellets €/kWh", "District heat €/kWh", "District heat factor kg CO₂/kWh",
@@ -858,8 +864,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ws_as.cell(r, 1, "Methodology").font = Font(bold=True, size=11)
     r += 1
     method = list(METHODOLOGY_REFERENCES) + [
-        ("Cash flows", "Year-by-year per measure (Cash Flows sheet): energy € + PV export + CO₂ levy "
-                       "at each calendar year's price − maintenance. NPV and IRR over useful life; "
+        ("Cash flows", "Year-by-year per measure (Cash Flows sheet): energy € + PV export + CO₂ cost "
+                       "at each calendar year's price (where not already in the tariff) − maintenance. NPV and IRR over useful life; "
                        "payback on cumulative flows (up to 50 years)."),
         ("MAC", "(Net cost − present value of lifetime savings) / lifetime CO₂ = −NPV / lifetime CO₂"),
         ("Savings methodology", "Measures stacked sequentially — Phase 1, 2, 3, cheapest MAC first within "
@@ -946,7 +952,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                 vals.update(beg_cat="Funding not assessed", beg_rate=0, beg_share=0,
                             isfp_flag="No", geg="Local regulatory checks not assessed",
                             name_de="")
-            formulas = _phase_row_formulas_site(r, cf_row, de_site)
+            added = rg.rng(rg.added[e.building.name])
+            formulas = _phase_row_formulas_site(r, cf_row, de_site, added)
             for j, (key, _h, _w, kind) in enumerate(COLS, start=1):
                 cell = ws.cell(r, j, formulas[key] if kind == "f" else vals.get(key, ""))
                 if kind == "in" and key not in ("year", "phase"):
@@ -969,9 +976,8 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                               ("energy", "energy_eur"), ("levy_t", "levy_t"), ("maint", "maint")):
                 ws_cf[f"{CF_COL[k]}{cf_row}"] = src(colkey)
             yr = f"${CF_COL['year']}{cf_row}"
-            site_cp = _site_carbon_price(f"{_q(PHASE_TABS[n])}!${C['brow']}{r}")
             for t, col in enumerate(CF_FLOW, start=1):
-                price = _co2_price(f'({yr}+{t - 1})') if de_site else site_cp
+                price = rg.at(added, f"{yr}+{t - 1}")
                 ws_cf[f"{col}{cf_row}"] = (f"=${CF_COL['energy']}{cf_row}+${CF_COL['levy_t']}{cf_row}*"
                                            f"{price}-${CF_COL['maint']}{cf_row}")
             ws_cf[f"{CF_COL['t0']}{cf_row}"] = f"=-${CF_COL['net']}{cf_row}"
@@ -1041,7 +1047,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
               "Heating carrier", "Electricity (kWh)", "Heating fuel (kWh)", "Final kWh/(m²·a)",
               "Climate-adj. Final", "Primary kWh/(m²·a)", "GEG Ref. Primary", "Benchmark band (modelled)",
               "Band after (with PV credit)", "Band after (without PV credit)", "Scope 1 (t)",
-              "Scope 2 (t)", "CO₂ levy (€, base year)", "Annual cost (€)"]
+              "Scope 2 (t)", "CO₂ cost added (€, base year)", "Annual cost (€)"]
     _write_header_row(ws_bp, 1, bp_hdr)
     bd_by = {d["building"]: d for d in ld["buildings"]}
     for i, (b, n) in enumerate(zip(port.buildings, rm.normalized_buildings), start=2):
@@ -1068,7 +1074,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                                f'J{i}*INDEX(BLD_DH_EF,{rr}),0))/1000')).number_format = T2
             ws_bp.cell(i, 20, (f'=IF(H{i}="natural_gas",J{i}*INDEX(BLD_EF_GAS,{rr}),IF(H{i}="heating_oil",'
                                f'J{i}*INDEX(BLD_EF_OIL,{rr}),IF(H{i}="lpg",J{i}*INDEX(BLD_EF_LPG,{rr}),0)))'
-                               f'/1000*INDEX(BLD_CO2_FLAT,{rr})')).number_format = EUR
+                               f'/1000*{rg.at(rg.rng(rg.added[b.name]), "BASE_YEAR")}')).number_format = EUR
         else:
             ws_bp.cell(i, 12, n.climate_adjusted_final_eui_kwh_m2)
             ws_bp.cell(i, 13, n.primary_eui_kwh_m2)
@@ -1082,7 +1088,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             ws_bp.cell(i, 19, (f'=(I{i}*EF_ELEC+IF(H{i}="district_heating",J{i}*INDEX(BLD_DH_EF,{rr}),0))/1000')
                         ).number_format = T2
             ws_bp.cell(i, 20, (f'=IF(H{i}="natural_gas",J{i}*EF_GAS,IF(H{i}="heating_oil",J{i}*EF_OIL,'
-                               f'IF(H{i}="lpg",J{i}*EF_LPG,0)))/1000*{_co2_price("BASE_YEAR")}')
+                               f'IF(H{i}="lpg",J{i}*EF_LPG,0)))/1000*{rg.at(rg.rng(rg.added[b.name]), "BASE_YEAR")}')
                         ).number_format = EUR
         fuel_rate = (f'IF(H{i}="natural_gas",INDEX(BLD_GAS_RATE,{rr}),IF(H{i}="heating_oil",'
                      f'INDEX(BLD_OIL_RATE,{rr}),IF(H{i}="lpg",INDEX(BLD_LPG_RATE,{rr}),'
@@ -1153,30 +1159,34 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
 
     es["A16"] = "Financial Overview"
     es["A16"].font = Font(bold=True, size=11)
-    fin = [("Total installed cost", f"={phase_sum('cost')}"),
-           ("BEG subsidies + iSFP bonus", f"={phase_sum('beg')}+{phase_sum('isfp')}"),
-           ("Total net cost (after BEG subsidies)" if all(b.is_germany for b in port.buildings)
-            else "Total net cost (BEG at German sites only; funding not assessed elsewhere)",
+    fin = [(GROSS_LABEL, f"={phase_sum('cost')}"),
+           (INCENTIVE_LABEL + " (BEG + iSFP bonus)", f"={phase_sum('beg')}+{phase_sum('isfp')}"),
+           (NET_LABEL if all(b.is_germany for b in port.buildings)
+            else NET_LABEL + " (BEG at German sites only; funding not assessed elsewhere)",
             f"={phase_sum('net')}"),
-           ("Annual € savings (yr 1, incl. CO₂ levy)", f"={phase_sum('annual')}"),
+           ("Annual € savings (yr 1, incl. CO₂ cost avoided)", f"={phase_sum('annual')}"),
            ("Portfolio NPV (sum of measures)", f"={phase_sum('npv')}"),
-           ("Portfolio simple payback (yrs)", "=IF(B20>0,B19/B20,\">50\")")]
+           ("Simple payback on net capex (yrs)", "=IF(B20>0,B19/B20,\">50\")")]
     for k, (lab, f) in enumerate(fin, start=17):
         es[f"A{k}"], es[f"B{k}"] = lab, f
         es[f"B{k}"].number_format = EUR if k < 22 else "0.0"
 
-    _write_header_row(es, 24, ["Phase", "ECMs", "Net Cost", "Annual Savings", "CO₂ Reduction (t)", "Payback (yrs)"])
+    _write_header_row(es, 24, ["Phase", "ECMs", GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL, "Annual Savings",
+                               "CO₂ Reduction (t)", "Payback (yrs, on net)"])
     for k, (n, tab) in enumerate(PHASE_TABS.items(), start=25):
         name = next((p.phase_name for p in rm.phases if p.phase_number == n), "")
         es[f"A{k}"] = f"Phase {n}: {name}"
         es[f"B{k}"] = f"=COUNTA({_q(tab)}!A2:A{MAXR})"
-        es[f"C{k}"] = f"={phase_sum('net', n)}"
-        es[f"D{k}"] = f"={phase_sum('annual', n)}"
-        es[f"E{k}"] = f"={phase_sum('co2', n)}"
-        es[f"F{k}"] = f'=IF(D{k}>0,C{k}/D{k},">50")'
-        es[f"C{k}"].number_format = es[f"D{k}"].number_format = EUR
-        es[f"E{k}"].number_format = "#,##0.0"
-        es[f"F{k}"].number_format = "0.0"
+        es[f"C{k}"] = f"={phase_sum('cost', n)}"
+        es[f"D{k}"] = f"=C{k}-E{k}"
+        es[f"E{k}"] = f"={phase_sum('net', n)}"
+        es[f"F{k}"] = f"={phase_sum('annual', n)}"
+        es[f"G{k}"] = f"={phase_sum('co2', n)}"
+        es[f"H{k}"] = f'=IF(F{k}>0,E{k}/F{k},">50")'
+        for col in "CDEF":
+            es[f"{col}{k}"].number_format = EUR
+        es[f"G{k}"].number_format = "#,##0.0"
+        es[f"H{k}"].number_format = "0.0"
 
     nr = 29
     es.cell(nr, 1, "SBTi reference — informational, not applied").font = Font(bold=True, size=11)
@@ -1267,19 +1277,19 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
             es.row_dimensions[nr].height = text_height(s["text"], 80)
             nr += 1
         nr += 1
-    for col, w in zip("ABCDEF", [40, 18, 18, 16, 14, 14]):
+    for col, w in zip("ABCDEFGH", [40, 18, 18, 16, 16, 14, 14, 12]):
         es.column_dimensions[col].width = w
     for cell in es[10] + es[24]:
         cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
-    es.row_dimensions[10].height = es.row_dimensions[24].height = 30
-    page_setup(es, landscape=False, area=f"A1:F{nr}", paper=A4)
+    es.row_dimensions[10].height, es.row_dimensions[24].height = 30, 45
+    page_setup(es, landscape=False, area=f"A1:H{nr}", paper=A4)
 
     # ── Emissions Trajectory (formulas) ────────────────────────────────
     tr = ws_tr
     tr_hdr = ["Year", "Scope 1 (t)", "Scope 2 (t)", "Projected emissions — full technical roadmap",
               f"Baseline ({port.base_year})",
               f"Planning target path (linear to −{port.target_reduction_pct:.0f}% by {port.target_year})", "SBTi ACA reference (4.2%/yr, informational)", "Reduction %",
-              "Annual energy cost (€)", "Cumulative investment (€)",
+              "Annual energy cost (€)", "Cumulative gross installed capex (€)",
               "Reduction installed that year — roadmap (tCO₂e/yr)"]
     _write_header_row(tr, 1, tr_hdr)
     years = list(range(port.base_year, port.target_year + 1))
@@ -1295,7 +1305,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         tr[f"G{i}"] = f"='Targets & Totals'!$B$4*MAX(0,1-0.042*(A{i}-BASE_YEAR))"
         tr[f"H{i}"] = f"=1-D{i}/'Targets & Totals'!$B$4"
         tr[f"I{i}"] = f"=MAX(0,{bp_cost}-({phase_sumifs('annual', f'A{i}')}))"
-        tr[f"J{i}"] = f"={phase_sumifs('net', f'A{i}')}"
+        tr[f"J{i}"] = f"={phase_sumifs('cost', f'A{i}')}"
         tr[f"K{i}"] = 0 if i == 2 else f"=MAX(0,D{i - 1}-D{i})"
         tr[f"K{i}"].number_format = "#,##0.0"
         for c in "BCDEFG":
@@ -1327,7 +1337,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ser_a = "Phase 1 — proposed first phase (no budget entered)"
         ser_b = "Phases 2–3"
     _write_header_row(ws_mac, 1, ["Rank", "Measure", "Building", "MAC (€/tCO₂e)", "CO₂ savings (t/yr)",
-                                  "Cumulative abatement (tCO₂e/yr, right axis)", "Phase", "Net cost",
+                                  "Cumulative abatement (tCO₂e/yr, right axis)", "Phase", GROSS_LABEL,
                                   "Chart label", "Package", ser_a, ser_b])
     multi = len(port.buildings) > 1
     order = sorted((e for e in rm.all_ecms if e.annual_co2_savings_tons > 0), key=lambda e: e.mac)
@@ -1341,7 +1351,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ws_mac[f"E{i}"] = ref("co2")
         ws_mac[f"F{i}"] = f"=E{i}" if i == 2 else f"=F{i - 1}+E{i}"
         ws_mac[f"G{i}"] = ref("phase")
-        ws_mac[f"H{i}"] = ref("net")
+        ws_mac[f"H{i}"] = ref("cost")
         ws_mac[f"I{i}"] = short_label(f"{i - 1}. {e.ecm.name}" + (f" · {e.building.name}" if multi else ""), 34)
         in_a = ((e.building.name, e.ecm.ecm_id) in funded_keys) if fp is not None else e.recommended_phase == 1
         ws_mac[f"J{i}"] = grp_a if in_a else grp_b
@@ -1368,11 +1378,11 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     fs["A1"] = "Portfolio Financial Summary"
     fs["A1"].font = Font(bold=True, size=13)
     for k, (lab, f, fmt) in enumerate([
-        ("Total installed cost", f"={phase_sum('cost')}", EUR),
+        (GROSS_LABEL, f"={phase_sum('cost')}", EUR),
         ("Total BEG subsidies", f"={phase_sum('beg')}", EUR),
         ("Total iSFP bonus", f"={phase_sum('isfp')}", EUR),
-        ("Net cost after BEG subsidies" if all(b.is_germany for b in port.buildings)
-         else "Net cost (BEG at German sites only; funding not assessed elsewhere)",
+        (NET_LABEL if all(b.is_germany for b in port.buildings)
+         else NET_LABEL + " (BEG at German sites only; funding not assessed elsewhere)",
          f"={phase_sum('net')}", EUR),
         ("Annual € savings (yr 1)", f"={phase_sum('annual')}", EUR),
         ("Portfolio NPV (useful life @ discount rate)", f"={phase_sum('npv')}", EUR),
@@ -1381,25 +1391,26 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         fs[f"A{k}"], fs[f"B{k}"] = lab, f
         fs[f"A{k}"].font = Font(bold=True)
         fs[f"B{k}"].number_format = fmt
-    _write_header_row(fs, 11, ["Phase", "ECMs", "Installed Cost", "Net Cost", "Annual Savings",
-                               "CO₂ Reduction (t)", "Payback (yrs)", "NPV"])
+    _write_header_row(fs, 11, ["Phase", "ECMs", GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL, "Annual Savings",
+                               "CO₂ Reduction (t)", "Payback (yrs, on net)", "NPV"])
     for k, (n, tab) in enumerate(PHASE_TABS.items(), start=12):
         fs[f"A{k}"] = f"='Targets & Totals'!A{13 + k}"
         fs[f"B{k}"] = f"=COUNTA({_q(tab)}!A2:A{MAXR})"
         fs[f"C{k}"] = f"={phase_sum('cost', n)}"
-        fs[f"D{k}"] = f"={phase_sum('net', n)}"
-        fs[f"E{k}"] = f"={phase_sum('annual', n)}"
-        fs[f"F{k}"] = f"={phase_sum('co2', n)}"
-        fs[f"G{k}"] = f'=IF(E{k}>0,D{k}/E{k},">50")'
-        fs[f"H{k}"] = f"={phase_sum('npv', n)}"
-        for c in "CDEH":
+        fs[f"D{k}"] = f"=C{k}-E{k}"
+        fs[f"E{k}"] = f"={phase_sum('net', n)}"
+        fs[f"F{k}"] = f"={phase_sum('annual', n)}"
+        fs[f"G{k}"] = f"={phase_sum('co2', n)}"
+        fs[f"H{k}"] = f'=IF(F{k}>0,E{k}/F{k},">50")'
+        fs[f"I{k}"] = f"={phase_sum('npv', n)}"
+        for c in "CDEFI":
             fs[f"{c}{k}"].number_format = EUR
-        fs[f"F{k}"].number_format = "#,##0.0"
-        fs[f"G{k}"].number_format = "0.0"
+        fs[f"G{k}"].number_format = "#,##0.0"
+        fs[f"H{k}"].number_format = "0.0"
     r0 = 17
     fs.cell(r0, 1, "BEG Subsidies by Measure").font = Font(bold=True, size=11)
-    _write_header_row(fs, r0 + 1, ["Measure", "Building", "BEG Category", "BEG Rate", "Installed Cost",
-                                   "BEG Subsidy", "iSFP Bonus", "Net Cost", "Impl. Year"])
+    _write_header_row(fs, r0 + 1, ["Measure", "Building", "BEG Category", "BEG Rate", GROSS_LABEL,
+                                   "BEG Subsidy", "iSFP Bonus", NET_LABEL, "Impl. Year"])
     funded = sorted((e for e in rm.all_ecms if e.beg_subsidy_eur > 0),
                     key=lambda e: (e.implementation_year, e.building.name))
     for k, e in enumerate(funded, start=r0 + 2):
@@ -1423,10 +1434,10 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                        "(förderfähige Höchstgrenzen) are not modelled.").alignment = Alignment(wrap_text=True)
     fs.merge_cells(start_row=tk + 2, start_column=1, end_row=tk + 2, end_column=9)
     fs.row_dimensions[tk + 2].height = 32
-    for col, w in zip("ABCDEFGHI", [40, 20, 12, 10, 14, 14, 12, 14, 10]):
+    for col, w in zip("ABCDEFGHI", [40, 20, 14, 14, 14, 14, 13, 14, 13]):
         fs.column_dimensions[col].width = w
     for rr in (11, r0 + 1):
-        fs.row_dimensions[rr].height = 30
+        fs.row_dimensions[rr].height = 45
         for cell in fs[rr]:
             cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
     fs.cell(tk + 2, 1).alignment = Alignment(wrap_text=True, vertical="top")
@@ -1443,7 +1454,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                  + ([("No measurable effect (dropped)", ", ".join(d["dropped_no_effect"]))]
                     if d["dropped_no_effect"] else [])
                  + [("Interactions", "Measures are stacked sequentially (phase, then lowest MAC "
-                                     "within a phase, prerequisites first) on the remaining energy "
+                                     "(on a fixed reference CO₂ path) within a phase, prerequisites first) on the remaining energy "
                                      "of each end use and fuel, so each measure is credited only "
                                      "with what is left to save.")])
         for kind, note in notes:
@@ -1461,6 +1472,26 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
 
     if fp is not None:
         _funded_package_sheet(ws_fp, fp)
+
+    # ── Financial reconciliation ───────────────────────────────────────
+    def _refs(tab: str, r: int) -> dict:
+        g = lambda k: f"{_q(tab)}!{C[k]}{r}"          # noqa: E731
+        return {"year": g("year"), "life": g("life"), "gross": g("cost"), "net": g("net"),
+                "base": g("energy_eur"), "maint": g("maint"), "fossil": g("levy_t"),
+                "s1": g("s1"), "s2": g("s2")}
+
+    def _fp_refs(e, r: int) -> dict:
+        g = lambda k: f"{_q(FP)}!{FC[k]}{r}"          # noqa: E731
+        fossil = _localise({"f": f"({g('gas')}*EF_GAS+{g('oil')}*EF_OIL+{g('lpg')}*EF_LPG)/1000"},
+                           g("brow"), e.building.is_germany)["f"]
+        return {"year": g("year"), "life": str(e.ecm.useful_life_years), "gross": g("cost"),
+                "net": f"MAX(0,{g('cost')}-{g('grants')})", "base": g("energy_eur"),
+                "maint": f"{g('cost')}*{e.maintenance_pct}", "fossil": fossil, "s1": g("s1"), "s2": g("s2")}
+    views = [("Full technical roadmap", [(e, _refs(*locs[id(e)])) for e in rm.all_ecms])]
+    if fp is not None:
+        views.insert(0, ("Funded Package", [(e, _fp_refs(e, FP_FIRST + i))
+                                            for i, e in enumerate(fp.funded_measures)]))
+    write_reconciliation_sheet(ws_fr, rm, sv, rg, views)
 
     # ── Executive Summary (one page, results at export) ───────────────
     _executive_summary_de(ws_es, rm, fp)
@@ -1508,6 +1539,5 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     import os
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     wb.save(output_path)
-    from src.output.xlsx_support import SavedValues
-    SavedValues().inject_file(output_path)   # chart sheets precede worksheets: fix print-area sheet ids
+    sv.inject_file(output_path)   # chart sheets precede worksheets: fix print-area sheet ids
     return output_path

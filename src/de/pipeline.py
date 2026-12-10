@@ -13,7 +13,7 @@ from datetime import date
 from typing import Optional
 
 from src.de.constants import (
-    PRIMARY_ENERGY_FACTORS, co2_price_eur_per_t, epc_class,
+    PRIMARY_ENERGY_FACTORS, epc_class,
 )
 from src.de.ecm_database import load_german_ecm_database
 from src.de.engine import (
@@ -23,7 +23,7 @@ from src.de.engine import (
 from src.planning import planning_details
 from src.de.financial import calculate_subsidy, compute_metrics
 from src.de.models import GermanAppliedECM, GermanBuilding
-from src.de.normalization import KWH_TO_KBTU, carrier_totals, normalize_german_building
+from src.de.normalization import KWH_TO_KBTU, added_carbon_price, carrier_totals, normalize_german_building
 from src.de.regulatory import heating_law_path, legal_deadlines, meps_assessment
 from src.de.waermeplan import check_waermeplan, heat_planning_facts
 from src.models import DecarbRoadmap, PortfolioInput
@@ -61,7 +61,7 @@ def _metrics_for(ecm, b, res, portfolio, year, selected_ids):
         useful_life=ecm.useful_life_years,
         implementation_year=year,
         discount_rate=portfolio.discount_rate,
-        co2_escalation=portfolio.co2_price_escalation_eur,
+        co2_escalation=portfolio.regulatory_escalation,
         b=b,
     )
     return s1, s2, sub, net_cost, m
@@ -74,7 +74,7 @@ def standalone_macs(ecms, b, norm, lt_ok, years, portfolio, selected_ids) -> dic
     for ecm in ecms:
         res = apply_measure(ecm, b, initial_state(norm.end_use_kwh, b), lt_ok)
         *_, m = _metrics_for(ecm, b, res, portfolio, years[ecm.ecm_id], selected_ids)
-        out[ecm.ecm_id] = m.mac_eur_per_t
+        out[ecm.ecm_id] = round(m.ranking_mac_eur_per_t, 6)
     return out
 
 
@@ -123,6 +123,7 @@ def run_sequence(ecms, ctx: BuildingContext, portfolio: PortfolioInput,
             irr=round(m.irr, 4) if m.irr is not None else None,
             lcoe=round(net_cost / lifetime_kwh, 4) if lifetime_kwh > 0 else 0.0,
             mac=round(m.mac_eur_per_t),
+            ranking_npv=round(m.ranking_npv_eur),
             recommended_phase=ctx.phases[ecm.ecm_id],
             implementation_year=year,
             scope1_co2_savings_tons=round(s1, 4),
@@ -149,7 +150,7 @@ def _analyze_building(
     if not b.is_germany:
         from src.eu.screening import analyze_screening_site
         return analyze_screening_site(b, portfolio, db, as_of)
-    norm = normalize_german_building(b, portfolio.base_year)
+    norm = normalize_german_building(b, portfolio.base_year, portfolio.carbon_cost_enabled)
     sel = select_measures(b, db, portfolio.include_renewables, portfolio.include_electrification)
     # Dated legal obligations under the GModG (e.g. §60b inspection). The former GEG §72
     # 30-year boiler limit was repealed with effect from 29 Jul 2026 and no longer
@@ -229,7 +230,7 @@ def _analyze_building(
         "isfp_total_eur": sum(a.isfp_bonus_eur for a in kept),
         "context": ctx,
         "co2_price_path": {
-            y: co2_price_eur_per_t(y, portfolio.co2_price_escalation_eur)
+            y: added_carbon_price(b, y, portfolio.regulatory_escalation)
             for y in range(max(portfolio.base_year, 2026), portfolio.target_year + 1)
         },
     }

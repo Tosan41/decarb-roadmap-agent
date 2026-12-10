@@ -162,11 +162,15 @@ class PortfolioInput:
     target_year: int = 2035
     base_year: int = 2024
     discount_rate: float = 0.06
-    carbon_price: float = 51.0
+    carbon_price: float = 51.0              # legacy, not used in any calculation
     include_renewables: bool = True
     include_electrification: bool = True
     locale: Locale = Locale.US
-    co2_price_escalation_eur: float = 10.0  # DE: BEHG/ETS2 €/t increase per year after 2026
+    co2_price_escalation_eur: float = 10.0  # DE: assumed EU ETS 2 €/t increase per year after 2027
+    carbon_cost_enabled: bool = True        # European sites: add the regulatory / site carbon cost
+    # Optional internal carbon price (src.carbon.InternalCarbonPrice): a sensitivity, never
+    # part of the headline payback or NPV
+    internal_carbon: Optional[object] = None
     # Optional gross capital budget in the locale currency (US $, DE €) → funded package
     # next to the full roadmap. None = full technical roadmap only. budget_phases = N
     # covers Phases 1..N. capital_budget_eur is the earlier (DE-only) name, still accepted.
@@ -199,6 +203,11 @@ class PortfolioInput:
         self._resolve_site_countries()
         if self.capital_budget is not None and self.capital_budget < 0:
             raise ValueError("capital_budget must be non-negative")
+
+    @property
+    def regulatory_escalation(self) -> Optional[float]:
+        """€/t per year for the regulatory path; None = carbon cost switched off."""
+        return self.co2_price_escalation_eur if self.carbon_cost_enabled else None
 
     def _resolve_site_countries(self) -> None:
         """Site country wins; ``default_country`` fills only sites without one; legacy
@@ -381,6 +390,8 @@ class AppliedECM:
     elec_kwh_saved: float = 0.0      # interactive, negative = added (electrification)
     gas_therms_saved: float = 0.0
     quantity: float = 0.0            # priced quantity (cost_unit) — shown in the workbook
+    ranking_npv: Optional[float] = None   # DE: NPV on the fixed reference CO₂ path; ranks measures
+    annual_cost_savings_exact: Optional[float] = None   # unrounded, for the reconciliation
 
 
 # ---------------------------------------------------------------------------

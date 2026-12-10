@@ -27,6 +27,9 @@ from src.egrid import EGRID_SUBREGIONS, STATE_TO_SUBREGION
 from src.financial_engine import _unit_quantity
 from src.mac_curve import mac_curve_data
 from src.models import DecarbRoadmap, FuelType
+from src import carbon
+from src.output.finance_sheet import CP, FR, write_carbon_sheet, write_reconciliation_sheet
+from src.locale_profile import GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL
 from src.output import palette as P
 from src.output.excel_charts import short_label
 from src.output.xlsx_support import NA, SavedValues, page_setup, text_height
@@ -69,8 +72,8 @@ COLS = [
     ("year", "Impl. Year", 8, "t"), ("phase", "Phase", 6, "t"), ("scope", "Scope", 10, "t"),
     ("annual", "Annual $ savings", 12, "f"),
     ("co2", "CO₂ savings (t/yr)", 10, "f"), ("s1", "Scope 1 (t)", 9, "f"), ("s2", "Scope 2 (t)", 9, "f"),
-    ("cost", "Installed cost", 12, "f"), ("ira", "IRA credit", 11, "f"), ("rebate", "Rebate", 10, "f"),
-    ("net", "Net cost", 12, "f"), ("payback", "Payback (yrs)", 8, "f"),
+    ("cost", GROSS_LABEL, 12, "f"), ("ira", "IRA credit", 11, "f"), ("rebate", "Rebate", 10, "f"),
+    ("net", NET_LABEL, 13, "f"), ("payback", "Payback (yrs, on net)", 8, "f"),
     ("npv", "NPV (useful life)", 12, "f"), ("irr", "IRR", 8, "f"), ("mac", "MAC ($/tCO₂e)", 10, "f"),
     # Engineering inputs and intermediate results
     ("domain", "Domain", 14, "t"), ("enduse", "End use", 12, "t"),
@@ -105,10 +108,10 @@ def _row_formulas(r: int) -> dict[str, str]:
         "s1": f"={c['therms']}*EF_GAS_THERM",
         "s2": f"={c['kwh']}/1000*{b('BLD_GRID_EF')}",
         "co2": f"={c['s1']}+{c['s2']}",
-        "cost": f"={c['unit_cost']}*{c['qty']}*{c['region']}",
+        "cost": f"=ROUND({c['unit_cost']}*{c['qty']}*{c['region']},0)",
         "ira": f'=IF({c["ira_flag"]}="Yes",{c["cost"]}*{c["ira_pct"]},0)',
         "rebate": f'=IF({c["reb_flag"]}="Yes",{c["reb_unit"]}*{c["qty"]},0)',
-        "net": f"=MAX(0,{c['cost']}-{c['ira']}-{c['rebate']})",
+        "net": f"=ROUND(MAX(0,{c['cost']}-{c['ira']}-{c['rebate']}),0)",
         "maint": f"={c['cost']}*{c['maint_pct']}",
         "net_annual": f"={c['annual']}-{c['maint']}",
         "payback": f'=IF({c["net_annual"]}>0,{c["net"]}/MAX({c["net_annual"]},1),">50")',
@@ -187,10 +190,10 @@ def _row_values(v: dict, bld: dict, dr: float) -> dict:
     x["s1"] = therms * EF_GAS_THERM
     x["s2"] = kwh / 1000 * bld["ef"]
     x["co2"] = x["s1"] + x["s2"]
-    x["cost"] = v["unit_cost"] * v["qty"] * v["region"]
+    x["cost"] = round(v["unit_cost"] * v["qty"] * v["region"])
     x["ira"] = x["cost"] * v["ira_pct"] if v["ira_flag"] == "Yes" else 0
     x["rebate"] = v["reb_unit"] * v["qty"] if v["reb_flag"] == "Yes" else 0
-    x["net"] = max(0, x["cost"] - x["ira"] - x["rebate"])
+    x["net"] = round(max(0, x["cost"] - x["ira"] - x["rebate"]))
     x["maint"] = x["cost"] * v["maint_pct"]
     x["net_annual"] = x["annual"] - x["maint"]
     x["payback"] = x["net"] / max(x["net_annual"], 1) if x["net_annual"] > 0 else ">50"
@@ -273,7 +276,7 @@ def _funded_package_sheet(ws, fp, sv, blds, dr, tv) -> dict:
 
     ws["A1"] = f"Funded Package — ${fp.budget_gross:,.0f} gross budget · {fp.budget_period}"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = ("Budget is a gross installed-cost ceiling. Estimated IRA tax credits and utility "
+    ws["A2"] = ("The gross budget is tested against gross installed capex. Estimated IRA tax credits and utility "
                 "rebates are shown separately and do not expand it. Savings are recalculated with "
                 "only the funded measures, with their interactions — lower than the full roadmap "
                 "by design. The Phase sheets still show the full technical opportunity."
@@ -300,17 +303,17 @@ def _funded_package_sheet(ws, fp, sv, blds, dr, tv) -> dict:
     v["gap"] = max(0, tv["C11"] - v["s1"]) + max(0, tv["C12"] - v["s2"])
     v["share"] = ((min(v["s1"], tv["C11"]) + min(v["s2"], tv["C12"])) / v["target"]
                   if v["target"] > 0 else 1)
-    v["full"] = tv["E25"] + tv["E26"] + tv["E27"]
+    v["full"] = tv["G25"] + tv["G26"] + tv["G27"]
     v["n"] = n
     summary = [
         ("budget", "Capital budget (gross $)", fp.budget_gross, USD),
         ("period", "Budget period", fp.budget_period, None),
-        ("gross", "Funded gross cost", f"=SUM({rng('cost')})", USD),
+        ("gross", GROSS_LABEL, f"=SUM({rng('cost')})", USD),
         ("headroom", "Remaining headroom", "=B4-B6", USD),
         ("ira", "Estimated IRA tax credits (separate)", f"=SUM({rng('ira')})", USD),
         ("rebate", "Estimated utility rebates (separate)", "=B10-B8", USD),
-        ("grants", "Estimated incentives total", f"=B6-SUM({rng('net')})", USD),
-        ("net", "Net cost if incentives are realised", "=MAX(0,B6-B10)", USD),
+        ("grants", INCENTIVE_LABEL + " (total)", f"=B6-SUM({rng('net')})", USD),
+        ("net", NET_LABEL, "=MAX(0,B6-B10)", USD),
         ("co2", "Funded CO₂ savings (t/yr, with interactions)", f"=SUM({rng('co2')})", T2),
         ("s1", "  Scope 1", f"=SUM({rng('s1')})", T2),
         ("s2", "  Scope 2", f"=SUM({rng('s2')})", T2),
@@ -320,7 +323,7 @@ def _funded_package_sheet(ws, fp, sv, blds, dr, tv) -> dict:
          f"=MAX(0,{tt}!C11-B13)+MAX(0,{tt}!C12-B14)", T2),
         ("share", "Share of planning target delivered",
          f"=IF(B16>0,(MIN(B13,{tt}!C11)+MIN(B14,{tt}!C12))/B16,1)", PCT),
-        ("full", "Full technical roadmap CO₂ (t/yr)", f"={tt}!E25+{tt}!E26+{tt}!E27", T2),
+        ("full", "Full technical roadmap CO₂ (t/yr)", f"={tt}!G25+{tt}!G26+{tt}!G27", T2),
         ("n", "Measures funded", f"=COUNTA({rng('id')})", None),
         ("annual", "Funded annual energy cost savings ($/yr)", f"=SUM({rng('annual')})", USD),
     ]
@@ -390,9 +393,10 @@ def _budget_scenario_block(es, fp, nr: int, sv, fv: dict) -> int:
     for label, key, fmt in [
         ("Capital budget (gross)", "budget", USD),
         ("Measures funded", "n", None),
-        ("Funded gross cost", "gross", USD),
+        (GROSS_LABEL, "gross", USD),
         ("Remaining headroom", "headroom", USD),
-        ("Estimated incentives (separate)", "grants", USD),
+        (INCENTIVE_LABEL, "grants", USD),
+        (NET_LABEL, "net", USD),
         ("Funded CO₂ savings (t/yr)", "co2", T2),
         ("Remaining target gap (t/yr)", "gap", T2),
         ("Share of planning target delivered", "share", PCT),
@@ -446,7 +450,7 @@ def _scenario_ids(rm) -> tuple[str, str]:
     return (funded or {}).get("scenario_id", ""), (full or {}).get("scenario_id", "")
 
 
-def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_id) -> None:
+def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_id, npv_cells) -> None:
     """One-page decision summary: funded package (or proposed first phase) vs full roadmap."""
     port = rm.portfolio
     q, t_ = _q(FP), _q(TT)
@@ -468,7 +472,7 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     merged(2, _site_text(port), 11, True)
     an = (rm.locale_details or {}).get("analysis_date", "")
     merged(3, f"Analysis date {an} · Base year {port.base_year} · Target year {port.target_year} · "
-              f"{len(port.buildings)} building(s) · US dollars, short tons CO₂e (tCO₂e)")
+              f"{len(port.buildings)} building(s) · US dollars, metric tonnes CO₂e (tCO₂e)")
     merged(4, f"Planning target: {port.target_reduction_pct:.0f}% reduction in Scope 1 and in Scope 2 "
               f"separately by {port.target_year}, from the {port.base_year} baseline — your planning "
               "target (SBTi methodology not applied; reference values on 'Targets & Totals').", bold=True)
@@ -529,7 +533,13 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
           "annual": (f"={t_}!B20", full["annual"]), "s1": (f"={phase_sum('s1')}", full["s1"]),
           "s2": (f"={phase_sum('s2')}", full["s2"]), "co2": (f"={phase_sum('co2')}", full["co2"]),
           "gap": (f"={t_}!F11+{t_}!F12", full["gap"]), "share": (None, full["share"])}
-    budget_note = "; the budget is a gross ceiling" if fp is not None else ""
+    for dst, ms in ((C_, fp.funded_measures if fp is not None else (p1.ecms if p1 else [])),
+                    (D_, rm.all_ecms)):
+        case = carbon.financial_case(ms, port)
+        pb = case.payback()
+        dst["payback"] = (None, "n/a" if pb is None else pb)
+        dst["npv"] = (None, case.npv)
+    budget_note = "; the gross budget is tested against this" if fp is not None else ""
     lines = [
         ("id", "Scenario ID (RE Procurement handoff)", "ID", None, None, "Same IDs as the app's RE Procurement page"),
         ("imports", f"Forecast grid imports after on-site generation, {port.target_year}", "MWh/yr", None, None,
@@ -541,13 +551,16 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
          f"{port.base_year} baseline: on-site gas + grid electricity (location-based)"),
         ("tgt", "Planning-target reduction required", "tCO₂e/yr", None, None,
          f"{port.target_reduction_pct:.0f}% of each scope's {port.base_year} baseline"),
-        ("gross", "Gross capex", "$", None, None, "Installed cost before incentives" + budget_note),
-        ("inc", "Estimated incentives", "$", None, None,
+        ("gross", GROSS_LABEL, "$", None, None, "Before incentives" + budget_note),
+        ("inc", INCENTIVE_LABEL, "$", None, None,
          "IRA tax credits + utility rebates — estimates, not quotes; not added to any budget"),
-        ("net", "Net capex if incentives are realised", "$", None, None, "Gross capex − estimated incentives"),
+        ("net", NET_LABEL, "$", None, None, "Gross capex − estimated incentives"),
         ("annual", "Annual energy cost savings", "$/yr", None, None,
          "Energy + demand-charge savings at current tariffs, after interactions"
          + ("; funded package re-run on its own" if fp is not None else "")),
+        ("payback", "Simple payback on net capex", "years", None, None, "Net capex ÷ annual savings"),
+        ("npv", "NPV over measure lives", "$", None, None,
+         f"At {port.discount_rate * 100:g}%, after maintenance; no carbon cost included (see '{FR}')"),
         ("s1", "Annual emissions reduction — Scope 1", "tCO₂e/yr", None, None,
          "On-site natural gas combustion, with all measures in place"),
         ("s2", "Annual emissions reduction — Scope 2", "tCO₂e/yr", None, None,
@@ -561,7 +574,7 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     if fp is not None:
         lines.append(("headroom", "Budget headroom", "$", None, None, "Gross budget − funded gross capex"))
     fmt = {"n": "0", "imports": "#,##0.000", "base": "#,##0.0", "tgt": "#,##0.0", "gross": USD, "inc": USD, "net": USD, "annual": USD,
-           "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0", "share": "0%", "headroom": USD}
+           "payback": "0.0", "npv": USD, "s1": "#,##0.0", "s2": "#,##0.0", "co2": "#,##0.0", "gap": "#,##0.0", "share": "0%", "headroom": USD}
     for key, label, unit, _a, _b, basis in lines:
         rows_at[key] = r
         es.cell(r, 1, label).font = Font(size=10, bold=key in ("gross", "co2", "gap"))
@@ -592,8 +605,14 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
                 if f is not None:
                     sv.put(es, r, col, f, v)
                 else:
-                    cs1, cs2 = f"{L(col)}{rows_at['s1']}", f"{L(col)}{rows_at['s2']}"
-                    if key == "gap":
+                    cs1, cs2 = (f"{L(col)}{rows_at.get(k, 0)}" for k in ("s1", "s2"))
+                    if key == "payback":
+                        n_, a_ = f"{L(col)}{rows_at['net']}", f"{L(col)}{rows_at['annual']}"
+                        sv.put(es, r, col, f'=IF({a_}>0,{n_}/{a_},"n/a")', v)
+                    elif key == "npv":
+                        sv.put(es, r, col, f"={_q(FR)}!{npv_cells[col]}" if npv_cells[col] else
+                               f"={phase_sum('npv', 1)}", v)
+                    elif key == "gap":
                         sv.put(es, r, col, f"=MAX(0,{t_}!C11-{cs1})+MAX(0,{t_}!C12-{cs2})", v)
                     else:   # share
                         sv.put(es, r, col, f"=IF({L(col)}{rows_at['tgt']}>0,(MIN({cs1},{t_}!C11)+"
@@ -624,7 +643,7 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
     r += 1
     merged(r, "Recalculates in Excel: tariffs, consumption and grid factors (Building Profiles); unit costs, "
               "quantities and incentive terms (phase sheets and Funded Package); discount rate and the "
-              "planning-target % (Assumptions & Methodology).", 9, italic=True)
+              "planning-target % (Assumptions & Methodology); the internal carbon price (Carbon Pricing).", 9, italic=True)
     r += 1
     merged(r, "Needs a fresh app run: which measures are selected or funded, savings after interactions, "
               "phases and implementation years, the budget allocation, the MAC ranking and the text of "
@@ -652,6 +671,8 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ws_mac = wb.create_sheet("MAC Curve Data")
     ws_tr = wb.create_sheet("Emissions Trajectory")
     ws_fs = wb.create_sheet("Financial Summary")
+    ws_fr = wb.create_sheet(FR)
+    ws_cp = wb.create_sheet(CP)
     ws_in = wb.create_sheet("Interaction Notes")
     ws_as = wb.create_sheet(ASSUMP)
 
@@ -708,7 +729,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ("Incentives", "IRA ITC % on installed cost where eligible; utility rebate per unit"),
         ("Financials", "Constant annual savings: NPV over useful life, IRR by Newton iteration (capped at 500%), "
                        "payback = net cost / net annual savings; MAC = (net cost − lifetime net "
-                       "savings) / lifetime CO₂ (undiscounted)"),
+                       "savings) / lifetime CO₂ (undiscounted); no carbon cost in any of them"),
         ("Phase & year", "Model output (by payback at generation); not recalculated when inputs change"),
         ("Target used", target_basis(rm)["summary"]),
         ("SBTi reference (informational)",
@@ -889,27 +910,34 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     fin_v = [phase_val("cost"), phase_val("ira") + phase_val("rebate"), phase_val("net"),
              phase_val("annual"), phase_val("npv")]
     fin_v.append(fin_v[2] / fin_v[3] if fin_v[3] > 0 else ">50")
-    fin = [("Total installed cost", f"={phase_sum('cost')}"),
-           ("IRA credits + utility rebates", f"={phase_sum('ira')}+{phase_sum('rebate')}"),
-           ("Total net cost (after incentives)", f"={phase_sum('net')}"),
+    fin = [(GROSS_LABEL, f"={phase_sum('cost')}"),
+           (INCENTIVE_LABEL + " (IRA credits + utility rebates)", f"={phase_sum('ira')}+{phase_sum('rebate')}"),
+           (NET_LABEL, f"={phase_sum('net')}"),
            ("Annual $ savings", f"={phase_sum('annual')}"),
            ("Portfolio NPV (sum of measures, useful life)", f"={phase_sum('npv')}"),
-           ("Portfolio simple payback (yrs)", '=IF(B20>0,B19/B20,">50")')]
+           ("Simple payback on net capex (yrs)", '=IF(B20>0,B19/B20,">50")')]
     for k, ((lab, f), val) in enumerate(zip(fin, fin_v), start=17):
         tt[f"A{k}"] = lab
         sv.put(tt, k, 2, f, val).number_format = USD if k < 22 else "0.0"
         tv[f"B{k}"] = val
-    _write_header_row(tt, 24, ["Phase", "ECMs", "Net Cost", "Annual Savings", "CO₂ Reduction (t)", "Payback (yrs)"])
+    _write_header_row(tt, 24, ["Phase", "ECMs", GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL, "Annual Savings",
+                               "CO₂ Reduction (t)", "Payback (yrs, on net)"])
     for k, (n, tab) in enumerate(PHASE_TABS.items(), start=25):
         name = next((p.phase_name for p in rm.phases if p.phase_number == n), "")
         tt[f"A{k}"] = f"Phase {n}: {name}"
-        nc, an_, co = phase_val("net", n), phase_val("annual", n), phase_val("co2", n)
-        tv[f"E{k}"] = co
+        gc, nc = phase_val("cost", n), phase_val("net", n)
+        an_, co = phase_val("annual", n), phase_val("co2", n)
+        tv[f"G{k}"] = co
         sv.put(tt, k, 2, f"=COUNTA({_q(tab)}!A2:A{MAXR})", len(prow[n]))
-        sv.put(tt, k, 3, f"={phase_sum('net', n)}", nc).number_format = USD
-        sv.put(tt, k, 4, f"={phase_sum('annual', n)}", an_).number_format = USD
-        sv.put(tt, k, 5, f"={phase_sum('co2', n)}", co).number_format = "#,##0.0"
-        sv.put(tt, k, 6, f'=IF(D{k}>0,C{k}/D{k},">50")', nc / an_ if an_ > 0 else ">50").number_format = "0.0"
+        sv.put(tt, k, 3, f"={phase_sum('cost', n)}", gc).number_format = USD
+        sv.put(tt, k, 4, f"=C{k}-E{k}", gc - nc).number_format = USD
+        sv.put(tt, k, 5, f"={phase_sum('net', n)}", nc).number_format = USD
+        sv.put(tt, k, 6, f"={phase_sum('annual', n)}", an_).number_format = USD
+        sv.put(tt, k, 7, f"={phase_sum('co2', n)}", co).number_format = "#,##0.0"
+        sv.put(tt, k, 8, f'=IF(F{k}>0,E{k}/F{k},">50")', nc / an_ if an_ > 0 else ">50").number_format = "0.0"
+    for cell in tt[24]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    tt.row_dimensions[24].height = 45
     nr = 29
     tt.cell(nr, 1, "SBTi reference — informational, not applied").font = Font(bold=True, size=11)
     cmp = rm.sbti_target_comparison
@@ -957,9 +985,9 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
           ["This roadmap serves as the Scope 1 and Scope 2 building emissions component of your "
            "SBTi V2.0 transition plan. It should be integrated with your broader corporate "
            "transition plan covering Scope 3 and other emission sources."])
-    for col, w in zip("ABCDEF", [40, 18, 18, 16, 14, 14]):
+    for col, w in zip("ABCDEFGH", [40, 18, 18, 16, 16, 14, 14, 12]):
         tt.column_dimensions[col].width = w
-    page_setup(tt, landscape=False, area=f"A1:F{nr}")
+    page_setup(tt, landscape=False, area=f"A1:H{nr}")
 
     # ── Emissions Trajectory ───────────────────────────────────────────
     tr = ws_tr
@@ -969,7 +997,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     hdr = ["Year", "Scope 1 (t)", "Scope 2 (t)", "Projected emissions — full technical roadmap",
            f"Baseline ({port.base_year})", None,
            "SBTi ACA reference (4.2%/yr, informational)", "Reduction %", "Annual energy cost ($)",
-           "Cumulative investment ($)", "Funded package — Scope 1 (t)", "Funded package — Scope 2 (t)",
+           "Cumulative gross installed capex ($)", "Funded package — Scope 1 (t)", "Funded package — Scope 2 (t)",
            (f"Projected emissions — funded package (${fp.budget_gross:,.0f} budget)" if fp is not None
             else "Projected emissions — funded package (no budget entered)"),
            "Reduction installed that year — full roadmap (tCO₂e/yr)"]
@@ -998,7 +1026,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         sv.put(tr, i, 8, f"=1-D{i}/{es_}!$B$4", 1 - d_ / tv["B4"])
         sv.put(tr, i, 9, f"=MAX(0,SUM({_q(BP)}!W2:W{nb})-({phase_sumifs('annual', f'A{i}')}))",
                max(0, bp_tot["W"] - year_val("annual", y)))
-        sv.put(tr, i, 10, f"={phase_sumifs('net', f'A{i}')}", year_val("net", y))
+        sv.put(tr, i, 10, f"={phase_sumifs('cost', f'A{i}')}", year_val("cost", y))
         if fp is not None:
             fq = _q(FP)
             k_ = max(0, tv["B5"] - year_val("s1", y, fprows))
@@ -1047,7 +1075,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ser_a = "Phase 1 — proposed first phase (no budget entered)"
         ser_b = "Phases 2–3"
     _write_header_row(ws_mac, 1, ["Rank", "Measure", "Building", "MAC ($/tCO₂e)", "CO₂ savings (t/yr)",
-                                  "Cumulative abatement (tCO₂e/yr, right axis)", "Phase", "Net cost",
+                                  "Cumulative abatement (tCO₂e/yr, right axis)", "Phase", GROSS_LABEL,
                                   "Chart label", "Package", ser_a, ser_b])
     cum = 0.0
     for i, e in enumerate(order, start=2):
@@ -1062,7 +1090,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         cum += x["co2"]
         sv.put(ws_mac, i, 6, f"=E{i}" if i == 2 else f"=F{i - 1}+E{i}", cum)
         sv.put(ws_mac, i, 7, ref("phase"), x["phase"])
-        sv.put(ws_mac, i, 8, ref("net"), x["net"])
+        sv.put(ws_mac, i, 8, ref("cost"), x["cost"])
         ws_mac[f"I{i}"] = short_label(f"{i - 1}. " + e.ecm.name + (f" · {e.building.name}" if multi else ""), 34)
         in_a = ((e.building.name, e.ecm.ecm_id) in funded_keys) if fp is not None else x["phase"] == 1
         ws_mac[f"J{i}"] = grp_a if in_a else grp_b
@@ -1093,10 +1121,10 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     fs["A1"] = "Portfolio Financial Summary — full technical roadmap"
     fs["A1"].font = Font(bold=True, size=13)
     for k, (lab, f, fmt, val) in enumerate([
-        ("Total installed cost", f"={phase_sum('cost')}", USD, phase_val("cost")),
+        (GROSS_LABEL, f"={phase_sum('cost')}", USD, phase_val("cost")),
         ("Total IRA credits", f"={phase_sum('ira')}", USD, phase_val("ira")),
         ("Total utility rebates", f"={phase_sum('rebate')}", USD, phase_val("rebate")),
-        ("Net cost after incentives", f"={phase_sum('net')}", USD, phase_val("net")),
+        (NET_LABEL, f"={phase_sum('net')}", USD, phase_val("net")),
         ("Annual $ savings", f"={phase_sum('annual')}", USD, phase_val("annual")),
         ("Portfolio NPV (useful life @ discount rate)", f"={phase_sum('npv')}", USD, phase_val("npv")),
         ("Discount rate", "=DISCOUNT_RATE", PCT, dr),
@@ -1104,26 +1132,30 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         fs[f"A{k}"] = lab
         fs[f"A{k}"].font = Font(bold=True)
         sv.put(fs, k, 2, f, val).number_format = fmt
-    _write_header_row(fs, 11, ["Phase", "ECMs", "Installed Cost", "Net Cost", "Annual Savings",
-                               "CO₂ Reduction (t)", "Payback (yrs)", "NPV"])
+    _write_header_row(fs, 11, ["Phase", "ECMs", GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL, "Annual Savings",
+                               "CO₂ Reduction (t)", "Payback (yrs, on net)", "NPV"])
     for k, (n, tab) in enumerate(PHASE_TABS.items(), start=12):
         name = next((p.phase_name for p in rm.phases if p.phase_number == n), "")
-        nc, an_ = phase_val("net", n), phase_val("annual", n)
+        gc, nc, an_ = phase_val("cost", n), phase_val("net", n), phase_val("annual", n)
         sv.put(fs, k, 1, f"={_q(TT)}!A{13 + k}", f"Phase {n}: {name}")
         sv.put(fs, k, 2, f"=COUNTA({_q(tab)}!A2:A{MAXR})", len(prow[n]))
-        sv.put(fs, k, 3, f"={phase_sum('cost', n)}", phase_val("cost", n))
-        sv.put(fs, k, 4, f"={phase_sum('net', n)}", nc)
-        sv.put(fs, k, 5, f"={phase_sum('annual', n)}", an_)
-        sv.put(fs, k, 6, f"={phase_sum('co2', n)}", phase_val("co2", n))
-        sv.put(fs, k, 7, f'=IF(E{k}>0,D{k}/E{k},">50")', nc / an_ if an_ > 0 else ">50")
-        sv.put(fs, k, 8, f"={phase_sum('npv', n)}", phase_val("npv", n))
-        for c in "CDEH":
+        sv.put(fs, k, 3, f"={phase_sum('cost', n)}", gc)
+        sv.put(fs, k, 4, f"=C{k}-E{k}", gc - nc)
+        sv.put(fs, k, 5, f"={phase_sum('net', n)}", nc)
+        sv.put(fs, k, 6, f"={phase_sum('annual', n)}", an_)
+        sv.put(fs, k, 7, f"={phase_sum('co2', n)}", phase_val("co2", n))
+        sv.put(fs, k, 8, f'=IF(F{k}>0,E{k}/F{k},">50")', nc / an_ if an_ > 0 else ">50")
+        sv.put(fs, k, 9, f"={phase_sum('npv', n)}", phase_val("npv", n))
+        for c in "CDEFI":
             fs[f"{c}{k}"].number_format = USD
-        fs[f"F{k}"].number_format = "#,##0.0"
-        fs[f"G{k}"].number_format = "0.0"
-    for col, w in zip("ABCDEFGH", [44, 10, 16, 16, 16, 16, 12, 16]):
+        fs[f"G{k}"].number_format = "#,##0.0"
+        fs[f"H{k}"].number_format = "0.0"
+    for cell in fs[11]:
+        cell.alignment = Alignment(wrap_text=True, vertical="bottom", horizontal="center")
+    fs.row_dimensions[11].height = 45
+    for col, w in zip("ABCDEFGHI", [44, 10, 16, 16, 16, 16, 16, 12, 16]):
         fs.column_dimensions[col].width = w
-    page_setup(fs, landscape=True, area="A1:H14")
+    page_setup(fs, landscape=True, area="A1:I14")
 
     # ── Interaction notes (text) ───────────────────────────────────────
     _write_header_row(ws_in, 1, ["ECM ID", "Name", "Domain", "Building", "Original Savings %",
@@ -1139,8 +1171,26 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         ws_in.column_dimensions[L(c)].width = w
     page_setup(ws_in, landscape=True, title_rows="1:1", area=f"A1:G{max(n_in, 2)}")
 
+    # ── Financial reconciliation + carbon pricing ──────────────────────
+    def _refs(tab: str, r: int) -> dict:
+        g = lambda k: f"{_q(tab)}!{C[k]}{r}"          # noqa: E731
+        return {"year": g("year"), "life": g("life"), "gross": g("cost"), "net": g("net"),
+                "base": g("annual"), "maint": g("maint"), "fossil": "0", "s1": g("s1"), "s2": g("s2")}
+    views = [("Full technical roadmap", [(e, _refs(*locs[id(e)])) for e in rm.all_ecms])]
+    if fp is not None:
+        views.insert(0, ("Funded Package", [(e, _refs(FP, FP_FIRST + i))
+                                            for i, e in enumerate(fp.funded_measures)]))
+    write_reconciliation_sheet(ws_fr, rm, sv, write_carbon_sheet(ws_cp, rm, sv), views)
+    # NPV (financial case) rows on the reconciliation sheet, by Executive Summary column
+    npv_row = [r for r in range(1, 40) if ws_fr.cell(r, 1).value == "NPV over measure lives"]
+    npv_cells = {4: f"D{npv_row[-1]}"}
+    if fp is not None:
+        npv_cells[3] = f"D{npv_row[0]}"
+    else:                                   # proposed Phase 1: sum of its sheet
+        npv_cells[3] = None
+
     # ── Executive Summary (one-page decision summary, first and active) ──
-    _executive_summary(ws_es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_id)
+    _executive_summary(ws_es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_id, npv_cells)
 
     # ── Charts ─────────────────────────────────────────────────────────
     from src.output.excel_charts import add_glide_combo_chartsheet, add_mac_combo_chartsheet

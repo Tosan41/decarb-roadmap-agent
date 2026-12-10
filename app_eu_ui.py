@@ -171,15 +171,15 @@ def screening_site_html(bd: dict, money) -> str:
 
 
 def incentive_note(rm, lp) -> str:
-    """Net-cost subtitle: German grants are named only where German sites are present."""
+    """Incentives subtitle: German grants are named only where German sites are present."""
     if not lp.is_de:
         return lp.incentive_note
     de = [b for b in rm.portfolio.buildings if b.is_germany]
     if len(de) == len(rm.portfolio.buildings):
         return lp.incentive_note
     if not de:
-        return "Gross installed cost — Funding not assessed"
-    return "After BEG/iSFP at German sites · Funding not assessed elsewhere"
+        return "Funding not assessed"
+    return "BEG/iSFP at German sites · Funding not assessed elsewhere"
 
 
 def excluded_sites_html(rm) -> str:
@@ -287,7 +287,8 @@ def render_screening_form(S, section, fh) -> None:
         st.number_input(f"Carbon price ({cur}/t, optional)", min_value=0.0, step=1.0,
                         key="eu_carbon_price")
         st.text_input("Carbon price source", key="eu_carbon_price_source")
-        fh("Applied flat to fossil heating fuels if given; otherwise no carbon cost is modelled.")
+        fh("Applied flat to fossil heating fuels if given; otherwise no carbon cost is modelled. "
+           "Leave it blank if the tariffs already include a carbon charge.")
 
     section("Measure model inputs (site-supplied)")
     m1, m2, m3 = st.columns(3)
