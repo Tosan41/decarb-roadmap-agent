@@ -555,6 +555,7 @@ def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
     used = buyer.annual_consumption_mwh
     return {
         "scenario_id": h["scenario_id"],
+        "scenario_name": h.get("scenario_name"),        # None = not saved by the user
         "scenario": h["scenario_label"],
         "client": h["client_name"],
         "analysis_date": h["analysis_date"],
@@ -585,9 +586,14 @@ def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
     }
 
 
+def scenario_ref(src: dict) -> str:
+    """'DS-1234ABCD' or, once the user has saved and named it, 'DS-1234ABCD: Funded 2027'."""
+    return src["scenario_id"] + (f": {src['scenario_name']}" if src.get("scenario_name") else "")
+
+
 def _source_markdown(src: dict) -> str:
     L = ["## Source scenario", "",
-         f"- **Decarb scenario ID:** {src['scenario_id']} ({src['scenario']})",
+         f"- **Decarb scenario ID:** {scenario_ref(src)} ({src['scenario']})",
          f"- **Client:** {src['client']} · analysis date {src['analysis_date']} · "
          f"{len(src['sites'])} site(s), {src['measures']} measure(s)",
          f"- **{LABEL_POST_RETROFIT} (imported):** {src['imported_post_retrofit_electricity_demand_mwh']:,.1f} MWh/yr",

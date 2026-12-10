@@ -29,6 +29,7 @@ from app_eu_ui import EU_DEFAULTS
 import app_de_ui as de_ui
 import app_budget_ui
 import app_finance_ui
+import app_scenarios_ui
 import app_nav_ui
 from src import carbon
 from src.mac_curve import generate_mac_curve, mac_curve_data
@@ -1103,7 +1104,7 @@ def _procurement_button(rm, view: str, key: str) -> None:
     c_txt.markdown(f"{txt}  \n<span style='font-size:12px'>Scenario {h['scenario_id']} · "
                    "annual figures</span>", unsafe_allow_html=True)
     if c_btn.button("Use this scenario in RE Procurement", key=key, width="stretch"):
-        st.session_state[HANDOFF_KEY] = h
+        st.session_state[HANDOFF_KEY] = app_scenarios_ui.live_handoff(st.session_state, h)
         st.switch_page("views/impact_ppa.py")
 
 
@@ -1182,6 +1183,7 @@ for _k, _v in _DEFAULTS.items():
 # The app router (app_decarb.py) re-asserts these on every run, so entered values
 # survive while the user is on the other page.
 st.session_state.setdefault("_persist_keys", set()).update(_DEFAULTS)
+st.session_state["_roadmap_form_keys"] = sorted(_DEFAULTS)
 
 S = st.session_state   # convenient alias
 
@@ -2024,6 +2026,8 @@ elif _step == 1:
 
                 with st.spinner("Analyzing building…"):
                     S.roadmap = run_decarb_analysis(_portfolio)
+                app_scenarios_ui.roadmap_calculated(S, _portfolio)
+                S.pop("_scenario_saved", None)
 
                 S.step = 2
                 st.rerun()
@@ -2402,6 +2406,7 @@ elif _step == 3:
     app_finance_ui.render_reconciliation(_rm, _lp.money)
     if _rm.portfolio.locale != Locale.DE:
         app_finance_ui.render_federal_results(_rm, _lp.money)
+    app_scenarios_ui.save_panel(S, _rm, "save4")
 
     # ── Gap closure ───────────────────────────────────────────────────
     st.markdown(_target_basis_html(_rm), unsafe_allow_html=True)
@@ -2645,6 +2650,8 @@ elif _step == 4:
                        "application/json")
     st.markdown('<div class="vrd-dl-hint">Click a card to download the file.</div>',
                 unsafe_allow_html=True)
+
+    app_scenarios_ui.save_panel(S, _rm, "save5")
 
     # ── Workbook tab guide ────────────────────────────────────────────
     st.markdown('<div class="vrd-dl-section">What\'s in the workbook</div>',

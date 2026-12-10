@@ -1,7 +1,8 @@
 """
-Veridis — one Streamlit app, two tools, sidebar navigation.
+Veridis — one Streamlit app, sidebar navigation.
 
     Decarbonization Roadmap         views/decarb_roadmap.py   (default page)
+    Saved Scenarios                 views/saved_scenarios.py  (session only; src/decision_record.py)
     RE Procurement & Co-Benefits    views/impact_ppa.py       (Impact PPA engine, src/impact_ppa/)
 
 Run:  streamlit run app_decarb.py
@@ -43,6 +44,8 @@ for _k in st.session_state.get("_persist_keys", ()):
 page = st.navigation([
     st.Page(os.path.join(ROOT, "views", "decarb_roadmap.py"), title="Decarbonization Roadmap",
             icon="🌱", url_path="roadmap", default=True),
+    st.Page(os.path.join(ROOT, "views", "saved_scenarios.py"), title="Saved Scenarios",
+            icon="🗂️", url_path="saved-scenarios"),
     st.Page(os.path.join(ROOT, "views", "impact_ppa.py"), title="RE Procurement & Co-Benefits",
             icon="⚡", url_path="re-procurement"),
 ])

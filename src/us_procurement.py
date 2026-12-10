@@ -304,6 +304,7 @@ def source_from_import(h: dict, market: str, buyer: BuyerProfile) -> dict:
     used = buyer.annual_consumption_mwh
     return {
         "scenario_id": h["scenario_id"],
+        "scenario_name": h.get("scenario_name"),        # None = not saved by the user
         "scenario": h["scenario_label"],
         "scenario_view": h["scenario_view"],
         "client": h["client_name"],
