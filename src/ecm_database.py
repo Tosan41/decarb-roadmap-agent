@@ -115,8 +115,6 @@ def _parse_record(m: dict) -> ECMRecord:
         regional_cost_factor=float(m.get("regional_cost_factor", 1.0)),
         useful_life_years=int(m.get("useful_life_years", 15)),
         annual_maintenance_pct=float(m.get("annual_maintenance_pct", 0.01)),
-        ira_eligible=bool(m.get("ira_eligible", False)),
-        ira_credit_pct=float(m.get("ira_credit_pct", 0.0)),
         common_utility_rebate=bool(m.get("common_utility_rebate", False)),
         typical_rebate_per_unit=float(m.get("typical_rebate_per_unit", 0.0)),
         interaction_group=m.get("interaction_group", ""),

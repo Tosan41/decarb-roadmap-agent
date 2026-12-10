@@ -32,7 +32,7 @@ OPTIONAL = [
     "country", "currency", "region", "municipality", "electricity_market",
     # Site-supplied local inputs (sites outside Germany), each with its source
     "tariff_source", "ef_elec", "ef_fuel", "ef_source", "export_tariff",
-    "fuel_tariff_co2", "tariff_co2_price",
+    "fuel_tariff_co2", "tariff_co2_price", "gas_kwh_basis",
     "carbon_price", "carbon_price_source", "pv_yield", "pv_yield_source",
     "solar_yield", "solar_yield_source", "hp_scop", "hp_scop_source", "costs", "cost_source",
 ]
@@ -101,6 +101,8 @@ class RowError:
 
 
 # Does fuel_rate already contain the CO₂ charge? (optional column; blank = not recorded)
+GAS_BASIS = {"gross": "gross", "hs": "gross", "brennwert": "gross", "billed": "gross",
+             "net": "net", "hi": "net", "heizwert": "net"}
 TARIFF_CO2 = {"excluded": "excluded", "no": "excluded", "nein": "excluded", "exkl": "excluded",
               "included": "included", "yes": "included", "ja": "included", "inkl": "included",
               "not_recorded": "not_recorded", "unknown": "not_recorded"}
@@ -347,6 +349,7 @@ def parse_german_portfolio_csv(data: bytes | str, budget_tier: BudgetTier = Budg
             year_built=r.num("year_built", 1985, lo=1800, hi=2030, integer=True),
             **(dict(
                 electricity_rate=r.num("elec_rate", 0.28, lo=0.01, hi=2),
+                gas_input_basis=r.choice("gas_kwh_basis", GAS_BASIS, "gross", "gross, net"),
                 fuel_tariff_co2=r.choice("fuel_tariff_co2", TARIFF_CO2, "not_recorded",
                                          "excluded, included"),
                 tariff_co2_price=(r.num("tariff_co2_price", lo=0, hi=500)

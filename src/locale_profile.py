@@ -49,7 +49,7 @@ _PROFILES = {
     Locale.US: LocaleProfile(
         locale=Locale.US, currency="$", area_unit="sf", eui_unit="kBtu/sf",
         incentive_name="Incentives",
-        incentive_note="IRA tax credits and utility rebates",
+        incentive_note="Federal solar credit (if eligible) and utility rebates",
         scope1_label="gas", scope2_label="electricity",
         benchmark_name="CBECS 2018",
         carbon_price_note="MAC includes no carbon cost, so compare it directly with your internal carbon price.",

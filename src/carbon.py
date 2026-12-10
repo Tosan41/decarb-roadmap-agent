@@ -262,6 +262,15 @@ def carbon_assumptions(rm) -> list[CarbonAssumption]:
         )
         from src.de.normalization import tariff_status_text
         german = [b for b in p.buildings if b.is_germany]
+        gas = [b for b in german if b.heating_carrier == "natural_gas"]
+        if gas:
+            from src.de.constants import EF_GAS_HS, EF_GAS_SOURCE
+            from src.de.normalization import gas_input_text
+            out.append(CarbonAssumption("Natural gas emission factor",
+                                        f"{EF_GAS_HS:.8f} kg CO₂ per billed kWh (gross, Hs)",
+                                        "Regulation", EF_GAS_SOURCE))
+            out += [CarbonAssumption(f"Gas input — {b.name}", gas_input_text(b), "Input",
+                                     "Basis as entered for the site") for b in gas]
         if german:
             if p.carbon_cost_enabled:
                 out += [

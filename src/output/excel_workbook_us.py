@@ -9,7 +9,7 @@ quantity, incentive terms, life, maintenance).
 
 Everything derived is a formula that reproduces src/financial_engine.py:
 kWh/therms → $ savings (+ demand-charge savings), CO₂ via the building's CO₂
-intensity and scope split, installed cost, IRA credit, utility rebate, net
+intensity and scope split, installed cost, federal solar credit, utility rebate, net
 cost, payback, NPV, IRR (RATE), MAC, all portfolio totals, the emissions
 trajectory and both charts.
 """
@@ -28,7 +28,9 @@ from src.financial_engine import _unit_quantity
 from src.mac_curve import mac_curve_data
 from src.models import DecarbRoadmap, FuelType
 from src import carbon
-from src.output.finance_sheet import CP, FR, write_carbon_sheet, write_reconciliation_sheet
+from src.output.finance_sheet import (
+    CP, FR, FT, write_carbon_sheet, write_federal_sheet, write_reconciliation_sheet,
+)
 from src.locale_profile import GROSS_LABEL, INCENTIVE_LABEL, NET_LABEL
 from src.output import palette as P
 from src.output.excel_charts import short_label
@@ -72,7 +74,7 @@ COLS = [
     ("year", "Impl. Year", 8, "t"), ("phase", "Phase", 6, "t"), ("scope", "Scope", 10, "t"),
     ("annual", "Annual $ savings", 12, "f"),
     ("co2", "CO₂ savings (t/yr)", 10, "f"), ("s1", "Scope 1 (t)", 9, "f"), ("s2", "Scope 2 (t)", 9, "f"),
-    ("cost", GROSS_LABEL, 12, "f"), ("ira", "IRA credit", 11, "f"), ("rebate", "Rebate", 10, "f"),
+    ("cost", GROSS_LABEL, 12, "f"), ("ira", "Federal solar credit", 11, "f"), ("rebate", "Rebate", 10, "f"),
     ("net", NET_LABEL, 13, "f"), ("payback", "Payback (yrs, on net)", 8, "f"),
     ("npv", "NPV (useful life)", 12, "f"), ("irr", "IRR", 8, "f"), ("mac", "MAC ($/tCO₂e)", 10, "f"),
     # Engineering inputs and intermediate results
@@ -84,7 +86,7 @@ COLS = [
     ("energy", "Energy $ savings", 12, "f"), ("demand_usd", "Demand $ savings", 12, "f"),
     ("unit_cost", "Unit cost", 10, "in"), ("unit", "Unit", 7, "t"), ("qty", "Quantity", 10, "in"),
     ("region", "Regional factor", 8, "in"),
-    ("ira_flag", "IRA eligible", 7, "in"), ("ira_pct", "IRA credit %", 8, "in"),
+    ("ira_flag", "Federal solar credit rate", 8, "in"), ("ira_pct", "Qualified investment, % of gross", 9, "in"),
     ("reb_flag", "Utility rebate", 7, "in"), ("reb_unit", "Rebate per unit", 9, "in"),
     ("maint_pct", "Maintenance %/yr", 8, "in"),
     ("maint", "Maintenance $/yr", 11, "f"), ("net_annual", "Net annual savings", 12, "f"),
@@ -109,7 +111,7 @@ def _row_formulas(r: int) -> dict[str, str]:
         "s2": f"={c['kwh']}/1000*{b('BLD_GRID_EF')}",
         "co2": f"={c['s1']}+{c['s2']}",
         "cost": f"=ROUND({c['unit_cost']}*{c['qty']}*{c['region']},0)",
-        "ira": f'=IF({c["ira_flag"]}="Yes",{c["cost"]}*{c["ira_pct"]},0)',
+        "ira": f'=ROUND({c["cost"]}*{c["ira_flag"]}*{c["ira_pct"]},0)',
         "rebate": f'=IF({c["reb_flag"]}="Yes",{c["reb_unit"]}*{c["qty"]},0)',
         "net": f"=ROUND(MAX(0,{c['cost']}-{c['ira']}-{c['rebate']}),0)",
         "maint": f"={c['cost']}*{c['maint_pct']}",
@@ -191,7 +193,7 @@ def _row_values(v: dict, bld: dict, dr: float) -> dict:
     x["s2"] = kwh / 1000 * bld["ef"]
     x["co2"] = x["s1"] + x["s2"]
     x["cost"] = round(v["unit_cost"] * v["qty"] * v["region"])
-    x["ira"] = x["cost"] * v["ira_pct"] if v["ira_flag"] == "Yes" else 0
+    x["ira"] = round(x["cost"] * v["ira_flag"] * v["ira_pct"])
     x["rebate"] = v["reb_unit"] * v["qty"] if v["reb_flag"] == "Yes" else 0
     x["net"] = round(max(0, x["cost"] - x["ira"] - x["rebate"]))
     x["maint"] = x["cost"] * v["maint_pct"]
@@ -223,7 +225,7 @@ def _measure_row(ws, r: int, e, sv=None, bld: dict | None = None, dr: float = 0.
         "kwh": e.elec_kwh_saved, "therms": e.gas_therms_saved,
         "unit_cost": e.ecm.cost_per_unit, "unit": e.ecm.cost_unit, "qty": qty,
         "region": e.ecm.regional_cost_factor,
-        "ira_flag": "Yes" if e.ecm.ira_eligible else "No", "ira_pct": e.ecm.ira_credit_pct,
+        "ira_flag": e.federal_rate, "ira_pct": e.federal_basis_pct,
         "reb_flag": "Yes" if e.ecm.common_utility_rebate else "No",
         "reb_unit": e.ecm.typical_rebate_per_unit,
         "maint_pct": e.ecm.annual_maintenance_pct, "life": e.ecm.useful_life_years,
@@ -243,7 +245,7 @@ def _measure_row(ws, r: int, e, sv=None, bld: dict | None = None, dr: float = 0.
                "rebate": USD, "net": USD, "maint": USD, "net_annual": USD, "npv": USD,
                "mac": USD, "unit_cost": '"$"#,##0.00', "reb_unit": '"$"#,##0.00',
                "kbtu": NUM, "kwh": NUM, "therms": NUM, "qty": "#,##0.0",
-               "co2": T2, "s1": T2, "s2": T2, "ira_pct": PCT, "maint_pct": PCT,
+               "co2": T2, "s1": T2, "s2": T2, "ira_flag": PCT, "ira_pct": PCT, "maint_pct": PCT,
                "irr": PCT, "payback": "0.0"}.get(key)
         if fmt:
             cell.number_format = fmt
@@ -276,7 +278,7 @@ def _funded_package_sheet(ws, fp, sv, blds, dr, tv) -> dict:
 
     ws["A1"] = f"Funded Package — ${fp.budget_gross:,.0f} gross budget · {fp.budget_period}"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = ("The gross budget is tested against gross installed capex. Estimated IRA tax credits and utility "
+    ws["A2"] = ("The gross budget is tested against gross installed capex. Any estimated federal solar credit and utility "
                 "rebates are shown separately and do not expand it. Savings are recalculated with "
                 "only the funded measures, with their interactions — lower than the full roadmap "
                 "by design. The Phase sheets still show the full technical opportunity."
@@ -310,7 +312,7 @@ def _funded_package_sheet(ws, fp, sv, blds, dr, tv) -> dict:
         ("period", "Budget period", fp.budget_period, None),
         ("gross", GROSS_LABEL, f"=SUM({rng('cost')})", USD),
         ("headroom", "Remaining headroom", "=B4-B6", USD),
-        ("ira", "Estimated IRA tax credits (separate)", f"=SUM({rng('ira')})", USD),
+        ("ira", "Estimated federal solar credit (separate)", f"=SUM({rng('ira')})", USD),
         ("rebate", "Estimated utility rebates (separate)", "=B10-B8", USD),
         ("grants", INCENTIVE_LABEL + " (total)", f"=B6-SUM({rng('net')})", USD),
         ("net", NET_LABEL, "=MAX(0,B6-B10)", USD),
@@ -438,7 +440,7 @@ def _next_steps_text(rm, fp, phase_rows: dict | None = None) -> list[str]:
     from src.output.summary_text import next_steps
     return next_steps(
         rm, fp, _money,
-        incentive_verify=lambda inc: (f"incentive eligibility for the {_money(inc)} estimated IRA credits "
+        incentive_verify=lambda inc: (f"incentive eligibility for the {_money(inc)} estimated federal solar credit "
                                       "and utility rebates (most rebates need pre-approval)"),
         audit="an energy audit (ASHRAE Level 2) or interval data")
 
@@ -553,7 +555,7 @@ def _executive_summary(es, rm, fp, fpv, tv, sv, prow, phase_sum, phase_val, by_i
          f"{port.target_reduction_pct:.0f}% of each scope's {port.base_year} baseline"),
         ("gross", GROSS_LABEL, "$", None, None, "Before incentives" + budget_note),
         ("inc", INCENTIVE_LABEL, "$", None, None,
-         "IRA tax credits + utility rebates — estimates, not quotes; not added to any budget"),
+         "Federal solar credit (if eligible) + utility rebates — estimates, not quotes; not added to any budget"),
         ("net", NET_LABEL, "$", None, None, "Gross capex − estimated incentives"),
         ("annual", "Annual energy cost savings", "$/yr", None, None,
          "Energy + demand-charge savings at current tariffs, after interactions"
@@ -673,6 +675,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     ws_fs = wb.create_sheet("Financial Summary")
     ws_fr = wb.create_sheet(FR)
     ws_cp = wb.create_sheet(CP)
+    ws_ft = wb.create_sheet(FT)
     ws_in = wb.create_sheet("Interaction Notes")
     ws_as = wb.create_sheet(ASSUMP)
 
@@ -726,7 +729,8 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                   "Quantities: roof/wall/window areas from floor area and floors (square footprint, "
                   "13 ft floors, 30% glazing); devices per 1,000 sf; plant measures one per 100,000 sf; "
                   "PV sized from delivered kWh (1,300 kWh/kWdc)"),
-        ("Incentives", "IRA ITC % on installed cost where eligible; utility rebate per unit"),
+        ("Incentives", "Utility rebate per unit. Federal solar credit only where §48E eligibility is established "
+                       f"(sheet '{FT}'); otherwise $0. No other federal credit is modelled"),
         ("Financials", "Constant annual savings: NPV over useful life, IRR by Newton iteration (capped at 500%), "
                        "payback = net cost / net annual savings; MAC = (net cost − lifetime net "
                        "savings) / lifetime CO₂ (undiscounted); no carbon cost in any of them"),
@@ -911,7 +915,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
              phase_val("annual"), phase_val("npv")]
     fin_v.append(fin_v[2] / fin_v[3] if fin_v[3] > 0 else ">50")
     fin = [(GROSS_LABEL, f"={phase_sum('cost')}"),
-           (INCENTIVE_LABEL + " (IRA credits + utility rebates)", f"={phase_sum('ira')}+{phase_sum('rebate')}"),
+           (INCENTIVE_LABEL + " (federal solar credit + utility rebates)", f"={phase_sum('ira')}+{phase_sum('rebate')}"),
            (NET_LABEL, f"={phase_sum('net')}"),
            ("Annual $ savings", f"={phase_sum('annual')}"),
            ("Portfolio NPV (sum of measures, useful life)", f"={phase_sum('npv')}"),
@@ -1122,7 +1126,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
     fs["A1"].font = Font(bold=True, size=13)
     for k, (lab, f, fmt, val) in enumerate([
         (GROSS_LABEL, f"={phase_sum('cost')}", USD, phase_val("cost")),
-        ("Total IRA credits", f"={phase_sum('ira')}", USD, phase_val("ira")),
+        ("Total federal solar credit", f"={phase_sum('ira')}", USD, phase_val("ira")),
         ("Total utility rebates", f"={phase_sum('rebate')}", USD, phase_val("rebate")),
         (NET_LABEL, f"={phase_sum('net')}", USD, phase_val("net")),
         ("Annual $ savings", f"={phase_sum('annual')}", USD, phase_val("annual")),
@@ -1181,6 +1185,7 @@ def generate_us_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
         views.insert(0, ("Funded Package", [(e, _refs(FP, FP_FIRST + i))
                                             for i, e in enumerate(fp.funded_measures)]))
     write_reconciliation_sheet(ws_fr, rm, sv, write_carbon_sheet(ws_cp, rm, sv), views)
+    write_federal_sheet(ws_ft, rm)
     # NPV (financial case) rows on the reconciliation sheet, by Executive Summary column
     npv_row = [r for r in range(1, 40) if ws_fr.cell(r, 1).value == "NPV over measure lives"]
     npv_cells = {4: f"D{npv_row[-1]}"}

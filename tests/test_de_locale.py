@@ -156,7 +156,7 @@ class TestBenchmarking:
         assert n.primary_eui_kwh_m2 == pytest.approx((60_000 * 1.8 + 165_000 * 1.1) / 1500, abs=0.1)
         assert n.epc_class == "F"
         assert n.geg_reference_primary_kwh_m2 == 135.0
-        assert n.scope1_co2_tons == pytest.approx(165_000 * 0.201 / 1000, abs=0.01)
+        assert n.scope1_co2_tons == pytest.approx(165_000 * 0.18139464 / 1000, abs=0.01)
 
     def test_district_heating_is_scope2(self):
         n = normalize_german_building(

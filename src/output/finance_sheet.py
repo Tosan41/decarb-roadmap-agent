@@ -19,7 +19,7 @@ from src.models import Locale
 from src.output import palette as P
 from src.output.xlsx_support import page_setup, text_height
 
-FR, CP = "Financial Reconciliation", "Carbon Pricing"
+FR, CP, FT = "Financial Reconciliation", "Carbon Pricing", "Federal Solar Credit"
 Y0, Y1 = 2015, 2100                     # calendar years in the price table
 _FONT = Font(color="FF" + P.SLATE.lstrip("#"), bold=True)
 _FILL = PatternFill("solid", fgColor=P.xl(P.AMBER_SOFT))
@@ -355,3 +355,55 @@ def write_reconciliation_sheet(ws, rm, sv, rg: CarbonRanges, views: list[tuple[s
         r += 2
     ws.freeze_panes = None
     page_setup(ws, landscape=True, area=f"A1:F{d_head - 2}", paper=9 if de else 1)
+
+
+def write_federal_sheet(ws, rm) -> None:
+    """US: federal solar credit — eligibility, amounts, sensitivity and the checks left to the user."""
+    from src.output.excel_workbook import _write_header_row
+    from src import us_credits as uc
+    ws["A1"] = "Federal solar credit: eligibility and estimate"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.merge_cells("A2:D2")
+    _wrap(ws["A2"]).value = (
+        "A credit is counted only when the facts entered support it; otherwise the base case uses $0. It never "
+        "changes the gross budget test, the chosen measures or the MWh. Values on this sheet are from the app run. "
+        "Sources: " + "; ".join(uc.SOURCE_URLS))
+    ws.row_dimensions[2].height = text_height(ws["A2"].value, 140)
+    for col, w in zip("ABCD", (40, 52, 26, 52)):
+        ws.column_dimensions[col].width = w
+    r = 4
+
+    def table(head, rows):
+        nonlocal r
+        _write_header_row(ws, r, head)
+        for row in rows:
+            r += 1
+            for j, v in enumerate(row, start=1):
+                c = _wrap(ws.cell(r, j, v))
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    c.number_format = '"$"#,##0'
+            ws.row_dimensions[r].height = max(text_height(str(v or ""), n) for v, n in zip(row, (38, 50, 24, 50)))
+        r += 2
+
+    table(["Item", "Value", "Status", "Source"], [(a.item, a.value, a.status, a.source) for a in uc.federal_rows(rm)])
+    table(["Estimated incentives", "Federal solar credit", "Utility rebates"],
+          [(t, *uc.incentive_split(ms)) for t, ms in uc.views(rm)])
+    for t, ms in uc.views(rm):
+        s = uc.credit_sensitivity(ms, rm.portfolio)
+        if s:
+            n = lambda v: "N/A" if v is None else f"{v:.1f} yr"          # noqa: E731
+            table([f"{t}: user-entered sensitivity", "Base case", "With sensitivity"],
+                  [("Added solar credit", 0, s["extra_credit"]), ("Net capex", s["net_base"], s["net"]),
+                   ("Payback on net capex", n(s["payback_base"]), n(s["payback"])),
+                   ("NPV over measure lives", s["npv_base"], s["npv"])])
+    ws.cell(r, 1, "Facts entered").font = Font(bold=True, size=11)
+    r += 1
+    facts = rm.portfolio.federal_solar
+    table(["Fact", "Entered"], uc.fact_rows(facts))
+    ws.cell(r, 1, "Checks the app cannot make").font = Font(bold=True, size=11)
+    for t in uc.OPEN_CHECKS:
+        r += 1
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
+        _wrap(ws.cell(r, 1, t))
+        ws.row_dimensions[r].height = text_height(t, 160)
+    page_setup(ws, landscape=True, area=f"A1:D{r}")

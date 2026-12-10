@@ -31,6 +31,21 @@ def _financials(rm) -> dict:
             "carbon_assumptions": [vars(a) for a in carbon.carbon_assumptions(rm)]}
 
 
+def _emission_factors(rm) -> dict:
+    """The German gas factor and input basis behind this export."""
+    gas = [b for b in rm.portfolio.buildings
+           if getattr(b, "is_germany", False) and b.heating_carrier == "natural_gas"]
+    if not gas:
+        return {}
+    from src.de.constants import EF_GAS_HS, EF_GAS_SOURCE
+    return {"natural_gas": {"factor": EF_GAS_HS, "unit": "kg CO2 per billed kWh (gross, Hs)",
+                            "source": EF_GAS_SOURCE,
+                            "sites": {b.name: {"input_basis": b.gas_input_basis,
+                                               "kwh_entered": (b.heating_fuel_kwh if b.heating_fuel_kwh_entered
+                                                               is None else b.heating_fuel_kwh_entered),
+                                               "kwh_gross": b.heating_fuel_kwh} for b in gas}}}
+
+
 def scenario_record(rm) -> dict:
     ld = rm.locale_details or {}
     port = rm.portfolio
@@ -59,6 +74,7 @@ def scenario_record(rm) -> dict:
             "not_screened_measures": d.get("not_screened", []),
         })
     an = ld.get("analysis_date")
+    from src.us_credits import federal_dict
     return {
         "schema": SCHEMA,
         "client": port.client_name,
@@ -74,6 +90,8 @@ def scenario_record(rm) -> dict:
             "capital_budget": port.capital_budget,
         },
         "financials": _financials(rm),
+        "emission_factors": _emission_factors(rm),
+        "federal_solar_credit": federal_dict(rm) if ld.get("locale") == "us" else None,
         "exchange_rates": ld.get("fx_rates", []),
         "sites": sites,
         "rollup": {

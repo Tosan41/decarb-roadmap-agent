@@ -268,10 +268,8 @@ def calculate_ecm_financials(
     units = _unit_quantity(ecm, building)
     installed_cost = ecm.cost_per_unit * units * ecm.regional_cost_factor
 
-    # Step 5: Incentives
+    # Step 5: Incentives — utility rebates. Federal credits: src/us_credits.py
     incentive_value = 0.0
-    if ecm.ira_eligible:
-        incentive_value += installed_cost * ecm.ira_credit_pct
     if ecm.common_utility_rebate:
         incentive_value += ecm.typical_rebate_per_unit * units
 

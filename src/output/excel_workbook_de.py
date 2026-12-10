@@ -21,7 +21,7 @@ from openpyxl.workbook.defined_name import DefinedName
 
 from src.de.constants import (
     BUILDING_TYPE_DE, CO2_PRICE_BASE_EUR_PER_T, CO2_PRICE_BASE_YEAR, CO2_PRICE_CAP_EUR_PER_T, CO2_PRICE_SOURCE,
-    EEG_FEED_IN_EUR_PER_KWH, EF_KG_PER_KWH, ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, BEG_MAX_RATE, BOILER_EFFICIENCY,
+    EEG_FEED_IN_EUR_PER_KWH, EF_GAS_SOURCE, EF_KG_PER_KWH, ISFP_BONUS_PCT, ISFP_MIN_INVESTMENT_EUR, BEG_MAX_RATE, BOILER_EFFICIENCY,
     HEAT_PUMP_SCOP_HIGH_TEMP, HEAT_PUMP_SCOP_LOW_TEMP,
 )
 from src.de.normalization import carrier_price
@@ -755,7 +755,7 @@ def generate_german_workbook(roadmap: DecarbRoadmap, output_path: str) -> str:
                    "workbook references these cells: change a value to see its effect.")
     params = [
         ("EF_ELEC", "Grid emission factor", EF_KG_PER_KWH["electricity"], "kg CO₂/kWh", "UBA — German grid mix 2024"),
-        ("EF_GAS", "Natural gas emission factor", EF_KG_PER_KWH["natural_gas"], "kg CO₂/kWh", "UBA / GEMIS"),
+        ("EF_GAS", "Natural gas emission factor", EF_KG_PER_KWH["natural_gas"], "kg CO₂/kWh (billed, Hs)", EF_GAS_SOURCE),
         ("EF_OIL", "Heating oil emission factor", EF_KG_PER_KWH["heating_oil"], "kg CO₂/kWh", "UBA (Heizöl EL)"),
         ("EF_LPG", "LPG emission factor", EF_KG_PER_KWH["lpg"], "kg CO₂/kWh", "UBA"),
         ("EF_PELLETS", "Wood pellet emission factor", EF_KG_PER_KWH["wood_pellets"], "kg CO₂/kWh", "UBA"),

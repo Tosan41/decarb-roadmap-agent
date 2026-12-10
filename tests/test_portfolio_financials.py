@@ -345,37 +345,14 @@ class TestPhaseAssignment:
 
 
 # ---------------------------------------------------------------------------
-# Phase 4.4  IRA tax credit
+# Phase 4.4  Utility rebate
 # ---------------------------------------------------------------------------
 
-class TestIraTaxCredit:
-    def test_ira_ecm_net_cost_lower(self, ecm_db, portfolio):
-        """Find an IRA-eligible ECM and verify the IRA credit is applied.
-
-        Some IRA ECMs also have utility rebates, so we only assert that the
-        IRA credit component is subtracted (net ≤ installed − IRA_credit).
-        """
-        ira_ecms = [e for e in ecm_db if e.ira_eligible and e.ira_credit_pct > 0]
-        assert ira_ecms, "Expected at least one IRA-eligible ECM in database"
-
+class TestUtilityRebate:
+    def test_net_cost_equals_installed_minus_rebate(self, ecm_db, portfolio):
         b = _hq_office()
         n = normalize_building(b)
-        ecm = ira_ecms[0]
-        result = calculate_ecm_financials(ecm, b, n, portfolio)
-
-        ira_credit = result.installed_cost * ecm.ira_credit_pct
-        # Net cost must be at most installed − IRA_credit (may be lower if rebate also applies)
-        max_allowed = result.installed_cost - ira_credit * 0.98  # 2% rounding tolerance
-        assert result.net_cost_after_incentives <= max_allowed, (
-            f"IRA credit not subtracted for {ecm.ecm_id}: "
-            f"net={result.net_cost_after_incentives}, max_allowed={max_allowed:.0f}"
-        )
-        assert result.net_cost_after_incentives < result.installed_cost
-
-    def test_non_ira_ecm_net_cost_equals_installed_minus_rebate(self, ecm_db, portfolio):
-        b = _hq_office()
-        n = normalize_building(b)
-        ecm = _get_ecm(ecm_db, "LTG-001")  # not IRA eligible
+        ecm = _get_ecm(ecm_db, "LTG-001")
         result = calculate_ecm_financials(ecm, b, n, portfolio)
         rebate = ecm.typical_rebate_per_unit * b.gross_area_sf
         assert result.net_cost_after_incentives == pytest.approx(

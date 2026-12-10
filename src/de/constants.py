@@ -13,9 +13,20 @@ from src.models import BuildingType
 # ---------------------------------------------------------------------------
 # Emission factors — kg CO₂ per kWh final energy (spec §2.4, UBA/GEMIS)
 # ---------------------------------------------------------------------------
+# Natural gas, direct combustion CO₂, per BILLED kWh (gross calorific value: Brennwert, Hs).
+# EBeV 2030 Annex 2 Part 4 No. 6 (read 10 Dec 2026): 3.2508 GJ (Hi) per MWh (Hs), which the
+# annex derives as 3.6 GJ/MWh × 0.903, times 0.0558 t CO₂/GJ. The conversion is inside the
+# factor, so gas kWh must be on the gross basis: GermanBuilding converts a net-basis input.
+GAS_GJ_HI_PER_MWH_HS = 3.2508
+GAS_T_CO2_PER_GJ_HI = 0.0558
+GAS_HI_PER_HS = 0.903
+EF_GAS_HS = GAS_GJ_HI_PER_MWH_HS * GAS_T_CO2_PER_GJ_HI      # 0.18139464 kg CO₂/kWh (Hs)
+EF_GAS_SOURCE = ("EBeV 2030 Annex 2 Part 4 No. 6: 3.2508 GJ/MWh × 0.0558 t CO₂/GJ "
+                 "(gesetze-im-internet.de/ebev_2030/anlage_2.html). Direct combustion CO₂ only")
+
 EF_KG_PER_KWH: dict[str, float] = {
     "electricity":      0.380,   # grid mix 2024, UBA
-    "natural_gas":      0.201,
+    "natural_gas":      EF_GAS_HS,
     "heating_oil":      0.266,   # Heizöl EL
     "district_heating": 0.150,   # national average of the 0.120–0.180 range; use local factor
     "lpg":              0.227,
