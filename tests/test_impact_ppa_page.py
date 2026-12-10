@@ -154,14 +154,16 @@ class TestNavigation:
     def test_german_pilot_runs_and_offers_downloads(self, app):
         app.switch_page(PPA_PAGE).run()
         _ok(app)
+        app.radio(key="ppa_de_mode").set_value("illustrative").run()
         app.button(key="ppa_btn_de").click().run()
         _ok(app)
         assert list(app.session_state["ppa_de_results"]) == ["annual_only", "office", "flat_24_7"]
         keys = {d.proto.id for d in app.get("download_button")}
-        assert len(keys) == 1 + 3 * 3 + 1   # zip + md/json/csv per case + sample CSV
+        assert len(keys) == 1 + 3 * 5 + 1   # zip + xlsx/pdf/md/json/csv per case + sample CSV
         heads = [h.value for h in app.subheader]
-        sections = ["1 · Procurement summary", "2 · Bid fit", "3 · Key trade-offs", "4 · Detailed evidence"]
-        assert [h for h in heads if h in sections][:4] == sections
+        sections = ["1 · Remaining requirement", "2 · Offers and annual volume fit", "3 · Commercial terms provided",
+                    "4 · Evidence gaps and the decision each affects", "5 · Separate results"]
+        assert [h for h in heads if h in sections][:5] == sections
 
     def test_us_single_and_batch_demo(self, app):
         app.switch_page(PPA_PAGE).run()
@@ -186,6 +188,7 @@ class TestNavigation:
     def test_inputs_and_results_survive_page_switches(self, app):
         app.text_input(key="bld_name").set_value("Munich Tower").run()
         app.switch_page(PPA_PAGE).run()
+        app.radio(key="ppa_de_mode").set_value("illustrative").run()
         app.selectbox(key="ppa_de_city").set_value("Hamburg").run()
         app.slider(key="ppa_w_grid_reliability").set_value(0.3)
         app.slider(key="ppa_w_public_health").set_value(0.1).run()

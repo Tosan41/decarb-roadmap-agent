@@ -287,8 +287,10 @@ def _evidence_gaps(b: dict) -> list[str]:
 def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> dict:
     bids = comp["bids"]
     ws = comp["weight_sensitivity"]
-    cs = {b["name"]: b["cobenefits"]["assessment"]["composite_score"] or 0.0 for b in bids}
-    cb_lead = max(cs, key=cs.get)
+    raw = {b["name"]: b["cobenefits"]["assessment"]["composite_score"] for b in bids}
+    unscored = [n for n, v in raw.items() if v is None]       # no co-benefit information: not scored, not 0
+    cs = {n: v or 0.0 for n, v in raw.items()}
+    cb_lead = None if unscored else max(cs, key=cs.get)
     n_sets = len(ws["rankings"])
     robust = (f"across all {n_sets} standard weight sets" if not ws["ranking_changes"] else
               "under the applied weights (the ranking changes under "
@@ -307,7 +309,13 @@ def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> d
         q = next(b for b in bids if b["name"] == name)["scope2_accounting"]["adopted_view"]["instrument_qualification"]
         return f"{len(q['evidenced'])} of {len(q['evidenced']) + len(q['gaps']) + len(q['contradicted'])}"
 
-    if s2_lead is None:
+    if unscored:
+        head = (f"Co-benefits are not compared: no co-benefit information for {', '.join(unscored)}. "
+                + (f"{s2_lead} has stronger Scope 2 evidence in this comparison ({n_ev(s2_lead)} applicable "
+                   "adopted (2015) instrument criteria evidenced, vs "
+                   + ", ".join(f"{n_ev(n)} for {n}" for n in s2 if n != s2_lead) + ")."
+                   if s2_lead else "Scope 2 evidence is comparable across the bids."))
+    elif s2_lead is None:
         head = f"{cb_lead} leads on co-benefits {robust}; Scope 2 evidence is comparable across the bids."
     elif s2_lead == cb_lead:
         head = (f"{cb_lead} leads on both co-benefits and Scope 2 evidence in this comparison; "
@@ -350,14 +358,17 @@ def _key_tradeoffs(comp: dict, fit: list[dict], hourly: dict, scaled: bool) -> d
             reasons.append(f"Better hourly match ({hourly[n]['label'].split(': ')[1]}; {hourly[n]['detail']})")
         others = [o for o in bids if o["name"] != n]
         for d, v in b["cobenefits"]["assessment"]["dimensions"].items():
-            if v["score"] is not None and all((o["cobenefits"]["assessment"]["dimensions"][d]["score"] or 0) < v["score"]
-                                              for o in others) and n != cb_lead:
-                reasons.append(f"Higher {d.replace('_', ' ')} score ({v['score']:.1f})")
+            other = [o["cobenefits"]["assessment"]["dimensions"][d]["score"] for o in others]
+            if v["score"] is not None and all(x is not None and x < v["score"] for x in other) and n != cb_lead:
+                reasons.append(f"Higher {d.replace('_', ' ')} score ({v['score']:.1f})"
+                               + (" — from a FLEET PROXY" if v.get("fleet_proxy") else ""))
         if n == closest:
             r = next(r for r in fit if r["bid"] == n)
             reasons.append(f"Closest volume fit ({r['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr vs remaining volume)")
         gaps = _evidence_gaps(b)
-        per_bid[n] = {"reasons_to_consider": reasons or [f"Co-benefit composite {cs[n]:.1f}"],
+        fallback = (f"Co-benefit composite {cs[n]:.1f}" if raw[n] is not None
+                    else "No lead on the assessed results; co-benefits not assessed (no information supplied)")
+        per_bid[n] = {"reasons_to_consider": reasons or [fallback],
                       "top_evidence_gaps": gaps[:3], "evidence_gap_count": len(gaps)}
     buyer_side = sorted({g for b in bids for g in b["scope2_accounting"]["adopted_view"]["buyer_accounting_gaps"]})
     return {"headline": head, "co_benefit_leader": cb_lead, "scope2_evidence_leader": s2_lead,
@@ -553,6 +564,8 @@ def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
                                      "net_grid_demand_kwh")} for s in sites],
         "sites_not_in_bidding_zone": [s["building"] for s in h["sites"] if s not in sites],
         "imported_net_grid_demand_mwh": round(imported_mwh, 1),   # forecast grid imports after on-site generation
+        "imported_net_grid_demand_mwh_exact": round(imported_mwh, 3),
+        "imported_net_grid_demand_kwh": sum(s["net_grid_demand_kwh"] for s in sites),
         "imported_post_retrofit_electricity_demand_mwh": round(
             sum(s["post_retrofit_grid_demand_kwh"] for s in sites) / 1000, 1),
         "imported_onsite_generation_mwh": round(sum(s["onsite_generation_kwh"] for s in sites) / 1000, 1),
@@ -560,7 +573,8 @@ def source_scenario(h: dict, buyer: BuyerProfile, profile: str) -> dict:
         "target_year": h.get("target_year"),
         "forecast_basis": scenario_basis(h),
         "annual_consumption_used_mwh": round(used, 1),
-        "consumption_overridden": abs(used - imported_mwh) > 0.05,
+        "annual_consumption_used_mwh_exact": round(used, 3),
+        "consumption_overridden": abs(used - imported_mwh) > 0.0005,
         "imported_location": sites[0]["location_text"],
         "location_used": f"{buyer.load_location.name} ({buyer.load_location.bidding_zone})",
         "hourly_profile": {IMPORT_ANNUAL: "none — annual only (hourly matching not quantified)",

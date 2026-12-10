@@ -220,6 +220,7 @@ def test_connected_flow_end_to_end(app):
     assert "forecast grid imports after on-site generation" in banner and "funded package" in banner
     assert f"{h50['base_year']} baseline" in banner
 
+    at.radio(key="ppa_de_mode").set_value("illustrative").run()      # the demo bids (scaling is demo-only)
     at.button(key="ppa_btn_de").click().run()
     assert not at.exception, at.exception
     (r,) = at.session_state["ppa_de_results"].values()
@@ -253,6 +254,7 @@ def test_standalone_procurement_without_import(app):
     app.switch_page("views/impact_ppa.py").run()
     assert ph.HANDOFF_KEY not in app.session_state
     assert not any("Demand imported" in i.value for i in app.info)
+    app.radio(key="ppa_de_mode").set_value("illustrative").run()
     assert app.selectbox(key="ppa_de_case").value == "all"         # manual entry as before
     app.button(key="ppa_btn_de").click().run()
     assert not app.exception and not app.error
@@ -264,4 +266,4 @@ def test_clear_import_returns_to_manual(app):
     at = _munich_to_procurement(app, 50_000, "btn_proc_funded")
     at.button(key="ppa_btn_clear_import").click().run()
     assert ph.HANDOFF_KEY not in at.session_state
-    assert at.selectbox(key="ppa_de_case") is not None
+    assert at.selectbox(key="ppa_de_city") is not None and at.number_input(key="ppa_de_mwh") is not None
