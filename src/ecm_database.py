@@ -43,6 +43,7 @@ _EQUIPMENT_CHECKS: dict[str, "Callable"] = {
     "fluorescent_lighting": lambda b: b.lighting_type in ("fluorescent", "mixed", None),
     "HID_lighting":         lambda b: b.lighting_type in ("HID", "mixed", None),
     "has_bms":              lambda b: b.has_bms,
+    "solar_pond":           lambda b: b.has_solar_pond,
     "gas_boiler":           lambda b: b.natural_gas_therms > 0 and b.hvac_type in ("boiler", None),
     "chiller":              lambda b: b.hvac_type in ("chiller", None),
     "rtu":                  lambda b: b.hvac_type in ("RTU", None),

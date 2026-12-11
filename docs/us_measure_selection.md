@@ -1,6 +1,6 @@
 # US measure selection: what it uses, and why removing the blanket credit changed it
 
-Reproduced 10 December 2026 with a 100,000 sf Philadelphia office: 2,000,000 kWh and 45,000
+Reproduced 11 December 2026 by running the code before and after the change on one building: a 100,000 sf Philadelphia office: 2,000,000 kWh and 45,000
 therms a year, high-cost measures allowed, $1,000,000 gross budget.
 
 ## How measures are chosen
@@ -32,31 +32,49 @@ four times.
 | Measures | 26 | 25 |
 | Gross capex | $2,958,567 | $2,259,086 |
 | On-site generation | 765.925 MWh | 506.118 MWh |
+| Electricity demand after retrofit | 1,687.059 MWh | 1,687.059 MWh |
 | Forecast grid imports | 921.134 MWh | 1,180.941 MWh |
-| NPV | -$283,539 | -$647,618 |
+| NPV | -$283,534 | -$647,611 |
 
-One measure dropped out: **REN-016, floating solar**. It costs $699,481 and saves $24,182 a year
-after maintenance, over a 25-year life.
+Each solar option lasts 25 years, and must pay back within that:
 
-- With the credit: $489,637 net ÷ $24,182 = **20.2 years**, so it was kept.
-- Without it: $699,481 ÷ $24,182 = **28.9 years**, longer than its life, so it is dropped.
+| Measure | Payback with the 30% | Payback now | Now |
+|---|---|---|---|
+| REN-001 rooftop solar | 15.6 years | 22.5 years | Kept |
+| REN-016 floating solar | 20.2 years | **28.9 years** | Dropped |
+| REN-002 carport solar | 22.1 years | **31.5 years** | Dropped |
 
-Its 259.807 MWh a year of generation goes with it, which is the whole rise in MWh to procure.
+**Floating solar** is the measure that left the roadmap. It costs $699,481 and saves $24,182 a year
+after maintenance: $489,636 net ÷ $24,182 = 20.2 years with the credit, $699,481 ÷ $24,182 = 28.9
+without. Its 259.807 MWh a year goes with it, which is the whole rise in MWh to procure. It would
+stay at a 14% credit and drops at 13%.
 
-Rooftop solar (REN-001) stays at 22.5 years. The heat pump (ELC-001) stays because
-electrification is exempt from the payback test.
+**Carport solar** explains why nothing replaced it. It was not in the old roadmap, because floating
+solar came first in the loading order and filled the on-site generation limit (half of electricity
+use). With floating solar removed but the credit kept, the old code added 295.235 MWh of carport
+solar and imports *fell* to 885.706 MWh. Without the credit it fails the payback test too.
 
-The NPV change of -$364,079 has three parts:
+The heat pump (ELC-001) stays because electrification is exempt from the payback test.
+
+The NPV change of -$364,077 has three parts:
 
 | Cause | Effect |
 |---|---|
 | Rooftop solar loses its credit | -$379,588 |
 | Heat pump loses a credit it never qualified for | -$165,000 |
-| Floating solar, itself NPV-negative, drops out | +$180,512 |
-
-(The parts differ from the total by $3 because each is rounded.)
+| Floating solar, itself NPV-negative, drops out | +$180,511 |
 
 ## Consequence
 
 A project with a verified 30% credit shows better economics but does not bring REN-016 back.
 That is conservative: an unconfirmed tax credit cannot reduce the MWh a buyer plans to procure.
+
+## Floating solar now needs a confirmed pond
+
+The old 921 MWh assumed floating solar at a site nobody had confirmed has a pond: the model offered
+it to any office, industrial or government building and sized it at 22% of remaining grid electricity.
+From 11 December 2026 it is considered only if the user confirms a suitable pond or basin, on the
+building form or in the `has_pond` column of the portfolio CSV. Confirming one does not add
+it here, because it still fails the payback test.
+
+Its size is still that 22% estimate, not based on the pond's area.

@@ -127,6 +127,7 @@ class BuildingProfile:
     roof_condition: Optional[str] = None
     insulation_level: Optional[str] = None
     window_type: Optional[str] = None
+    has_solar_pond: bool = False        # user-confirmed pond or basin that can take floating solar
 
     operating_hours_per_week: int = 60
     occupancy_pct: float = 0.80

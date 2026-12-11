@@ -992,6 +992,7 @@ E("REN-016","Floating solar PV (retention pond)",
   "Renewables","Solar PV",["Industrial","Office","Government"],
   15,22,30,ELEC,"Electricity",3.50,"Wdc","High",
   seq=84,life=25,mv="A",
+  req=["solar_pond"],
   conf="low",notes="Additional benefit: reduces evaporation. Higher performance (cooler panels)."),
 
 E("REN-017","Agrivoltaics / dual-use solar on campus land",
