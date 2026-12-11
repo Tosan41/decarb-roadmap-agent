@@ -23,7 +23,7 @@ from src.weather import _ZIP_PREFIX_MAP, zip_to_climate_zone
 
 REQUIRED = ["name", "type", "state", "zip", "area_sf", "elec_kwh"]
 OPTIONAL = ["city", "climate_zone", "gas_therms", "floors", "year_built", "elec_rate", "gas_rate",
-            "demand_kw", "demand_charge", "hvac_type", "hvac_age", "lighting", "has_bms",
+            "demand_kw", "demand_charge", "hvac_type", "hvac_age", "lighting", "has_bms", "has_pond",
             # Country model (optional; blank = portfolio default, else US)
             "country", "municipality", "electricity_market"]
 
@@ -208,6 +208,7 @@ def parse_portfolio_csv(data: bytes | str,
             hvac_age_years=r.num("hvac_age", 0, lo=0, hi=100, integer=True) or None,
             lighting_type=r.choice("lighting", _LIGHTING, "fluorescent, mixed, LED, HID"),
             has_bms=r.flag("has_bms"),
+            has_solar_pond=r.flag("has_pond"),
         )
         demand_kw = r.num("demand_kw", 0.0, lo=0)
         site_country = None

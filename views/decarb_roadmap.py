@@ -1155,6 +1155,7 @@ _DEFAULTS: dict = {
     "bld_hvac_age":     22,
     "bld_lighting":     "Mixed (some LED, some fluorescent)",
     "bld_bas":          "Basic BAS (scheduling only)",
+    "bld_pond":         False,
     # Step 2 — targets & budget
     "tgt_pct":          50,
     "tgt_base":         2024,
@@ -1580,6 +1581,10 @@ elif _step == 0:
                 "benefits most from a new installation; advanced BAS enables AI optimization."
             )
 
+        st.checkbox("The site has a pond or basin confirmed suitable for floating solar", key="bld_pond")
+        _fh("Floating solar is considered only if this is ticked and high-cost measures are allowed. "
+            "Its size is an estimate, not based on the pond's area.")
+
         _tip(
             "<b>Portfolio upload:</b> In Portfolio CSV mode, include a <code>zip</code> column "
             "for each building. Climate zones are auto-detected per row — your Philadelphia "
@@ -1617,7 +1622,7 @@ elif _step == 0:
             "<code>gas_therms</code>, <code>climate_zone</code> (otherwise detected from the ZIP), "
             "<code>city</code>, <code>floors</code>, <code>year_built</code>, <code>elec_rate</code>, "
             "<code>gas_rate</code>, <code>demand_kw</code>, <code>demand_charge</code>, "
-            "<code>hvac_type</code>, <code>hvac_age</code>, <code>lighting</code>, <code>has_bms</code><br>"
+            "<code>hvac_type</code>, <code>hvac_age</code>, <code>lighting</code>, <code>has_bms</code>, <code>has_pond</code><br>"
             "<b>Values:</b> state as full name or code (PA); <code>hvac_type</code> = chiller · boiler · "
             "RTU · heat pump · VRF · other; <code>lighting</code> = fluorescent · mixed · LED · HID"
             "</div>",
@@ -1992,6 +1997,7 @@ elif _step == 1:
                         hvac_age_years   = int(S.get("bld_hvac_age", 0)) or None,
                         lighting_type    = _LIGHTING_MAP.get(S.get("bld_lighting", "Don't know")),
                         has_bms          = _BAS_TO_BOOL.get(S.get("bld_bas", "Don't know"), False),
+                        has_solar_pond   = bool(S.get("bld_pond", False)),
                         budget_tier      = _budget_tier,
                     )
                     _buildings = [_bld]

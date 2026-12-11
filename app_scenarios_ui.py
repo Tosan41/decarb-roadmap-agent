@@ -85,6 +85,7 @@ def _save(S, rm, view, name, note="", run=None) -> dict:
 
 def edit_in_roadmap(S, rec: dict) -> None:
     """Load a saved scenario's inputs into the Roadmap form. Nothing is calculated."""
+    S["bld_pond"] = False               # records saved before this input existed do not carry it
     dr.restore_form(S, rec["inputs"]["form"], dr.ROADMAP_KEY)
     S["roadmap"], S["step"] = None, 0
     S[_RUN] = {"fingerprint": rec["inputs"]["fingerprint"], "form": rec["inputs"]["form"]}

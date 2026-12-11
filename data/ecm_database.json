@@ -7942,7 +7942,9 @@
       "applicable_climate_zones": [],
       "min_building_size_sf": 0,
       "max_building_size_sf": null,
-      "required_existing_equipment": [],
+      "required_existing_equipment": [
+        "solar_pond"
+      ],
       "excluded_if_exists": [],
       "savings_pct_low": 15,
       "savings_pct_mid": 22,

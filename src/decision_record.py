@@ -333,6 +333,9 @@ def _assumptions(rm, view) -> list[dict]:
         add(f"Metered energy — {b.name}", f"{e['electricity_kwh']:,.0f} kWh electricity; "
             f"{e['fuel']:,.0f} {e['fuel_unit']} heating")
         add(f"Tariffs — {b.name}", "; ".join(f"{k.replace('_', ' ')} {sym}{v:g}" for k, v in _site_tariffs(b).items()))
+        if hasattr(b, "has_solar_pond"):
+            add(f"Pond for floating solar — {b.name}", "Confirmed" if b.has_solar_pond else
+                "Not confirmed; floating solar not considered")
         add(f"Emission factors — {b.name}", "; ".join(
             f"{k.replace('_', ' ')} {'not supplied' if v is None else f'{v:.8g}'}" for k, v in _site_factors(b).items()),
             "Model")
