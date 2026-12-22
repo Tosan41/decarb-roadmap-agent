@@ -19,10 +19,10 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from src.impact_ppa_ui import (
-    HOURLY_NOT_ASSESSED, LABEL_EXISTING, LABEL_GRID_IMPORTS, LABEL_POST_RETROFIT, LABEL_REMAINING, LABEL_USED,
-    demand_chain, scenario_ref,
+    HOURLY_NOT_ASSESSED, BASIS_CONFIRMED, LABEL_BASIS, LABEL_GRID_IMPORTS, LABEL_POST_RETROFIT, LABEL_USED,
+    demand_basis, demand_chain, procurement_lines, scenario_ref,
 )
-from src.us_procurement import ALL_US, ATTRIBUTE_FINANCIAL, PHYSICAL, SYNTHETIC_LABEL, UNCONFIRMED
+from src.us_procurement import ALL_US, ATTRIBUTE_FINANCIAL, CONFIRMED, PHYSICAL, SYNTHETIC_LABEL, UNCONFIRMED
 
 NAVY, TEAL, AMBER = "1F3A5F", "2A9D8F", "FFF3CD"
 _H = Font(bold=True, color="FFFFFF")
@@ -146,6 +146,10 @@ def override_text(chain: dict) -> str:
     return f"Overridden: original {chain['original']:,.3f} MWh/yr" if chain["overridden"] else "As imported"
 
 
+def _unconfirmed_words(ex: dict) -> str:
+    return "UNCONFIRMED, " + ("not deducted" if demand_basis(ex) == BASIS_CONFIRMED else "deducted")
+
+
 def _status_text(ex: dict) -> str:
     """Python twin of the existing-procurement status formula on the Summary sheet."""
     if not ex["positions"]:
@@ -154,7 +158,54 @@ def _status_text(ex: dict) -> str:
         return "0 MWh/yr — no entered position covers the forecast year and market"
     return (f"{ex['applicable_mwh']:,.3f} MWh/yr applicable: physical {ex['physical_supply_mwh']:,.3f}, "
             f"attribute-only/financial {ex['attribute_financial_mwh']:,.3f}"
-            + (f"; {ex['unconfirmed_mwh']:,.3f} UNCONFIRMED" if ex["unconfirmed_mwh"] > 0 else "; all confirmed"))
+            + (f"; {ex['unconfirmed_mwh']:,.3f} {_unconfirmed_words(ex)}" if ex["unconfirmed_mwh"] > 0
+               else "; all confirmed"))
+
+
+NO_UNCONFIRMED = "n/a: no unconfirmed positions"
+
+
+def procurement_rows(kv, rows: dict, chain: dict, ex: dict, last_ex: int) -> None:
+    """Summary rows from existing procurement to remaining volume, live over the totals on the
+    'Existing procurement' sheet (M2 applicable, M5 unconfirmed, M6 confirmed)."""
+    q = f"'{EX}'"
+    confirmed_only = chain["basis"] == BASIS_CONFIRMED
+    deduct, other = ("$M$6", "$M$2") if confirmed_only else ("$M$2", "$M$6")
+    used = f"B{rows['used']}"
+    kv("existing", chain["existing_label"], formula=f"={q}!{deduct}", saved=chain["existing"], fmt=MWH_FMT)
+    un = kv("unconfirmed", chain["unconfirmed_label"], formula=f"={q}!$M$5", saved=chain["unconfirmed"], fmt=MWH_FMT)
+    st = kv("status", "Existing procurement: status",
+            formula=(f'=IF(COUNT({q}!$D$2:$D${last_ex})=0,"None entered — ASSUMPTION: 0 MWh/yr",'
+                     f'IF({q}!$M$2=0,"0 MWh/yr — no entered position covers the forecast year and market",'
+                     f'TEXT({q}!$M$2,"#,##0.000")&" MWh/yr applicable: physical "&TEXT({q}!$M$3,"#,##0.000")&'
+                     f'", attribute-only/financial "&TEXT({q}!$M$4,"#,##0.000")&'
+                     f'IF({q}!$M$5>0,"; "&TEXT({q}!$M$5,"#,##0.000")&" {_unconfirmed_words(ex)}","; all confirmed")))'),
+            saved=_status_text(ex))
+    if ex["zero_assumption"] or ex["unconfirmed_mwh"]:
+        st.fill = _WARN
+    kv("rem", chain["remaining_label"], formula=f"=MAX({used}-B{rows['existing']},0)",
+       saved=chain["remaining"], fmt=MWH_FMT, bold=True).fill = PatternFill("solid", fgColor="DDEDE9")
+    oc = kv("other", chain["other_label"],
+            formula=f'=IF({q}!$M$5>0,MAX({used}-{q}!{other},0),"{NO_UNCONFIRMED}")',
+            saved=NO_UNCONFIRMED if chain["other_remaining"] is None else chain["other_remaining"], fmt=MWH_FMT)
+    if ex["unconfirmed_mwh"]:
+        un.fill = oc.fill = _WARN
+    kv("basis", LABEL_BASIS, chain["basis_text"])
+
+
+def existing_totals(ex: dict, last_ex: int) -> list[tuple]:
+    """(label, formula, value) for L/M rows 2-6 of 'Existing procurement'. Any status other
+    than Confirmed counts as unconfirmed, as in the app."""
+    yes = f'$D$2:$D${last_ex},$J$2:$J${last_ex},"Yes"'
+    return [
+        ("Applicable (MWh/yr)", f"=SUMIFS({yes})", ex["applicable_mwh"]),
+        ("  physical supply", f'=SUMIFS({yes},$B$2:$B${last_ex},"{PHYSICAL}")', ex["physical_supply_mwh"]),
+        ("  attribute-only / financial", f'=SUMIFS({yes},$B$2:$B${last_ex},"{ATTRIBUTE_FINANCIAL}")',
+         ex["attribute_financial_mwh"]),
+        ("  UNCONFIRMED", "=ROUND($M$2-$M$6,3)", ex["unconfirmed_mwh"]),
+        ("  CONFIRMED", f'=SUMIFS({yes},$H$2:$H${last_ex},"{CONFIRMED}")',
+         round(ex["applicable_mwh"] - ex["unconfirmed_mwh"], 3)),
+    ]
 
 
 def comparison_workbook(result: dict) -> bytes:
@@ -229,23 +280,8 @@ def comparison_workbook(result: dict) -> bytes:
     if src:
         kv("override", "Demand override", formula=override_formula(rows), saved=override_text(chain))
     last_ex = max(len(ex["positions"]), EXISTING_INPUT_ROWS) + 1
-    q = f"'{EX}'"
-    rng = lambda col: f"{q}!${col}$2:${col}${last_ex}"      # noqa: E731
-    kv("existing", LABEL_EXISTING, formula=f"={q}!$M$2",
-       saved=ex["applicable_mwh"], fmt=MWH_FMT)
-    st = kv("status", "Existing procurement: status",
-            formula=(f'=IF(COUNT({rng("D")})=0,"None entered — ASSUMPTION: 0 MWh/yr",'
-                     f'IF({q}!$M$2=0,"0 MWh/yr — no entered position covers the forecast year and market",'
-                     f'TEXT({q}!$M$2,"#,##0.000")&" MWh/yr applicable: physical "&TEXT({q}!$M$3,"#,##0.000")&'
-                     f'", attribute-only/financial "&TEXT({q}!$M$4,"#,##0.000")&'
-                     f'IF({q}!$M$5>0,"; "&TEXT({q}!$M$5,"#,##0.000")&" UNCONFIRMED","; all confirmed")))'),
-            saved=_status_text(ex))
-    if ex["zero_assumption"] or ex["unconfirmed_mwh"]:
-        st.fill = _WARN
+    procurement_rows(kv, rows, chain, ex, last_ex)
     remaining = chain["remaining"]
-    rem_c = kv("rem", LABEL_REMAINING, formula=f"=MAX(B{rows['used']}-B{rows['existing']},0)",
-               saved=remaining, fmt=MWH_FMT, bold=True)
-    rem_c.fill = PatternFill("solid", fgColor="DDEDE9")
     rem = f"$B${rows['rem']}"
     r += 1
 
@@ -304,7 +340,7 @@ def comparison_workbook(result: dict) -> bytes:
         fit_vals.append((f'=IF(ROUND({col}{c_row + 2},1)>0,"surplus",IF(ROUND({col}{c_row + 2},1)<0,'
                          f'"shortfall","matches"))',
                          "surplus" if round(diff, 1) > 0 else "shortfall" if round(diff, 1) < 0 else "matches"))
-    bid_row("coverage", "Annual coverage of remaining volume", cov_vals, True, "0.0%")
+    bid_row("coverage", f"Annual coverage of remaining volume ({chain['basis_short']})", cov_vals, True, "0.0%")
     bid_row("surplus", "Surplus (+) / shortfall (−), MWh/yr", sur_vals, True, "+#,##0.0;−#,##0.0;0.0")
     bid_row("fit", "Annual volume fit", fit_vals, True)
     ws.cell(r, 1, "Separate assessments — shown side by side, never combined into one score").font = \
@@ -346,10 +382,10 @@ def comparison_workbook(result: dict) -> bytes:
     tail = (" Evidence still needed: see 'Key evidence to request' below; hourly matching, Scope 2 "
             "evidence and co-benefits are assessed separately.")
     dec_f = (f'="Decision at hand: which offer, if either, to take forward for "&TEXT({rem},"#,##0.000")&'
-             f'" MWh/yr of remaining volume to procure ("&$B${rows["market"]}&", "&$B${rows["year"]}&"). "&'
+             f'" MWh/yr of remaining volume to procure ("&$B${rows["market"]}&", "&$B${rows["year"]}&", {chain["basis_short"]}). "&'
              + '&"; "&'.join(parts_f) + f'&".{tail}"')
     dec_v = (f"Decision at hand: which offer, if either, to take forward for {remaining:,.3f} MWh/yr of "
-             f"remaining volume to procure ({s['market']}, {s['forecast_year']}). " + "; ".join(parts_v) + f".{tail}")
+             f"remaining volume to procure ({s['market']}, {s['forecast_year']}, {chain['basis_short']}). " + "; ".join(parts_v) + f".{tail}")
     dc = sv.put(ws, 3, 1, dec_f, dec_v)
     dc.font = Font(bold=True, size=10)
     dc.alignment = _WRAP
@@ -384,7 +420,8 @@ def comparison_workbook(result: dict) -> bytes:
     ws["E6"], ws["F6"] = "Item", "MWh/yr"
     for c in ("E6", "F6"):
         ws[c].font = Font(bold=True, size=9)
-    ws["E7"] = "Remaining volume"
+    ws["E7"] = f"Remaining volume ({chain['basis_short']})"
+    ws["E7"].alignment = _WRAP
     sv.put(ws, 7, 6, f"={rem}", remaining).number_format = MWH_FMT
     for k, f in enumerate(F):
         ws.cell(8 + k, 5, _short(f["bid"]))
@@ -449,20 +486,13 @@ def comparison_workbook(result: dict) -> bytes:
         we.cell(i, 4).number_format = MWH_FMT
     we["L1"] = "Totals for the forecast year and market"
     we["L1"].font = _B
-    for k, (lab, f, v) in enumerate([
-            ("Applicable (MWh/yr)", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes")', ex["applicable_mwh"]),
-            ("  physical supply", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$B$2:$B${last_ex},"{PHYSICAL}")',
-             ex["physical_supply_mwh"]),
-            ("  attribute-only / financial", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$B$2:$B${last_ex},'
-                                            f'"{ATTRIBUTE_FINANCIAL}")', ex["attribute_financial_mwh"]),
-            ("  UNCONFIRMED", f'=SUMIFS($D$2:$D${last_ex},$J$2:$J${last_ex},"Yes",$H$2:$H${last_ex},"{UNCONFIRMED}")',
-             ex["unconfirmed_mwh"])], start=2):
+    for k, (lab, f, v) in enumerate(existing_totals(ex, last_ex), start=2):
         we.cell(k, 12, lab)
         sv.put(we, k, 13, f, v).number_format = MWH_FMT
     note_r = last_ex + 2
     we.cell(note_r, 1, f"Add positions in rows 2–{last_ex} (shaded): Category \"{PHYSICAL}\" or "
                        f"\"{ATTRIBUTE_FINANCIAL}\"; Market an eGRID subregion or \"{ALL_US}\"; Status "
-                       "\"Confirmed\" or \"Unconfirmed\". Unconfirmed positions are deducted but flagged.").font = \
+                       "\"Confirmed\" or \"Unconfirmed\". Only Confirmed positions are deducted.").font = \
         Font(italic=True)
     we.merge_cells(start_row=note_r, start_column=1, end_row=note_r, end_column=13)
     we.cell(note_r, 1).alignment = _WRAP
@@ -708,23 +738,22 @@ def comparison_pdf(result: dict) -> bytes:
                 ("On-site generation, self-used (imported)", f"{src['imported_onsite_generation_mwh']:,.3f}"),
                 (chain["original_label"], f"{chain['original']:,.3f} ({src['imported_net_grid_demand_kwh']:,} kWh/yr)")]
     dem += [(LABEL_USED, f"{chain['used']:,.3f}" + (" (OVERRIDDEN by the user)" if chain["overridden"] else "")),
-            (LABEL_EXISTING, f"{chain['existing']:,.3f}"),
-            ("  of which physical supply", f"{ex['physical_supply_mwh']:,.3f}"),
-            ("  of which attribute-only / financial", f"{ex['attribute_financial_mwh']:,.3f}"),
-            ("  of which UNCONFIRMED", f"{ex['unconfirmed_mwh']:,.3f}"),
-            (LABEL_REMAINING, f"{chain['remaining']:,.3f}")]
+            ("Applicable existing procurement: physical supply", f"{ex['physical_supply_mwh']:,.3f}"),
+            ("Applicable existing procurement: attribute-only / financial", f"{ex['attribute_financial_mwh']:,.3f}"),
+            *[(lab, f"{v:,.3f}") for lab, v in procurement_lines(chain)]]
     table([f"Demand in {chain['year']} (MWh/yr)", "Value"], dem, (62, 38), align=("LEFT", "RIGHT"))
+    para(f"{LABEL_BASIS}: {chain['basis_text']}.")
     para(f"Existing procurement: {ex['label']}. {ex['basis']}",
          fill=(255, 243, 205) if ex["zero_assumption"] or ex["unconfirmed_mwh"] else None)
 
     h2("2 · Bid fit — annual volume against remaining volume")
-    table(["Bid", "Delivery category", "Generation location", "Contracted MWh/yr", "Coverage of remaining",
+    table(["Bid", "Delivery category", "Generation location", "Contracted MWh/yr", f"Coverage ({chain['basis_short']})",
            "Surplus (+) / shortfall (−)"],
           [(f["bid"] + (" [SYNTHETIC]" if f["synthetic"] else ""), f["instrument_category"],
             f["generation_location"], _mwh(f["contracted_mwh_yr"]), f["coverage_label"],
             f"{f['surplus_shortfall_mwh_yr']:+,.1f} ({f['fit']})") for f in R["fit"]],
           (26, 18, 20, 11, 12, 13), align=("LEFT", "LEFT", "LEFT", "RIGHT", "RIGHT", "RIGHT"))
-    para("Coverage = contracted MWh/yr ÷ remaining volume, shown raw (may exceed 100%); undefined when no "
+    para("Coverage = contracted MWh/yr ÷ remaining volume, on the basis stated in section 1, shown raw (may exceed 100%); undefined when no "
          "demand remains, in which case the whole bid volume is surplus. Buyer location and generation "
          "location are shown separately.")
 

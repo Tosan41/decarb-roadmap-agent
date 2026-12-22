@@ -187,7 +187,7 @@ class TestExports:
         assert ws.cell(rows["Buyer market (eGRID subregion of the load)"], 2).value == "RFCE"
         assert ws.cell(rows["Forecast year"], 2).value == 2035
         assert ws.cell(rows["Demand used in this comparison"], 2).value == pytest.approx(1922.462)
-        assert ws.cell(rows["Remaining volume to procure"], 2).value.startswith("=MAX(")
+        assert ws.cell(rows["Remaining volume to procure (confirmed basis)"], 2).value.startswith("=MAX(")
         assert "SYNTHETIC" in ws["A2"].value
         # decision (bids side by side) before the detailed assumptions; detail on its own tab
         assert rows["2 · Bids side by side"] < rows["3 · Trade-off (written at export)"]
@@ -213,18 +213,18 @@ class TestExports:
         s = r["comparison"]["procurement_summary"]
         wb, ws, rows = self._summary(comparison_workbook(r))
         val = lambda k, col=2: ws.cell(rows[k], col).value          # noqa: E731
-        assert round(val("Remaining volume to procure"), 1) == s["remaining_volume_to_procure_mwh"]
-        assert val("Applicable existing procurement") == \
-            pytest.approx(s["existing_procurement"]["applicable_mwh"])
+        assert round(val("Remaining volume to procure (confirmed basis)"), 1) == s["remaining_volume_to_procure_mwh"]
+        assert val("Confirmed existing procurement (deducted)") == 0
+        assert val("Unconfirmed existing procurement (not deducted)") == (150 if positions else 0)
         status = val("Existing procurement: status")
-        assert ("ASSUMPTION" in status) if not positions else ("150.000 UNCONFIRMED" in status)
+        assert ("ASSUMPTION" in status) if not positions else ("150.000 UNCONFIRMED, not deducted" in status)
         for k, fit in enumerate(s["bid_fit"], start=2):
             assert ws.cell(rows["2 · Bids side by side"] + 1, k).value == fit["bid"]
-            assert round(100 * val("Annual coverage of remaining volume", k), 1) == fit["coverage_of_remaining_pct"]
+            assert round(100 * val("Annual coverage of remaining volume (confirmed basis)", k), 1) == fit["coverage_of_remaining_pct"]
             assert round(val("Surplus (+) / shortfall (−), MWh/yr", k), 1) == fit["surplus_shortfall_mwh_yr"]
             assert val("Annual volume fit", k) == fit["fit"]
         assert [ws.cell(i, 6).value for i in (7, 8, 9)] == pytest.approx(
-            [val("Remaining volume to procure")] + [f["contracted_mwh_yr"] for f in s["bid_fit"]])
+            [val("Remaining volume to procure (confirmed basis)")] + [f["contracted_mwh_yr"] for f in s["bid_fit"]])
         we = wb["Existing procurement"]
         assert we["J21"].value == "No" and (we["J2"].value == ("Yes" if positions else "No"))
 
@@ -233,7 +233,7 @@ class TestExports:
         pos = [up.ExistingPosition("Physical or sleeved PPA", 5000, 2030, 2040, up.ALL_US, up.CONFIRMED)]
         r = _run(h_funded, up.synthetic_demo_bids(1922.462), pos)
         wb, ws, rows = self._summary(comparison_workbook(r))
-        assert ws.cell(rows["Annual coverage of remaining volume"], 2).value == "undefined"
+        assert ws.cell(rows["Annual coverage of remaining volume (confirmed basis)"], 2).value == "undefined"
         assert ws.cell(rows["Annual volume fit"], 2).value == "surplus"
         assert ws.cell(rows["Surplus (+) / shortfall (−), MWh/yr"], 2).value == pytest.approx(1730.2)
 
@@ -316,6 +316,8 @@ class TestPage:
         at.button(key="ppa_btn_us_ex_add").click().run()
         assert len(at.session_state["ppa_us_existing"]) == 1
         assert any("UNCONFIRMED" in w.value for w in at.warning)
+        at.selectbox(key="ppa_us_ex_remove").set_value(0).run()
+        at.button(key="ppa_btn_us_ex_status").click().run()             # only confirmed positions are deducted
         at.button(key="ppa_btn_us_synth").click().run()
         at.button(key="ppa_btn_us").click().run()
         assert not at.exception, at.exception
