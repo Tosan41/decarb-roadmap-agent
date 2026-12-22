@@ -9,12 +9,15 @@ import streamlit as st
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app_scenarios_ui as ui
+import app_workspace_ui as ws
 from app_finance_ui import _table
 from src import decision_record as dr
+from src.procurement_handoff import GRID_IMPORTS, STARTING_POINT
 
 st.set_page_config(page_title="Veridis — Saved scenarios", page_icon="🗂️", layout="wide")
 S = st.session_state
 lib = ui.library(S)
+S.setdefault("_persist_keys", set()).update(("saved_cmp_a", "saved_cmp_b"))
 
 
 def money(v, cur) -> str:
@@ -37,37 +40,19 @@ def label(rid) -> str:
 
 
 def act(fn, *args, page=None, done=None) -> None:
-    """Run an action; show its error, or move on."""
-    try:
-        fn(*args)
-    except dr.RecordError as exc:
-        st.error(str(exc))
-        return
-    if done:
-        S["_saved_said"] = [done]
-    if page:
-        st.switch_page(page)
-    st.rerun()
+    ws.act(S, fn, *args, page=page, done=done)
 
 
+ws.context_bar(S, "saved")
 st.title("🗂️ Saved scenarios")
 st.caption("Saved scenarios stay in this browser session and are visible only to you. Nothing is stored on the server. "
            "A refresh clears them, so download the decision record to keep your work.")
 
 # ── Reopen / download ────────────────────────────────────────────────
 c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
-up = c1.file_uploader("Reopen a decision record (.json)", type="json", key="saved_upload")
-if up is not None and S.get("_saved_upload_id") != up.file_id:
-    S["_saved_upload_id"] = up.file_id
-    try:
-        recs, warns = dr.load(up.getvalue())
-        S["_saved_said"], S["_saved_warn"] = dr.merge(lib, recs), warns
-    except dr.RecordError as exc:
-        S["_saved_said"], S["_saved_warn"] = [], [str(exc)]
-for t in S.pop("_saved_said", []):
-    st.success(t)
-for t in S.pop("_saved_warn", []):
-    st.warning(t)
+with c1:
+    ws.import_panel(S, "saved_upload")
+ws.messages(S)
 if lib:
     c2.download_button("⬇ Download decision record (all scenarios)", data=dr.dump(lib.values()),
                        file_name=ui.file_name("all"), mime="application/json", key="saved_dl_all", width="stretch")
@@ -102,16 +87,21 @@ if len(ids) > 1:
             d = r["delta"]
             diff = ("not comparable" if r["hidden"] else "N/A" if d is None else
                     ("+" if round(d, 3) > 0 else "") + show(d, r["kind"], bb["currency"]))
-            rows.append({"": r["label"], "A": show(r["a"], r["kind"], ba["currency"]),
+            year = (f", {ba['target_year']}" if ba["target_year"] == bb["target_year"] else "") if r["key"] == "grid_mwh" else ""
+            rows.append({"": r["label"].replace(" (MWh/yr)", f"{year} (MWh/yr)"), "A": show(r["a"], r["kind"], ba["currency"]),
                          "B": show(r["b"], r["kind"], bb["currency"]), "Difference (B − A)": diff,
                          "Check": "; ".join(r["notes"])})
         if not any(r["Check"] for r in rows):
             rows = [{k: v for k, v in r.items() if k != "Check"} for r in rows]
         _table(rows)
-        st.caption("Emissions are tCO₂e per year, Scope 1 + 2. Grid imports are the forecast MWh to procure after on-site "
-                   "generation. A funded package and a full roadmap contain different measures, so they differ by design."
-                   if a["view"] != b["view"] else
-                   "Emissions are tCO₂e per year, Scope 1 + 2. Grid imports are the forecast MWh to procure after on-site generation.")
+        st.caption(f"Emissions are tCO₂e per year, Scope 1 + 2. {GRID_IMPORTS}: the starting point for procurement, before "
+                   "any electricity you have already contracted."
+                   + (" A funded package and a full roadmap contain different measures, so they differ by design."
+                      if a["view"] != b["view"] else ""))
+        for col, x, n in zip(st.columns(2), (a, b), "AB"):
+            if col.button(ws.open_label(x, f"Open {n}"), key=f"saved_open_{n.lower()}", width="stretch",
+                          disabled=not x["handoff"], help=x.get("handoff_unavailable") or None):
+                act(ui.open_in_ppa, S, x, page=ui.PPA_PAGE)
         if ba["measure_scope"] != bb["measure_scope"]:
             st.caption("The two scenarios consider different measures (cost tier, renewables or electrification).")
         if a["versions"]["app_commit"] != b["versions"]["app_commit"]:
@@ -127,16 +117,19 @@ for rid in ids:
     r = lib[rid]
     cur = r["basis"]["currency"]
     with st.container(border=True):
-        st.markdown(f"**{ui._md(dr.title(r))}** · {dr.VIEW_LABEL[r['view']]} · {ui._md(r['site'])}")
+        st.markdown(f"**{ui._md(dr.title(r))}** · {dr.VIEW_LABEL[r['view']]} · {ui._md(r['site'])}"
+                    + (" · ✅ **selected**" if r is ws.selected(S) else ""))
         p = r.get("parent")
         st.caption(f"{r['scenario_id'] or 'no procurement ID'} · saved {r['saved_at'][:16].replace('T', ' ')} UTC · "
                    f"app version {r['versions']['app_commit']}" + (f" · {p['relation']} {ui._md(p['name'])}" if p else ""))
         res = r["results"]
-        for col, (key, lab, kind) in zip(st.columns(5), [m for m in dr.METRICS if m[0] in (
-                "gross", "net", "annual", "reduction_t", "grid_mwh")]):
+        for col, (key, lab, kind) in zip(st.columns(4), [m for m in dr.METRICS if m[0] in (
+                "gross", "net", "annual", "reduction_t")]):
             col.metric(lab.split(" (")[0].replace(" if incentives are realised", ""), show(res.get(key), kind, cur))
+        st.metric(f"{GRID_IMPORTS}, {r['basis']['target_year']}",
+                  "N/A" if res["grid_mwh"] is None else f"{res['grid_mwh']:,.3f} MWh/yr", help=STARTING_POINT)
         b = st.columns(5)
-        if b[0].button("Open in procurement", key=f"sv_ppa_{rid}", width="stretch", disabled=not r["handoff"],
+        if b[0].button("Open in procurement", type="primary", key=f"sv_ppa_{rid}", width="stretch", disabled=not r["handoff"],
                        help=r.get("handoff_unavailable") or None):
             act(ui.open_in_ppa, S, r, page=ui.PPA_PAGE)
         if b[1].button("Duplicate", key=f"sv_dup_{rid}", width="stretch"):
@@ -163,10 +156,7 @@ for rid in ids:
                              mime="application/json", key=f"sv_dl_{rid}", width="stretch")
 
         for c in r["comparisons"]:
-            x, y = st.columns([4, 1], vertical_alignment="center")
-            x.markdown(f"⚡ {ui._md(dr.comparison_label(c))}" + (f"  \nNote: {ui._md(c['decision_note'])}" if c["decision_note"] else ""))
-            if y.button("Open comparison", key=f"sv_cmp_{rid}_{c['comparison_id']}", width="stretch"):
-                act(ui.reopen_comparison, S, r, c, page=ui.PPA_PAGE)
+            ws.comparison_row(S, r, c, "sv_cmp")
 
         with st.expander("Saved results and assumptions"):
             st.caption("As calculated when saved. Nothing here is recalculated.")

@@ -26,7 +26,8 @@ from src import de_procurement as dp
 from src import decision_record as dr
 import app_nav_ui
 import app_scenarios_ui
-from src.procurement_handoff import HANDOFF_KEY, handoff_title
+import app_workspace_ui
+from src.procurement_handoff import HANDOFF_KEY, STARTING_POINT, buyer_route, handoff_title
 
 st.set_page_config(page_title="Veridis — RE Procurement & Co-Benefits", page_icon="⚡", layout="wide")
 
@@ -111,6 +112,7 @@ _PPA_DEFAULTS: dict = {
     # US buyer comparison (imported or manual buyer demand vs two entered bids)
     "ppa_us_buyer_src":   "manual",
     "ppa_us_market":      None,
+    "ppa_us_imp_mwh":     1.0,
     "ppa_us_load_profile": "annual",
     "ppa_us_man_name":    "Buyer",
     "ppa_us_man_loc":     "",
@@ -154,6 +156,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+app_workspace_ui.context_bar(S, "procurement")
 st.title("⚡ RE Procurement & Co-Benefits")
 st.caption(
     "Impact PPA agent — quantify the societal value of renewable energy projects across five "
@@ -172,9 +175,7 @@ _de_sites = ui.de_lu_sites(handoff) if handoff and not _us_handoff else []
 # A US scenario in one eGRID subregion opens the US buyer comparison on its demand; a
 # European scenario whose sites are all in DE-LU opens the German pilot. Portfolios that
 # span markets, and unsupported markets, wait for the user's market choice.
-_needs_market_choice = bool(handoff) and (
-    len(_us_mkts) > 1 or (_us_handoff and _us_mkts[0]["market"] == "undetermined")
-    if _us_handoff else len(_de_sites) != len(handoff["sites"]))
+_needs_market_choice = bool(handoff) and buyer_route(handoff) is None
 
 _TAB_US, _TAB_BATCH, _TAB_DE = "📍 US single project", "📋 US batch / RFP comparison", "🇩🇪 German buyer comparison"
 _TAB_USB = "🇺🇸 US buyer comparison"
@@ -202,6 +203,7 @@ def _apply_us_import(market: str) -> None:
     """Open the US buyer comparison on the imported demand of one eGRID subregion."""
     S.ppa_us_buyer_src = "imported"
     S.ppa_us_market = market
+    S.ppa_us_imp_mwh = max(round(sum(x["net_grid_demand_kwh"] for x in up.market_sites(handoff, market)) / 1000, 3), 0.001)
     S.ppa_us_load_profile = "annual"             # the decarb scenario is annual
     S.pop("ppa_us_upload_kwh", None)
     S.pop("ppa_us_result", None)
@@ -272,22 +274,21 @@ if handoff:
     _gen = _t["onsite_generation_kwh"]
     st.info(
         f"**Demand imported from Decarb Scenario {handoff['scenario_id']}** — {handoff_title(handoff)}. "
-        f"**{_t['net_grid_demand_kwh']:,} kWh/yr** forecast grid imports after on-site generation "
-        f"({ui.scenario_basis(handoff)}). "
-        + (f"{ui.LABEL_POST_RETROFIT}: {_t['post_retrofit_grid_demand_kwh']:,} kWh/yr, less {_gen:,} kWh/yr "
+        f"**{_t['net_grid_demand_kwh'] / 1000:,.3f} MWh/yr** forecast grid imports after on-site generation "
+        f"({ui.scenario_basis(handoff)}). {STARTING_POINT} "
+        + (f"{ui.LABEL_POST_RETROFIT}: {_t['post_retrofit_grid_demand_kwh'] / 1000:,.3f} MWh/yr, less {_gen / 1000:,.3f} MWh/yr "
            "on-site generation." if _gen else
            f"No on-site generation in the scenario, so this equals the {ui.LABEL_POST_RETROFIT.lower()}.")
     )
     st.markdown(f"**Procurement sizing** — annual figures from the decarb scenario ({ui.scenario_basis(handoff)})")
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric(ui.LABEL_GRID_IMPORTS, f"{_t['net_grid_demand_kwh'] / 1000:,.1f} MWh",
-              help=f"{ui.LABEL_POST_RETROFIT} less the scenario's self-used on-site generation: "
-                   "the annual volume to procure.")
-    m2.metric(ui.LABEL_POST_RETROFIT, f"{_t['post_retrofit_grid_demand_kwh'] / 1000:,.1f} MWh",
+    m1.metric(f"{ui.LABEL_GRID_IMPORTS}, {handoff['target_year']} (MWh/yr)", f"{_t['net_grid_demand_kwh'] / 1000:,.3f}",
+              help=f"{ui.LABEL_POST_RETROFIT} less the scenario's self-used on-site generation. {STARTING_POINT}")
+    m2.metric(f"{ui.LABEL_POST_RETROFIT} (MWh/yr)", f"{_t['post_retrofit_grid_demand_kwh'] / 1000:,.3f}",
               help="Total electricity the buildings need after the scenario's measures, before on-site generation.")
-    m3.metric("On-site generation (self-used)", f"{_gen / 1000:,.1f} MWh")
+    m3.metric("On-site generation (self-used, MWh/yr)", f"{_gen / 1000:,.3f}")
     _base = _t["baseline_grid_kwh"]
-    m4.metric("Baseline grid electricity", f"{_base / 1000:,.1f} MWh",
+    m4.metric("Baseline grid electricity (MWh/yr)", f"{_base / 1000:,.3f}",
               f"{(_t['net_grid_demand_kwh'] - _base) / max(_base, 1):+.0%} grid imports vs baseline",
               delta_color="off")
     with st.expander(f"Scenario details — {handoff['scenario_label']}"):
@@ -661,6 +662,30 @@ def _mwh(v: float) -> str:
 
 
 
+def _demand_chain(c: dict) -> None:
+    """The four figures from forecast to volume to procure, in the same words as the exports."""
+    m = st.columns(4)
+    m[0].metric(f"{'Original forecast' if c['imported'] else 'Buyer demand entered'}, {c['year']} (MWh/yr)",
+                f"{c['original']:,.3f}", help=c["original_label"])
+    m[1].metric(f"Demand used, {c['year']} (MWh/yr)", f"{c['used']:,.3f}",
+                f"{c['used'] - c['original']:+,.3f} overridden" if c["overridden"] else None, delta_color="off")
+    m[2].metric(f"{ui.LABEL_EXISTING}, {c['year']} (MWh/yr)", f"{c['existing']:,.3f}",
+                help="Positions whose term covers the forecast year and whose market matches the buyer's.")
+    m[3].metric(f"{ui.LABEL_REMAINING}, {c['year']} (MWh/yr)", f"{c['remaining']:,.3f}",
+                help="Demand used less applicable existing procurement. Offers are sized against it.")
+    if c["overridden"]:
+        st.caption(f"**Demand override:** the original forecast stays {c['original']:,.3f} MWh/yr; this comparison "
+                   f"uses {c['used']:,.3f} MWh/yr.")
+
+
+def _input_chain(original: float, used: float, existing: dict, imported: bool) -> None:
+    """The same figures from the inputs on the form, before a comparison is run."""
+    _demand_chain(ui.demand_chain({
+        "procurement_summary": {"buyer_demand_exact_mwh": used, "existing_procurement": existing,
+                                "forecast_year": existing["forecast_year"]},
+        "source_scenario": {"imported_net_grid_demand_kwh": original * 1000} if imported else None}))
+
+
 _TRI = {"not evidenced": None, "yes": True, "no": False}
 _TRI_INV = {v: k for k, v in _TRI.items()}
 _GRAN = ["not stated", "annual", "monthly", "hourly"]
@@ -678,9 +703,9 @@ def _us_buyer_ctx() -> dict:
         sites = up.market_sites(handoff, _us_imp_market)
         kwh = sum(x["net_grid_demand_kwh"] for x in sites)
         return {"imported": True, "market": _us_imp_market, "year": int(handoff["target_year"]),
-                "mwh": kwh / 1000, "kwh": kwh, "sites": sites}
+                "mwh": float(S.ppa_us_imp_mwh), "original": kwh / 1000, "kwh": kwh, "sites": sites}
     return {"imported": False, "market": _us_state_market(S.ppa_us_man_state), "year": int(S.ppa_us_man_year),
-            "mwh": float(S.ppa_us_man_mwh), "kwh": None, "sites": []}
+            "mwh": float(S.ppa_us_man_mwh), "original": float(S.ppa_us_man_mwh), "kwh": None, "sites": []}
 
 
 def _us_positions() -> list:
@@ -761,18 +786,8 @@ def _render_us_results(r: dict, files: tuple) -> None:
     kt = ps["key_tradeoffs"]
     bids = comp["bids"]
 
-    st.subheader("1 · Procurement summary")
-    if src:
-        cards = [("Forecast grid imports (MWh/yr)", f"{src['imported_net_grid_demand_mwh']:,.3f}",
-                  f"{ui.LABEL_GRID_IMPORTS}: {src['imported_net_grid_demand_kwh']:,} kWh/yr imported from "
-                  f"Decarb scenario {src['scenario_id']}.")]
-    else:
-        cards = [("Buyer demand, manual (MWh/yr)", f"{ps['buyer_demand_exact_mwh']:,.3f}", None)]
-    cards += [("Existing procurement (MWh/yr)", _mwh(ex["applicable_mwh"]), ex["label"]),
-              ("Remaining demand (MWh/yr)", _mwh(ps["remaining_volume_to_procure_mwh"]),
-               "Forecast grid imports less applicable existing procurement; bid fit is measured against it.")]
-    for col, (label, v, hlp) in zip(st.columns(3), cards):
-        col.metric(label, v, help=hlp)
+    st.subheader("1 · Volume to procure")
+    _demand_chain(ui.demand_chain(comp))
     st.caption(f"**Basis:** {ps['demand_source']} — {ps['forecast_basis']} · **Market:** {ps['market']} "
                f"(eGRID subregion) · **Buyer location:** {ps['buyer_location']} · **Forecast year:** "
                f"{ps['forecast_year']} · **Units:** {ps['units']} · **Time resolution:** {ps['time_resolution']}")
@@ -874,7 +889,7 @@ with tab_usb:
                 'class="ppa-tab-h">US buyer comparison — buyer demand</div>', unsafe_allow_html=True)
     if S.pop("_ppa_focus_us", False):      # arrived from a handoff or market choice
         app_nav_ui.focus_heading('[data-ppa-heading="us"]', nonce=str(S.get("ppa_de_import_seen")))
-    st.caption("Compare two US bids against a buyer's remaining demand. Bid volumes are used as entered; "
+    st.caption("Compare two US bids against a buyer's remaining volume. Bid volumes are used as entered; "
                "co-benefits come from the US five-dimension scoring, Scope 2 evidence from what each bid supplies.")
     if handoff and not _us_imp_market:
         st.caption("Imported demand is not applied here "
@@ -892,13 +907,16 @@ with tab_usb:
         _gen = sum(x["onsite_generation_kwh"] for x in _sites)
         _who = _sites[0]["building"] if len(_sites) == 1 else f"portfolio of {len(_sites)} sites"
         st.info(f"**Imported buyer demand — Decarb scenario {handoff['scenario_id']}:** "
-                f"{ctx['mwh']:,.3f} MWh/yr ({ctx['kwh']:,} kWh/yr) {ui.LABEL_GRID_IMPORTS.lower()} "
+                f"{ctx['original']:,.3f} MWh/yr ({ctx['kwh']:,} kWh/yr) {ui.LABEL_GRID_IMPORTS.lower()} "
                 f"({ui.scenario_basis(handoff)}; {handoff['scenario_label']}) · {_who} · buyer location "
                 f"{'; '.join(x['location_text'] for x in _sites)} · market {ctx['market']} (eGRID subregion) · "
                 f"forecast year {ctx['year']} · units MWh/yr · time resolution: {handoff['time_resolution']} "
                 "(no hourly profile imported).")
         st.caption(f"{ui.LABEL_POST_RETROFIT}: {_post / 1000:,.3f} MWh/yr; on-site generation (self-used): "
                    f"{_gen / 1000:,.3f} MWh/yr. Applied before any existing-procurement adjustment.")
+        st.number_input("Buyer demand for this comparison (MWh/yr)", min_value=0.001, step=10.0, format="%.3f",
+                        key="ppa_us_imp_mwh", disabled=S.ppa_us_load_profile == "upload",
+                        help="The original forecast is kept and shown next to any other value you enter.")
     else:
         m1, m2, m3 = st.columns(3)
         m1.text_input("Buyer name", key="ppa_us_man_name")
@@ -942,12 +960,14 @@ with tab_usb:
         rc2.button("Remove", key="ppa_btn_us_ex_remove", on_click=_remove_position, width="stretch")
     (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(
         f"Applicable to {ctx['year']} in {ctx['market']}: {_ex['label']}.")
-    with st.expander("Add an existing position"):
+    _us_hourly = S.get("ppa_us_upload_kwh") if S.ppa_us_load_profile == "upload" else None
+    _input_chain(ctx["original"], sum(_us_hourly) / 1000 if _us_hourly else ctx["mwh"], _ex, ctx["imported"])
+    with st.expander("Add an existing position", key="ppa_us_ex_panel", on_change="rerun"):
         a1, a2, a3 = st.columns(3)
         a1.selectbox("Type", list(up.EXISTING_TYPES), key="ppa_us_ex_kind",
                      help="Physical supply and attribute-only / financial positions are reported separately.")
         a1.caption(f"Category: {up.EXISTING_TYPES[S.ppa_us_ex_kind]}")
-        a2.number_input("Annual volume (MWh/yr)", min_value=0.0, step=10.0, format="%.1f", key="ppa_us_ex_mwh")
+        a2.number_input("Annual volume (MWh/yr)", min_value=0.0, step=10.0, format="%.3f", key="ppa_us_ex_mwh")
         a2.selectbox("Market", [up.ALL_US] + sorted({ctx["market"], "RFCE", "RFCW", "ERCT", "CAMX", "NYUP",
                                                       "SRMW", "NEWE"}), key="ppa_us_ex_market")
         a3.number_input("Start year", min_value=2000, max_value=2060, step=1, key="ppa_us_ex_start")
@@ -962,7 +982,7 @@ with tab_usb:
     _rem_now = max(ctx["mwh"] - _ex["applicable_mwh"], 0.0)
     st.button(f"Fill both bids with synthetic demo values sized around {_rem_now or ctx['mwh']:,.1f} MWh/yr",
               key="ppa_btn_us_synth", on_click=_fill_synthetic,
-              help="Writes two SYNTHETIC bids (about 90% and 115% of the remaining demand) into the forms. "
+              help="Writes two SYNTHETIC bids (about 90% and 115% of the remaining volume) into the forms. "
                    "They stay as entered afterwards, also when you import a different scenario.")
     for i, col in zip((1, 2), st.columns(2)):
         with col, st.container(border=True):
@@ -1167,21 +1187,11 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
         st.markdown(f'<span class="ppa-synth">{s["demo_label"]}</span>', unsafe_allow_html=True)
     st.info(f"**{s['decision_at_hand']}**")
 
-    st.subheader("1 · Remaining requirement")
-    m = st.columns(4)
-    m[0].metric("Original demand (MWh/yr)", f"{s['original_demand_mwh']:,.3f}", help=s["original_demand_label"])
-    m[1].metric("Demand used (MWh/yr)", f"{s['buyer_demand_exact_mwh']:,.3f}",
-                f"{s['buyer_demand_exact_mwh'] - s['original_demand_mwh']:+,.3f} overridden"
-                if s["demand_overridden"] else None, delta_color="off")
-    m[2].metric("Existing procurement (MWh/yr)", _mwh(ex["applicable_mwh"]), help=ex["label"])
-    m[3].metric("Remaining requirement (MWh/yr)", _mwh(s["remaining_volume_to_procure_mwh_exact"]),
-                help="Demand used less applicable existing procurement; the offers are sized against it.")
+    st.subheader("1 · Volume to procure")
+    _demand_chain(ui.demand_chain(comp))
     st.caption(f"**Basis:** {s['demand_source']} — {s['forecast_basis']} · **Market:** {s['market']} (bidding "
                f"zone) · **Buyer location:** {s['buyer_location']} · **Forecast year:** {s['forecast_year']} · "
                f"**Units:** {s['units']} · **Time resolution:** {s['time_resolution']}")
-    if s["demand_overridden"]:
-        st.caption(f"**Demand override:** original {s['original_demand_mwh']:,.3f} MWh/yr "
-                   f"({s['original_demand_label']}); used {s['buyer_demand_exact_mwh']:,.3f} MWh/yr.")
     (st.warning if ex["zero_assumption"] or ex["unconfirmed_mwh"] else st.caption)(
         f"**Existing procurement:** {ex['label']}.")
 
@@ -1220,7 +1230,7 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
                                                 "Additionality", "Co-benefits", "System impact"])
     with t_v:
         for f in s["bid_fit"]:
-            st.markdown(f"**{f['bid']}** — {f['coverage_label']} of the remaining requirement; "
+            st.markdown(f"**{f['bid']}** — {f['coverage_label']} of the remaining volume; "
                         f"{f['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr ({f['fit']}).")
     with t_h:
         for b in bids:
@@ -1505,7 +1515,12 @@ with tab_de:
         rc2.button("Remove", key="ppa_btn_de_ex_remove", on_click=_remove_de_position, width="stretch")
     (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(
         f"Applicable to {_year} in {_market}: {_ex['label']}.")
-    with st.expander("Add an existing position"):
+    if imported:
+        _de_hourly = S.get("ppa_de_imp_upload_kwh") if S.ppa_de_imp_profile == ui.IMPORT_UPLOAD else None
+        _input_chain(_imp_mwh, sum(_de_hourly) / 1000 if _de_hourly else S.ppa_de_imp_mwh, _ex, True)
+    else:
+        _input_chain(S.ppa_de_mwh, S.ppa_de_mwh, _ex, False)
+    with st.expander("Add an existing position", key="ppa_de_ex_panel", on_change="rerun"):
         a1, a2, a3 = st.columns(3)
         a1.selectbox("Type", list(up.DE_EXISTING_TYPES), key="ppa_de_ex_kind",
                      help="Physical supply and attribute-only / financial positions are reported separately.")
@@ -1525,7 +1540,7 @@ with tab_de:
                      key="ppa_de_bid_sizing", format_func={
                          ui.SIZING_AUTO: "Auto — scale the illustrative bids when they dwarf the buyer",
                          ui.SIZING_OFFERED: "As offered (illustrative ~90–95 GWh/yr contracted)",
-                         ui.SIZING_SCALED: "Scaled to the remaining requirement (demo)"}.get,
+                         ui.SIZING_SCALED: "Scaled to the remaining volume (demo)"}.get,
                      help="The illustrative bids are utility-scale. Scaling sizes both pro rata (relative sizes "
                           "kept); co-benefit and Scope 2 evidence findings do not change.")
     else:

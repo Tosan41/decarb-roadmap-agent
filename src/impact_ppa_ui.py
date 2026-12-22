@@ -34,6 +34,8 @@ from src.impact_ppa.scope2.de_pilot import GERMAN_CITIES, LOAD_CASES, german_buy
 from src.impact_ppa.scope2.models import Bid, BuyerProfile, HourlyProfile, Location, ProfileBasis
 from src.impact_ppa.scope2.profiles import flat_load_profile, office_load_profile
 
+from src.procurement_handoff import GRID_IMPORTS
+
 SAMPLE_CSV = os.path.join(os.path.dirname(__file__), "impact_ppa", "examples", "sample_projects.csv")
 
 __all__ = [
@@ -170,10 +172,28 @@ def run_comparison(buyer: BuyerProfile, rule: str = "de_lu_zonal",
 # ── Procurement summary, bid fit and key trade-offs (layout layer; no scoring) ────────
 
 LABEL_POST_RETROFIT = "Post-retrofit electricity demand"
-LABEL_GRID_IMPORTS = "Forecast grid imports after on-site generation"
+LABEL_GRID_IMPORTS = GRID_IMPORTS
+LABEL_USED = "Demand used in this comparison"
+LABEL_EXISTING = "Applicable existing procurement"
+LABEL_REMAINING = "Remaining volume to procure"
 HOURLY_NOT_ASSESSED = "Hourly matching not assessed"
 OVERSIZED_FACTOR = 10            # a bid contracting >10x the remaining volume is flagged
 SIZING_AUTO, SIZING_OFFERED, SIZING_SCALED = "auto", "offered", "scaled"
+
+
+def demand_chain(comp: dict) -> dict:
+    """Original forecast → demand used → applicable existing procurement → remaining volume to
+    procure, MWh/yr in the forecast year. The page, the workbooks, the PDFs and saved results all
+    read this. Works on results saved by earlier versions."""
+    s, src = comp["procurement_summary"], comp.get("source_scenario")
+    used = s["buyer_demand_exact_mwh"]
+    original = src["imported_net_grid_demand_kwh"] / 1000 if src else used
+    existing = s["existing_procurement"]["applicable_mwh"]
+    year = s["forecast_year"]
+    return {"original": original, "used": used, "existing": existing, "remaining": max(used - existing, 0.0),
+            "year": year, "imported": bool(src), "overridden": bool(src) and abs(used - original) > 0.0005,
+            "original_label": (f"{LABEL_GRID_IMPORTS}, {src.get('target_year') or year} (original forecast)" if src
+                               else "Buyer demand as entered (manual)")}
 
 
 def _scale_bid(bid: Bid, f: float, note: str) -> Bid:
@@ -597,9 +617,9 @@ def _source_markdown(src: dict) -> str:
          f"- **Client:** {src['client']} · analysis date {src['analysis_date']} · "
          f"{len(src['sites'])} site(s), {src['measures']} measure(s)",
          f"- **{LABEL_POST_RETROFIT} (imported):** {src['imported_post_retrofit_electricity_demand_mwh']:,.1f} MWh/yr",
-         f"- **{LABEL_GRID_IMPORTS} (imported):** {src['imported_net_grid_demand_mwh']:,.1f} MWh/yr "
+         f"- **{LABEL_GRID_IMPORTS} (imported):** {src['imported_net_grid_demand_kwh'] / 1000:,.3f} MWh/yr "
          f"({src['forecast_basis']}); time resolution {src['time_resolution']}",
-         f"- **Annual consumption used:** {src['annual_consumption_used_mwh']:,.1f} MWh/yr"
+         f"- **Annual consumption used:** {src['annual_consumption_used_mwh_exact']:,.3f} MWh/yr"
          + (" (overridden by user)" if src["consumption_overridden"] else " (as imported)"),
          f"- **Location:** imported {src['imported_location']}; used {src['location_used']}",
          f"- **Hourly profile:** {src['hourly_profile']}"]

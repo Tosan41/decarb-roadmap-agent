@@ -1,17 +1,39 @@
 # Veridis Streamlit app — structure and deployment
 
-One Streamlit URL, two tools, chosen from the sidebar:
+One Streamlit URL, one workspace, four pages in the sidebar:
 
-| Page | File | Engine |
-|---|---|---|
-| Decarbonization Roadmap (default) | `views/decarb_roadmap.py` | `src/` |
-| RE Procurement & Co-Benefits | `views/impact_ppa.py` | `src/impact_ppa/` (vendored) via `src/impact_ppa_ui.py` |
+| Page | Direct link | File | Engine |
+|---|---|---|---|
+| Veridis Home (default) | `/` | `views/home.py` | `app_workspace_ui.py` |
+| Decarbonization Roadmap | `/roadmap` | `views/decarb_roadmap.py` | `src/` |
+| Saved Scenarios | `/saved-scenarios` | `views/saved_scenarios.py` | `src/decision_record.py` |
+| RE Procurement & Co-Benefits | `/re-procurement` | `views/impact_ppa.py` | `src/impact_ppa/` (vendored) via `src/impact_ppa_ui.py` |
 
 `app_decarb.py` is the entry point (Streamlit Community Cloud main file; locally
 `streamlit run app_decarb.py`). It only sets up `st.navigation` and keeps each
 page's inputs alive while the other page is open: pages register their widget
 keys in `st.session_state["_persist_keys"]` and the router re-asserts them on
 every run.
+
+## The workspace
+
+`app_workspace_ui.py` holds what the pages share. The selected scenario is the handoff in
+`st.session_state["procurement_handoff"]`; the context bar at the top of every page (site,
+market, scenario name and ID, funded or full-roadmap basis, forecast year) reads only that.
+
+- **Home** starts a Roadmap, reopens a decision record, loads a fictional example (Munich or
+  Philadelphia, calculated on the spot, flagged `example` in the record), or continues.
+- **Saved Scenarios** compares two scenarios and opens either in its buyer comparison.
+- **Saved bid results** show whether they belong to the selected scenario revision
+  (`decision_record.comparison_status`).
+
+One set of demand words is used on screen, in Excel, PDF, Markdown and the decision record
+(`impact_ppa_ui.demand_chain`), in MWh/yr with the forecast year:
+
+1. Forecast grid imports after on-site generation (original forecast; never overwritten)
+2. Demand used in this comparison (differs only if overridden or an hourly profile is uploaded)
+3. Applicable existing procurement
+4. Remaining volume to procure = 2 less 3, not below 0
 
 ## How the Impact PPA code is brought in: vendored copy (option B)
 

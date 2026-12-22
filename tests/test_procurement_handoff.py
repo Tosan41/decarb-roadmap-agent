@@ -201,6 +201,7 @@ def app():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "app_decarb.py"), default_timeout=300)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     return at
 
 
@@ -215,7 +216,7 @@ def test_connected_flow_end_to_end(app):
     assert at.text_input(key="ppa_de_imp_zone").value == "DE-LU"
     assert at.text_input(key="ppa_de_imp_loc").value == "München 80331"
     banner = next(i.value for i in at.info if "Demand imported" in i.value)
-    assert h50["scenario_id"] in banner and "Bürogebäude München, München 80331, Germany" in banner and f"{h50['totals']['net_grid_demand_kwh']:,}" in banner
+    assert h50["scenario_id"] in banner and "Bürogebäude München, München 80331, Germany" in banner and f"{h50['totals']['net_grid_demand_kwh'] / 1000:,.3f} MWh/yr" in banner
     assert any(i.value.startswith("Hourly matching assessment requires") for i in at.info)
     assert "forecast grid imports after on-site generation" in banner and "funded package" in banner
     assert f"{h50['base_year']} baseline" in banner

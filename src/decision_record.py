@@ -30,6 +30,8 @@ from enum import Enum
 from functools import lru_cache
 from typing import Any, Optional
 
+from src.procurement_handoff import GRID_IMPORTS
+
 FILE_SCHEMA = "veridis.decision_record/1"
 SCENARIO_SCHEMA = "veridis.saved_scenario/1"
 COMPARISON_SCHEMA = "veridis.saved_comparison/1"
@@ -373,8 +375,9 @@ def _seal(rec: dict) -> dict:
 
 
 def make_scenario(rm, view: str, name: str, form: Optional[dict] = None, note: str = "",
-                  lineage_id: Optional[str] = None, revision: int = 1, parent: Optional[dict] = None) -> dict:
-    """Freeze one basis of a calculated roadmap."""
+                  lineage_id: Optional[str] = None, revision: int = 1, parent: Optional[dict] = None,
+                  example: bool = False) -> dict:
+    """Freeze one basis of a calculated roadmap. ``example``: the shipped fictional sample."""
     from src.procurement_handoff import build_handoff
     from src.scenario import scenario_record
     name = (name or "").strip()
@@ -398,6 +401,7 @@ def make_scenario(rm, view: str, name: str, form: Optional[dict] = None, note: s
         "assumptions": _assumptions(rm, view), "measures": _measure_rows(rm, view),
         "roadmap": scenario_record(rm), "handoff": handoff, "handoff_unavailable": why,
         "versions": versions(), "decision_note": (note or "").strip(), "comparisons": [],
+        **({"example": True} if example else {}),
     })
 
 
@@ -425,7 +429,7 @@ def active_handoff(rec: dict) -> dict:
     if not rec.get("handoff"):
         raise RecordError("This scenario has no procurement handoff: " + (rec.get("handoff_unavailable") or ""))
     return {**copy.deepcopy(rec["handoff"]), "scenario_name": title(rec), "saved_record_id": rec["record_id"],
-            "roadmap_fingerprint": rec["inputs"]["fingerprint"]}
+            "roadmap_fingerprint": rec["inputs"]["fingerprint"], "example": bool(rec.get("example"))}
 
 
 def portfolio_of(rec: dict):
@@ -440,7 +444,7 @@ def recalculate(rec: dict, lib: dict) -> dict:
     from src.orchestrator import run_decarb_analysis
     rm = run_decarb_analysis(portfolio_of(rec))
     return make_scenario(rm, rec["view"], rec["name"], rec["inputs"]["form"], lineage_id=rec["lineage_id"],
-                         revision=next_revision(lib, rec["lineage_id"]),
+                         revision=next_revision(lib, rec["lineage_id"]), example=bool(rec.get("example")),
                          parent={"record_id": rec["record_id"], "name": title(rec), "relation": "recalculated from"})
 
 
@@ -464,18 +468,20 @@ def _evidence_gaps(comp: dict) -> list[dict]:
 def make_comparison(rec: dict, kind: str, runs: dict, form: dict, scoring: dict, existing: list,
                     note: str = "") -> dict:
     """PPA results with the inputs behind them. ``kind`` is "de" or "us"; runs = {case: result}."""
+    from src.impact_ppa_ui import demand_chain
     comp = next(iter(runs.values()))["comparison"]
     src = comp.get("source_scenario")
     if not src or src["scenario_id"] != rec["scenario_id"]:
         raise RecordError("This comparison was not run on this scenario's demand.")
     s = comp["procurement_summary"]
-    used = src.get("annual_consumption_used_mwh_exact", src["annual_consumption_used_mwh"])
+    chain = demand_chain(comp)
     out = _plain({
         "schema": COMPARISON_SCHEMA, "comparison_id": _new_id("CP"), "saved_at": now_utc(), "kind": kind,
         "record_id": rec["record_id"], "scenario_id": rec["scenario_id"], "scenario_name": title(rec),
         "market": s["market"], "forecast_year": s["forecast_year"],
-        "demand": {"imported_mwh": src["imported_net_grid_demand_kwh"] / 1000, "used_mwh": used,
-                   "overridden": src["consumption_overridden"]},
+        "demand": {"imported_mwh": src["imported_net_grid_demand_kwh"] / 1000, "used_mwh": chain["used"],
+                   "overridden": src["consumption_overridden"], "existing_mwh": chain["existing"],
+                   "remaining_mwh": chain["remaining"], "units": s["units"]},
         "offers": [b["input"] for b in comp["bids"]], "existing_procurement": list(existing),
         "scoring": scoring, "evidence_gaps": _evidence_gaps(comp), "results": runs, "form": form,
         "decision_note": (note or "").strip(), "versions": versions(),
@@ -487,8 +493,26 @@ def make_comparison(rec: dict, kind: str, runs: dict, form: dict, scoring: dict,
 def comparison_label(c: dict) -> str:
     names = " vs ".join(str((o or {}).get("name", "illustrative bid")) for o in c["offers"])
     d = c["demand"]
-    return (f"{names} · {d['used_mwh']:,.3f} MWh/yr" + (" (overridden)" if d["overridden"] else "")
-            + f" · {c['market']} {c['forecast_year']} · saved {c['saved_at'][:16].replace('T', ' ')} UTC")
+    left = d.get("remaining_mwh")          # absent in results saved before it was recorded
+    return (f"{names} · {c['market']} {c['forecast_year']} · forecast {d['imported_mwh']:,.3f} MWh/yr"
+            + (f", overridden to {d['used_mwh']:,.3f}" if d["overridden"] else "")
+            + (f", {d['existing_mwh']:,.3f} already procured, {left:,.3f} MWh/yr to procure" if left is not None else "")
+            + f" · saved {c['saved_at'][:16].replace('T', ' ')} UTC")
+
+
+def comparison_status(c: dict, rec: dict, selected: Optional[dict]) -> tuple[str, str]:
+    """Does a bid result kept with ``rec`` belong to the selected scenario revision?
+    ("current" | "revision" | "other" | "mismatch", text)."""
+    if c["record_id"] != rec["record_id"] or c["scenario_id"] != rec["scenario_id"]:
+        return "mismatch", f"Was not run on {title(rec)}. Do not rely on it for this scenario."
+    if selected is None:
+        return "other", f"Run on {title(rec)} ({rec['scenario_id']}). No saved scenario is selected."
+    if rec["record_id"] == selected["record_id"]:
+        return "current", f"Belongs to the selected scenario, revision {rec['revision']} ({rec['scenario_id']})."
+    if rec["lineage_id"] == selected["lineage_id"]:
+        return "revision", (f"Belongs to revision {rec['revision']} of this scenario ({rec['scenario_id']}); "
+                            f"revision {selected['revision']} is selected.")
+    return "other", f"Belongs to another scenario: {title(rec)} ({rec['scenario_id']})."
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +606,7 @@ METRICS = [   # key, label, kind
     ("net", "Net capex if incentives are realised", "money"), ("annual", "Annual savings, year 1", "money"),
     ("payback", "Simple payback on net capex", "years"), ("npv", "NPV over measure lives", "money"),
     ("reduction_t", "Emissions reduction (tCO₂e/yr, Scope 1 + 2)", "t"),
-    ("gap_t", "Remaining target gap (tCO₂e/yr)", "t"), ("grid_mwh", "Forecast grid imports (MWh/yr)", "mwh"),
+    ("gap_t", "Remaining target gap (tCO₂e/yr)", "t"), ("grid_mwh", GRID_IMPORTS + " (MWh/yr)", "mwh"),
 ]
 _MONEY = ("gross", "incentives", "net", "annual", "npv")
 _SAVINGS = ("annual", "payback", "npv")

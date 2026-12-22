@@ -23,6 +23,7 @@ def app():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "app_decarb.py"), default_timeout=300)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     assert not at.exception, at.exception
     return at
 

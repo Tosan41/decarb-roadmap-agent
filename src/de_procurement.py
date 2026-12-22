@@ -18,7 +18,7 @@ Volumes (all MWh/yr, for the forecast year):
     demand used            the value the buyer chose to compare against (may override)
     existing procurement   applicable positions (same rules as the US comparison:
                            term covers the forecast year, market DE-LU or EU-wide)
-    remaining requirement  demand used − applicable existing procurement (not below 0)
+    remaining volume       demand used − applicable existing procurement (not below 0)
     volume in the year     an offer's contracted MWh/yr if its delivery window covers the
                            forecast year, else 0
     fit                    coverage = volume ÷ remaining; surplus (+) / shortfall (−)
@@ -278,7 +278,7 @@ def manual_buyer(name: str, city: str, annual_mwh: float, load_profile: str = ui
 
 def existing(positions: list[dict], year: int, market: str = MARKET) -> dict:
     s = up.existing_summary([up.ExistingPosition(**p) for p in positions], year, market)
-    s["basis"] = ("Remaining requirement = buyer demand used less every applicable position (term covers "
+    s["basis"] = ("Remaining volume = buyer demand used less every applicable position (term covers "
                   f"the forecast year; market {market} or EU-wide), physical or attribute-only/financial. "
                   "Unconfirmed positions are deducted but flagged; confirm them before relying on the "
                   "remaining volume.")
@@ -345,7 +345,7 @@ def _fit_rows(bids: list[Bid], offers: Optional[list[DeOffer]], remaining: float
             "volume_in_forecast_year_mwh": vol,
             "indicative_annual_coverage_pct": None,
             "coverage_of_remaining_pct": round(100 * vol / remaining, 1) if remaining > 0 else None,
-            "coverage_label": ("undefined (no remaining requirement)" if remaining <= 0
+            "coverage_label": ("undefined (nothing left to procure)" if remaining <= 0
                                else f"{100 * vol / remaining:,.1f}%"),
             "surplus_shortfall_mwh_yr": round(diff, 1),
             "surplus_shortfall_exact": diff,
@@ -394,12 +394,12 @@ def decision_gaps(s: dict, comp: dict, bids: list[Bid]) -> list[dict]:
     ex = s["existing_procurement"]
     if ex["none_entered"]:
         add("Buyer (all offers)", "Existing procurement", ASSUMPTION,
-            "No existing positions entered: 0 MWh/yr assumed.", "The remaining requirement both offers are sized against.",
+            "No existing positions entered: 0 MWh/yr assumed.", "The remaining volume both offers are sized against.",
             "Confirm existing PPAs, green tariffs and HKN held for the forecast year.")
     elif ex["unconfirmed_mwh"]:
         add("Buyer (all offers)", "Existing procurement", EVIDENCE_MISSING,
             f"{ex['unconfirmed_mwh']:,.1f} MWh/yr of applicable positions are unconfirmed.",
-            "The remaining requirement both offers are sized against.", "Confirm the unconfirmed positions.")
+            "The remaining volume both offers are sized against.", "Confirm the unconfirmed positions.")
     for g in s["key_tradeoffs"]["buyer_side_gaps"]:
         add("Buyer (all offers)", "Scope 2 reporting (buyer side)", EVIDENCE_MISSING, g,
             "How uncovered load is reported in market-based Scope 2.",
@@ -415,9 +415,9 @@ def decision_gaps(s: dict, comp: dict, bids: list[Bid]) -> list[dict]:
                 "Whether this offer serves the forecast year at all.", "Ask for a delivery start or term covering the year.")
         else:
             gap = abs(f["surplus_shortfall_mwh_yr"])
-            msg = {"surplus": f"Surplus {gap:,.1f} MWh/yr over the remaining requirement.",
-                   "shortfall": f"Shortfall {gap:,.1f} MWh/yr against the remaining requirement.",
-                   "matches": "Matches the remaining requirement."}[f["fit"]]
+            msg = {"surplus": f"Surplus {gap:,.1f} MWh/yr over the remaining volume.",
+                   "shortfall": f"Shortfall {gap:,.1f} MWh/yr against the remaining volume.",
+                   "matches": "Matches the remaining volume."}[f["fit"]]
             dec = {"surplus": "Whether to accept over-contracting (resale, volume-reduction clause or a smaller share).",
                    "shortfall": "How much residual volume to source elsewhere (second offer, supplier tariff or HKN).",
                    "matches": "None on volume."}[f["fit"]]
@@ -500,7 +500,7 @@ def decision_text(s: dict) -> str:
         parts.append(f"{f['bid']} covers {cov} ({_sgn(f['surplus_shortfall_exact'])} MWh/yr, {f['fit']})")
     n_open = sum(1 for g in s["decision_gaps"] if g["status"] in (NOT_ASSESSED, EVIDENCE_MISSING, CONTRADICTED))
     return (f"Decision at hand: which offer, if either, to take forward for "
-            f"{s['remaining_volume_to_procure_mwh_exact']:,.1f} MWh/yr of remaining requirement "
+            f"{s['remaining_volume_to_procure_mwh_exact']:,.3f} MWh/yr of remaining volume to procure "
             f"({s['market']}, {s['forecast_year']}). " + "; ".join(parts) + f". Evidence still needed: "
             f"{n_open} open items, listed under evidence gaps.")
 
@@ -564,7 +564,7 @@ def run_de_comparison(buyer: BuyerProfile, mode: str, forecast_year: int, existi
         "units": UNITS,
         "time_resolution": source["time_resolution"] if source else "annual",
         "original_demand_mwh": original,
-        "original_demand_label": (f"{ui.LABEL_GRID_IMPORTS} — Decarb scenario {source['scenario_id']}"
+        "original_demand_label": (f"{ui.LABEL_GRID_IMPORTS}, {forecast_year} (original forecast, Decarb scenario {source['scenario_id']})"
                                   if source else "Buyer demand as entered (manual)"),
         "buyer_demand_exact_mwh": used,
         "demand_overridden": bool(source) and abs(used - original) > 0.0005,
@@ -601,10 +601,10 @@ def _markdown(s: dict) -> str:
     ex = s["existing_procurement"]
     L += [f"- **Mode:** {s['mode_label']}",
           f"- **{s['original_demand_label']}:** {s['original_demand_mwh']:,.3f} MWh/yr",
-          f"- **Buyer demand used:** {s['buyer_demand_exact_mwh']:,.3f} MWh/yr"
+          f"- **{ui.LABEL_USED}:** {s['buyer_demand_exact_mwh']:,.3f} MWh/yr"
           + (" (overridden by the user)" if s["demand_overridden"] else ""),
-          f"- **Existing procurement:** {ex['label']}",
-          f"- **Remaining requirement:** {s['remaining_volume_to_procure_mwh_exact']:,.3f} MWh/yr "
+          f"- **{ui.LABEL_EXISTING}:** {ex['applicable_mwh']:,.3f} MWh/yr ({ex['label']})",
+          f"- **{ui.LABEL_REMAINING}:** {s['remaining_volume_to_procure_mwh_exact']:,.3f} MWh/yr "
           f"({s['market']}, forecast year {s['forecast_year']})",
           f"- **Volumes:** {s['bid_sizing']['note']}", "",
           "| Offer | Delivers in forecast year | Volume in year, MWh/yr | Coverage | Surplus (+) / shortfall (−) | "

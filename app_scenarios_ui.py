@@ -55,6 +55,8 @@ def save_panel(S, rm, key: str) -> None:
             try:
                 rec = _save(S, rm, view, name, note, run)
                 S["_scenario_saved"] = rec["record_id"]
+                select_saved(S, rec)
+                st.rerun()                  # the context bar above names the saved scenario
             except dr.RecordError as exc:
                 st.error(str(exc))
         rec = lib.get(S.get("_scenario_saved"))
@@ -68,7 +70,22 @@ def save_panel(S, rm, key: str) -> None:
                 st.switch_page(SAVED_PAGE)
 
 
-def _save(S, rm, view, name, note="", run=None) -> dict:
+def select_saved(S, rec: dict) -> None:
+    """A scenario just saved: selected if nothing is, or if it is the selected one getting its name."""
+    h = S.get(HANDOFF_KEY)
+    if not rec["handoff"]:
+        return
+    if not h:
+        open_in_ppa(S, rec)
+    elif not h.get("saved_record_id") and h["scenario_id"] == rec["scenario_id"] \
+            and h.get("roadmap_fingerprint") == rec["inputs"]["fingerprint"]:
+        new = dr.active_handoff(rec)
+        if S.get("ppa_de_import_seen") == import_id(h):       # same demand: keep the comparison on screen
+            S["ppa_de_import_seen"] = import_id(new)
+        S[HANDOFF_KEY] = new
+
+
+def _save(S, rm, view, name, note="", run=None, example=False) -> dict:
     lib, run = library(S), run or S.get(_RUN) or {}
     same = [r for r in lib.values() if r["name"].casefold() == (name or "").strip().casefold()]
     prev = max(same, key=lambda r: r["revision"]) if same else None
@@ -77,7 +94,7 @@ def _save(S, rm, view, name, note="", run=None) -> dict:
               {"record_id": origin["record_id"], "name": dr.title(origin), "relation": "saved after"} if origin else None)
     rec = dr.make_scenario(rm, view, name, run.get("form"), note, parent=parent,
                            lineage_id=prev["lineage_id"] if prev else None,
-                           revision=dr.next_revision(lib, prev["lineage_id"]) if prev else 1)
+                           revision=dr.next_revision(lib, prev["lineage_id"]) if prev else 1, example=example)
     lib[rec["record_id"]] = rec
     S[_LINKED] = [*(S.get(_LINKED) or []), rec["record_id"]]
     return rec
@@ -139,10 +156,8 @@ def live_handoff(S, h: dict) -> dict:
 
 
 def render_active(S, h: dict) -> tuple:
-    """The scenario procurement is using: (Roadmap changed since it was linked?, slot of the
-    'earlier comparison' note, which a new run clears)."""
-    st.markdown(f"**Active scenario:** {_md(scenario_name(h))} · {h['scenario_id']} · "
-                f"{dr.VIEW_LABEL.get(h['scenario_view'], '')}")
+    """Notes about the selected scenario (the context bar names it): (Roadmap changed since it was
+    linked?, slot of the 'earlier comparison' note, which a new run clears)."""
     earlier, slot = S.get("ppa_earlier"), st.empty()
     if earlier:
         slot.warning(f"**Earlier comparison set aside.** It was run for {_md(earlier)}. Run the comparison again for the "
@@ -202,9 +217,7 @@ def save_comparison_panel(S, h: dict | None, kind: str, runs: dict, stale: bool)
                         raise dr.RecordError("The Roadmap behind this demand is no longer open. Save the scenario on the "
                                              "Roadmap page, open it here, and run the comparison again.")
                     rec = _save(S, rm, h["scenario_view"], name)
-                    new = dr.active_handoff(rec)
-                    S[HANDOFF_KEY] = new
-                    S["ppa_de_import_seen"] = import_id(new)
+                    select_saved(S, rec)
                 cmp_ = dr.make_comparison(rec, kind, runs, state["form"], state["scoring"], state["existing"], note)
                 rec["comparisons"].append(cmp_)
                 S["_comparison_saved"] = [rec["record_id"], cmp_["comparison_id"]]
@@ -219,8 +232,10 @@ def save_comparison_panel(S, h: dict | None, kind: str, runs: dict, stale: bool)
 
 
 def open_in_ppa(S, rec: dict) -> None:
-    S[HANDOFF_KEY] = dr.active_handoff(rec)
-    S.pop("ppa_reopened", None)
+    h = dr.active_handoff(rec)
+    if import_id(h) != import_id(S.get(HANDOFF_KEY) or {}):
+        S.pop("ppa_reopened", None)
+    S[HANDOFF_KEY] = h
     S[_LIVE] = live_state(S)
 
 
@@ -235,6 +250,7 @@ def reopen_comparison(S, rec: dict, c: dict) -> None:
     except Exception as exc:
         raise dr.RecordError(f"The saved comparison could not be read ({exc}).") from exc
     h = dr.active_handoff(rec)
+    S["ppa_us_imp_mwh"] = c["demand"]["used_mwh"]     # results saved before this input existed lack it
     dr.restore_form(S, c["form"], dr.PPA_KEY)
     S[HANDOFF_KEY] = h
     S["ppa_de_import_seen"] = import_id(h)

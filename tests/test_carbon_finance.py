@@ -208,6 +208,7 @@ def test_app_shows_the_same_case():
     from src.models import Locale
     at = AppTest.from_file(str(Path(__file__).parent.parent / "app_decarb.py"), default_timeout=240)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.radio(key="locale").set_value(Locale.DE.value).run()
     at.selectbox(key="de_tariff_co2").set_value("Already includes the CO₂ charge").run()
     at.session_state["step"] = 1

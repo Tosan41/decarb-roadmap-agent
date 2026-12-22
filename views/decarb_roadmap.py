@@ -2,7 +2,7 @@
 Veridis — Decarbonization Roadmap Generator (page)
 5-step guided workflow.
 
-Served as the default page of the multipage app:  streamlit run app_decarb.py
+Served at /roadmap by the multipage app:  streamlit run app_decarb.py
 """
 from __future__ import annotations
 import os, sys, tempfile
@@ -14,85 +14,29 @@ from html import escape
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
-from src.models import (
-    BuildingProfile, BuildingType, ClimateZone, BudgetTier,
-    Locale, PortfolioInput, SBTiCategory, ScopeImpact,
-)
+from src.models import BudgetTier, Locale, ScopeImpact
 from src.orchestrator import run_decarb_analysis
 from src.roadmap_builder import calculate_sbti_targets, sbti_required_targets
 from src.locale_profile import profile_for
-from src.portfolio_csv import _STATES as _US_STATES_NORM
 from src.output import palette as _PAL
-from app_de_ui import DE_DEFAULTS
 import app_eu_ui
-from app_eu_ui import EU_DEFAULTS
 import app_de_ui as de_ui
+import app_roadmap_form as form
 import app_budget_ui
 import app_finance_ui
 import app_scenarios_ui
+import app_workspace_ui
 import app_nav_ui
 from src import carbon
 from src.mac_curve import generate_mac_curve, mac_curve_data
 from src.output.glide_path import generate_glide_path
 from src.output.excel_workbook import generate_decarb_workbook
-from cli_decarb import (
-    _parse_type, _parse_cz, _parse_budget, load_portfolio_csv,
-    _TYPE_MAP, _CZ_MAP, _BUDGET_MAP,
-)
 from src.weather import zip_to_climate_zone as _zip_to_cz
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Display maps (nicer labels for selectboxes)
+# Display maps
 # ─────────────────────────────────────────────────────────────────────
-
-# Building type: "office" → "Office", etc.
-_TYPE_DISPLAY   = [v.value for v in _TYPE_MAP.values()]
-_TYPE_KEY_OF    = {v.value: k for k, v in _TYPE_MAP.items()}
-
-# Climate zone: "4a" → "4A — Mixed, humid", etc.
-_CZ_DISPLAY     = [v.value for v in _CZ_MAP.values()]
-_CZ_KEY_OF      = {v.value: k for k, v in _CZ_MAP.items()}
-_CZ_VALUE_OF    = {k: v.value for k, v in _CZ_MAP.items()}   # "4a" → display string
-
-# Budget tiers for Step 2
-# Measure scope: which ECM cost tiers the technical roadmap considers (ecm_database
-# BUDGET_COST_TIERS). Not a budget — the gross capital budget is a separate input that
-# drives the Funded Package (src/budget.py) and never changes the roadmap.
-_BUDGET_LABELS = [
-    "Low-cost measures only",
-    "Low + medium-cost measures (default)",
-    "Up to high-cost measures",
-    "All measures (deep retrofit)",
-]
-_BUDGET_TO_TIER = dict(zip(_BUDGET_LABELS, [BudgetTier.LOW_COST, BudgetTier.MODERATE,
-                                            BudgetTier.AGGRESSIVE, BudgetTier.DEEP_RETROFIT]))
-
-# Equipment field → model value conversions
-_HVAC_MAP = {
-    "Don't know":            None,
-    "Chiller + boiler":      "chiller",
-    "Rooftop units (RTU)":   "RTU",
-    "Heat pump (air-source)":"heat pump",
-    "Heat pump (ground-source)": "heat pump",
-    "VRF system":            "VRF",
-    "Fan coil units":        "other",
-    "Other / mixed":         "other",
-}
-_LIGHTING_MAP = {
-    "Don't know":                       None,
-    "Mostly fluorescent (T8/T12)":      "fluorescent",
-    "Mixed (some LED, some fluorescent)":"mixed",
-    "Mostly LED":                        "LED",
-    "HID / high-bay":                    "HID",
-}
-_BAS_TO_BOOL = {
-    "Don't know":                          False,
-    "No BAS":                              False,
-    "Basic BAS (scheduling only)":         True,
-    "Advanced BAS (scheduling + monitoring)": True,
-    "Advanced BAS with FDD (fault detection)": True,
-}
 
 # End-use display names and color palette
 _EU_DISPLAY = {
@@ -1084,22 +1028,17 @@ def _guide(title: str, body: str) -> None:
 def _procurement_button(rm, view: str, key: str) -> None:
     """'Use this scenario in RE Procurement': stores the scenario's post-retrofit grid
     demand (src/procurement_handoff.py) and opens the RE Procurement page."""
-    from src.procurement_handoff import HANDOFF_KEY, build_handoff
-    # Cached per view; the stored roadmap object is compared by identity, so a re-run
-    # (a new roadmap object) always recomputes.
-    cache = st.session_state.setdefault("_handoff_cache", {})
-    if view not in cache or cache[view][0] is not rm:
-        try:
-            cache[view] = (rm, build_handoff(rm, view))
-        except Exception as exc:          # never block the results page
-            st.caption(f"RE procurement handoff not available for this scenario: {exc}")
-            return
-    h = cache[view][1]
+    from src.procurement_handoff import GRID_IMPORTS, HANDOFF_KEY, STARTING_POINT
+    try:
+        h = app_workspace_ui.roadmap_handoff(st.session_state, rm, view)
+    except Exception as exc:          # never block the results page
+        st.caption(f"RE procurement handoff not available for this scenario: {exc}")
+        return
     t = h["totals"]
-    txt = f"Post-retrofit electricity demand: **{t['post_retrofit_grid_demand_kwh']:,} kWh/yr**"
-    if t["onsite_generation_kwh"]:
-        txt += (f" · forecast grid imports after on-site generation: **{t['net_grid_demand_kwh']:,} kWh/yr** "
-                f"({t['onsite_generation_kwh']:,} kWh/yr self-used)")
+    txt = (f"{GRID_IMPORTS}, {h['target_year']}: **{t['net_grid_demand_kwh'] / 1000:,.3f} MWh/yr**  \n"
+           f"<span style='font-size:12px'>{STARTING_POINT} Post-retrofit electricity demand "
+           f"{t['post_retrofit_grid_demand_kwh'] / 1000:,.3f} MWh/yr, less {t['onsite_generation_kwh'] / 1000:,.3f} "
+           "MWh/yr on-site generation used on site.</span>")
     c_txt, c_btn = st.columns([3, 2], vertical_alignment="center")
     c_txt.markdown(f"{txt}  \n<span style='font-size:12px'>Scenario {h['scenario_id']} · "
                    "annual figures</span>", unsafe_allow_html=True)
@@ -1118,63 +1057,14 @@ st.set_page_config(
     layout="centered",
 )
 st.markdown(_CSS, unsafe_allow_html=True)
+app_workspace_ui.context_bar(st.session_state, "roadmap")
 
 
 # ─────────────────────────────────────────────────────────────────────
 # Session state defaults
 # ─────────────────────────────────────────────────────────────────────
 
-_DEFAULTS: dict = {
-    # Navigation
-    "step":             0,
-    "locale":           Locale.US.value,
-    "show_help":        False,
-    "roadmap":          None,
-    "csv_buildings":    None,
-    # Persisted so Step 2's "Analyze" knows a CSV was uploaded on Step 1
-    "input_mode":       "Manual entry — single building",
-    "_last_zip":        "",
-    # Step 1 — building identity (matches widget keys + defaults)
-    "bld_name":         "HQ Office",
-    "bld_type_display": "Office",
-    "bld_state":        "Pennsylvania",
-    "bld_city":         "Philadelphia",
-    "bld_zip":          "19103",
-    "bld_cz_display":   "4A — Mixed, humid",
-    "bld_area":         150_000,
-    "bld_year":         1985,
-    # Step 1 — energy data
-    "bld_elec_kwh":     2_400_000,
-    "bld_gas_therms":   45_000,
-    "bld_elec_rate":    0.12,
-    "bld_gas_rate":     1.15,
-    "bld_peak_kw":      650,
-    "bld_demand_chg":   18.0,
-    # Step 1 — equipment
-    "bld_hvac_type":    "Chiller + boiler",
-    "bld_hvac_age":     22,
-    "bld_lighting":     "Mixed (some LED, some fluorescent)",
-    "bld_bas":          "Basic BAS (scheduling only)",
-    "bld_pond":         False,
-    # Step 2 — targets & budget
-    "tgt_pct":          50,
-    "tgt_base":         2024,
-    "tgt_year":         2035,
-    "tgt_budget":       "Low + medium-cost measures (default)",
-    "us_budget_mode":   "none",
-    "us_capital_budget": None,
-    "us_budget_phases": "Phase 1 only (near-term, default)",
-    "tgt_re":           "Yes — solar PV, battery storage, and RE procurement",
-    "tgt_elec":         "Yes — heat pumps (ASHP, GSHP, HPWH)",
-    "tgt_discount":     6.0,
-    "sbti_cat":         "Category A",
-    "sbti_nz":          2050,
-    "sbti_s3":          0,
-}
-_DEFAULTS.update(DE_DEFAULTS)
-_DEFAULTS.update(EU_DEFAULTS)
-_DEFAULTS.update(app_finance_ui.FINANCE_DEFAULTS)
-for _k, _v in _DEFAULTS.items():
+for _k, _v in form.DEFAULTS.items():
     if _k not in st.session_state:
         st.session_state[_k] = _v
     else:
@@ -1183,8 +1073,8 @@ for _k, _v in _DEFAULTS.items():
         st.session_state[_k] = st.session_state[_k]
 # The app router (app_decarb.py) re-asserts these on every run, so entered values
 # survive while the user is on the other page.
-st.session_state.setdefault("_persist_keys", set()).update(_DEFAULTS)
-st.session_state["_roadmap_form_keys"] = sorted(_DEFAULTS)
+st.session_state.setdefault("_persist_keys", set()).update(form.DEFAULTS)
+st.session_state["_roadmap_form_keys"] = sorted(form.DEFAULTS)
 
 S = st.session_state   # convenient alias
 
@@ -1351,7 +1241,7 @@ elif _step == 0:
 
             st.selectbox(
                 "Building type *",
-                _TYPE_DISPLAY,
+                form.TYPE_DISPLAY,
                 key="bld_type_display",
             )
             _fh(
@@ -1423,11 +1313,11 @@ elif _step == 0:
 
         with _z2:
             # Fall back to 4A (index 6) if the stored zone isn't a valid option
-            if S.get("bld_cz_display") not in _CZ_DISPLAY:
-                S["bld_cz_display"] = _CZ_DISPLAY[6]
+            if S.get("bld_cz_display") not in form.CZ_DISPLAY:
+                S["bld_cz_display"] = form.CZ_DISPLAY[6]
             st.selectbox(
                 "Climate zone",
-                _CZ_DISPLAY,
+                form.CZ_DISPLAY,
                 key="bld_cz_display",
             )
             _fh(
@@ -1714,7 +1604,7 @@ elif _step == 1:
         "Package view next to it, never a filter.",
     )
 
-    _budget_labels = de_ui.BUDGET_LABELS_DE if _is_de else _BUDGET_LABELS
+    _budget_labels = de_ui.BUDGET_LABELS_DE if _is_de else form.BUDGET_LABELS
     if S.get("tgt_budget") not in _budget_labels:
         S["tgt_budget"] = _budget_labels[1]
     _cur = profile_for(Locale.DE if _is_de else Locale.US).currency
@@ -1937,98 +1827,7 @@ elif _step == 1:
         if st.button("Analyze building →", type="primary",
                      key="btn_analyze", width="stretch"):
             try:
-                _budget_label = S.get("tgt_budget", _BUDGET_LABELS[1])
-                _budget_tier  = _BUDGET_TO_TIER.get(_budget_label, BudgetTier.MODERATE)
-                _discount     = float(S.get("tgt_discount", 6.0)) / 100.0
-                _include_re   = S.get("tgt_re", "Yes").startswith("Yes")
-                _include_elec = S.get("tgt_elec", "Yes").startswith("Yes")
-
-                _portfolio_mode_s2 = S.get("input_mode", "Manual entry").startswith("Portfolio")
-                if _is_de:
-                    _budget_tier = de_ui.BUDGET_TIER_DE.get(S.get("tgt_budget"), BudgetTier.MODERATE)
-
-                if _is_de and de_ui.is_portfolio_mode(S):
-                    _buildings = list(S.get("de_csv_buildings") or [])
-                    if not _buildings:
-                        st.error("No German portfolio loaded. Go back to Step 1 and upload your CSV.")
-                        st.stop()
-                    for _b in _buildings:
-                        _b.budget_tier = _budget_tier
-                    _client = S.get("de_client", "").strip() or "German portfolio"
-                elif _eu_screen:
-                    _buildings = [app_eu_ui.build_screening_building(S, _budget_tier)]
-                    _client    = _buildings[0].name
-                elif _is_de:
-                    _buildings = [de_ui.build_german_building(S, _budget_tier)]
-                    _client    = _buildings[0].name
-                elif _portfolio_mode_s2:
-                    _buildings = S.get("csv_buildings") or []
-                    if not _buildings:
-                        st.error("No portfolio CSV loaded. Go back to Step 1 and upload your CSV.")
-                        st.stop()
-                    for _b in _buildings:
-                        _b.budget_tier = _budget_tier
-                    _client = "Portfolio"
-                else:
-                    # Build from Step 1 session state
-                    _cz_disp = S.get("bld_cz_display", _CZ_DISPLAY[6])
-                    _cz_key  = _CZ_KEY_OF.get(_cz_disp, "4a")
-                    _type_disp = S.get("bld_type_display", "Office")
-                    _type_key  = _TYPE_KEY_OF.get(_type_disp, "office")
-                    _peak_kw = float(S.get("bld_peak_kw", 0))
-
-                    _bld = BuildingProfile(
-                        name             = S.get("bld_name", "Building 1"),
-                        building_type    = _parse_type(_type_key),
-                        climate_zone     = _parse_cz(_cz_key),
-                        state            = _US_STATES_NORM.get(S.get("bld_state", "").strip().lower(),
-                                                               S.get("bld_state", "Pennsylvania")),
-                        city             = S.get("bld_city", ""),
-                        zip_code         = S.get("bld_zip", "00000"),
-                        gross_area_sf    = float(S.get("bld_area", 50_000)),
-                        year_built       = int(S.get("bld_year", 1990)),
-                        electricity_kwh  = float(S.get("bld_elec_kwh", 0)),
-                        natural_gas_therms = float(S.get("bld_gas_therms", 0)),
-                        electricity_rate = float(S.get("bld_elec_rate", 0.12)),
-                        gas_rate         = float(S.get("bld_gas_rate", 1.10)),
-                        peak_demand_kw   = _peak_kw if _peak_kw > 0 else None,
-                        demand_charge    = float(S.get("bld_demand_chg", 0)),
-                        hvac_type        = _HVAC_MAP.get(S.get("bld_hvac_type", "Don't know")),
-                        hvac_age_years   = int(S.get("bld_hvac_age", 0)) or None,
-                        lighting_type    = _LIGHTING_MAP.get(S.get("bld_lighting", "Don't know")),
-                        has_bms          = _BAS_TO_BOOL.get(S.get("bld_bas", "Don't know"), False),
-                        has_solar_pond   = bool(S.get("bld_pond", False)),
-                        budget_tier      = _budget_tier,
-                    )
-                    _buildings = [_bld]
-                    _client    = S.get("bld_name", "Building 1")
-
-                _portfolio = PortfolioInput(
-                    client_name          = _client,
-                    buildings            = _buildings,
-                    target_reduction_pct = float(S.get("tgt_pct", 50)),
-                    target_year          = int(S.get("tgt_year", 2035)),
-                    base_year            = int(S.get("tgt_base", 2024)),
-                    discount_rate        = _discount,
-                    include_renewables   = _include_re,
-                    include_electrification = _include_elec,
-                    sbti_category        = (SBTiCategory.CATEGORY_A
-                                            if S.get("sbti_cat") == "Category A"
-                                            else SBTiCategory.CATEGORY_B),
-                    sbti_net_zero_year   = int(S.get("sbti_nz", 2050)),
-                    scope3_footprint_tons= float(S.get("sbti_s3", 0)),
-                    locale               = Locale.DE if _is_de else Locale.US,
-                    co2_price_escalation_eur = float(S.get("de_co2_esc", 10.0)),
-                    carbon_cost_enabled  = bool(S.get("de_carbon_on", True)) if _is_de else True,
-                    internal_carbon      = app_finance_ui.internal_carbon_from_state(S, _is_de),
-                    federal_solar        = None if _is_de else app_finance_ui.federal_solar_from_state(S),
-                    capital_budget       = app_budget_ui.capital_budget_from_state(S, _is_de),
-                    budget_phases        = app_budget_ui.BUDGET_PHASES_OF.get(
-                        S.get("de_budget_phases" if _is_de else "us_budget_phases"), 1),
-                    default_country      = (app_eu_ui.default_country_code(S)
-                                            if _is_de and de_ui.is_portfolio_mode(S) else None),
-                    fx_rates             = app_eu_ui.fx_rates_from_state(S) if _eu_screen else [],
-                )
+                _portfolio = form.portfolio_from_state(S)
 
                 with st.spinner("Analyzing building…"):
                     S.roadmap = run_decarb_analysis(_portfolio)
@@ -2038,6 +1837,8 @@ elif _step == 1:
                 S.step = 2
                 st.rerun()
 
+            except form.FormError as _exc:
+                st.error(str(_exc))
             except Exception as _exc:
                 st.error(f"Analysis failed: {_exc}")
 

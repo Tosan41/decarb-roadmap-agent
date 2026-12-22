@@ -41,6 +41,10 @@ HANDOFF_KEY = "procurement_handoff"
 SCHEMA = "veridis.procurement_handoff/1"
 FULL, FUNDED = "full_roadmap", "funded_package"
 
+# The one name for the volume handed over, on every page and in every export
+GRID_IMPORTS = "Forecast grid imports after on-site generation"
+STARTING_POINT = "The starting point for procurement."
+
 # US measure library: contractual instruments, not on-site measures (see module doc)
 CONTRACTUAL_MEASURES = {
     "REN-004": "Off-site renewable PPA / VPPA",
@@ -184,6 +188,22 @@ def build_handoff(rm, view: str = FULL) -> dict:
             "gross": fp.budget_gross, "period": fp.budget_period, "currency": fp.currency},
         "notes": notes,
     }
+
+
+def buyer_route(h: dict) -> str | None:
+    """The buyer comparison that can take the whole scenario: "de" (every site in DE-LU),
+    "us" (every site in one eGRID subregion), or None when the user must choose a market."""
+    regions = {s["grid_region"] for s in h["sites"]}
+    if h.get("workflow") == "us":
+        return "us" if len(regions) == 1 and None not in regions else None
+    return "de" if regions == {"DE-LU"} else None
+
+
+def market_text(h: dict) -> str:
+    """'DE-LU (bidding zone)' or 'RFCE, ERCT (eGRID subregions)'."""
+    regions = sorted({s["grid_region"] or "undetermined" for s in h["sites"]})
+    kind = "eGRID subregion" if h.get("workflow") == "us" else "bidding zone"
+    return f"{', '.join(regions)} ({kind}{'s' if len(regions) > 1 else ''})"
 
 
 def handoff_title(h: dict) -> str:
