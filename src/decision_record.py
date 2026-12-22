@@ -481,7 +481,9 @@ def make_comparison(rec: dict, kind: str, runs: dict, form: dict, scoring: dict,
         "market": s["market"], "forecast_year": s["forecast_year"],
         "demand": {"imported_mwh": src["imported_net_grid_demand_kwh"] / 1000, "used_mwh": chain["used"],
                    "overridden": src["consumption_overridden"], "existing_mwh": chain["existing"],
-                   "remaining_mwh": chain["remaining"], "units": s["units"]},
+                   "unconfirmed_mwh": chain["unconfirmed"], "remaining_mwh": chain["remaining"],
+                   "basis": chain["basis"], "basis_text": chain["basis_text"],
+                   "remaining_if_unconfirmed_confirmed_mwh": chain["other_remaining"], "units": s["units"]},
         "offers": [b["input"] for b in comp["bids"]], "existing_procurement": list(existing),
         "scoring": scoring, "evidence_gaps": _evidence_gaps(comp), "results": runs, "form": form,
         "decision_note": (note or "").strip(), "versions": versions(),
@@ -492,12 +494,16 @@ def make_comparison(rec: dict, kind: str, runs: dict, form: dict, scoring: dict,
 
 def comparison_label(c: dict) -> str:
     names = " vs ".join(str((o or {}).get("name", "illustrative bid")) for o in c["offers"])
+    from src.impact_ppa_ui import BASIS_CONFIRMED, demand_chain
     d = c["demand"]
-    left = d.get("remaining_mwh")          # absent in results saved before it was recorded
+    ch = demand_chain(next(iter(c["results"].values()))["comparison"])      # also for results saved by earlier versions
+    left = f", {ch['existing']:,.3f} deducted, {ch['remaining']:,.3f} MWh/yr to procure ({ch['basis_short']})"
+    if ch["other_remaining"] is not None:
+        left += (f", {ch['other_remaining']:,.3f} if {ch['unconfirmed']:,.3f} unconfirmed is confirmed"
+                 if ch["basis"] == BASIS_CONFIRMED else f", {ch['other_remaining']:,.3f} on the confirmed basis")
     return (f"{names} · {c['market']} {c['forecast_year']} · forecast {d['imported_mwh']:,.3f} MWh/yr"
             + (f", overridden to {d['used_mwh']:,.3f}" if d["overridden"] else "")
-            + (f", {d['existing_mwh']:,.3f} already procured, {left:,.3f} MWh/yr to procure" if left is not None else "")
-            + f" · saved {c['saved_at'][:16].replace('T', ' ')} UTC")
+            + left + f" · saved {c['saved_at'][:16].replace('T', ' ')} UTC")
 
 
 def comparison_status(c: dict, rec: dict, selected: Optional[dict]) -> tuple[str, str]:

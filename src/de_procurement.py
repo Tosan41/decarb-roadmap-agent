@@ -18,7 +18,8 @@ Volumes (all MWh/yr, for the forecast year):
     demand used            the value the buyer chose to compare against (may override)
     existing procurement   applicable positions (same rules as the US comparison:
                            term covers the forecast year, market DE-LU or EU-wide)
-    remaining volume       demand used − applicable existing procurement (not below 0)
+    remaining volume       demand used − CONFIRMED applicable positions (not below 0). The
+                           volume if unconfirmed positions were confirmed is shown beside it
     volume in the year     an offer's contracted MWh/yr if its delivery window covers the
                            forecast year, else 0
     fit                    coverage = volume ÷ remaining; surplus (+) / shortfall (−)
@@ -278,10 +279,10 @@ def manual_buyer(name: str, city: str, annual_mwh: float, load_profile: str = ui
 
 def existing(positions: list[dict], year: int, market: str = MARKET) -> dict:
     s = up.existing_summary([up.ExistingPosition(**p) for p in positions], year, market)
-    s["basis"] = ("Remaining volume = buyer demand used less every applicable position (term covers "
+    s["basis"] = ("Remaining volume = buyer demand used less every confirmed, applicable position (term covers "
                   f"the forecast year; market {market} or EU-wide), physical or attribute-only/financial. "
-                  "Unconfirmed positions are deducted but flagged; confirm them before relying on the "
-                  "remaining volume.")
+                  "Unconfirmed positions are not deducted; the volume that would remain if they were confirmed "
+                  "is shown separately.")
     return s
 
 
@@ -398,7 +399,9 @@ def decision_gaps(s: dict, comp: dict, bids: list[Bid]) -> list[dict]:
             "Confirm existing PPAs, green tariffs and HKN held for the forecast year.")
     elif ex["unconfirmed_mwh"]:
         add("Buyer (all offers)", "Existing procurement", EVIDENCE_MISSING,
-            f"{ex['unconfirmed_mwh']:,.1f} MWh/yr of applicable positions are unconfirmed.",
+            f"{ex['unconfirmed_mwh']:,.3f} MWh/yr of applicable positions are unconfirmed and not deducted. If "
+            f"confirmed, {s['remaining_if_unconfirmed_confirmed_mwh']:,.3f} MWh/yr remains instead of "
+            f"{s['remaining_volume_to_procure_mwh_exact']:,.3f}.",
             "The remaining volume both offers are sized against.", "Confirm the unconfirmed positions.")
     for g in s["key_tradeoffs"]["buyer_side_gaps"]:
         add("Buyer (all offers)", "Scope 2 reporting (buyer side)", EVIDENCE_MISSING, g,
@@ -501,7 +504,7 @@ def decision_text(s: dict) -> str:
     n_open = sum(1 for g in s["decision_gaps"] if g["status"] in (NOT_ASSESSED, EVIDENCE_MISSING, CONTRADICTED))
     return (f"Decision at hand: which offer, if either, to take forward for "
             f"{s['remaining_volume_to_procure_mwh_exact']:,.3f} MWh/yr of remaining volume to procure "
-            f"({s['market']}, {s['forecast_year']}). " + "; ".join(parts) + f". Evidence still needed: "
+            f"({s['market']}, {s['forecast_year']}, {ui.BASIS_SHORT[ui.demand_basis(s['existing_procurement'])]}). " + "; ".join(parts) + f". Evidence still needed: "
             f"{n_open} open items, listed under evidence gaps.")
 
 
@@ -518,8 +521,8 @@ def run_de_comparison(buyer: BuyerProfile, mode: str, forecast_year: int, existi
     """One German comparison (see module doc). Returns {"title", "comparison", "checklist",
     "markdown", "json", "generated"} — the page and both exports are rendered from it."""
     used = buyer.annual_consumption_mwh
-    applicable = existing_summary["applicable_mwh"]
-    remaining = max(used - applicable, 0.0)
+    deducted = ui.deducted_mwh(existing_summary)
+    remaining = max(used - deducted, 0.0)
     if mode == MODE_OFFERS:
         if not offers or len(offers) != 2:
             raise ValueError("Enter two offers")
@@ -544,7 +547,7 @@ def run_de_comparison(buyer: BuyerProfile, mode: str, forecast_year: int, existi
     for k, (b, bid) in enumerate(zip(comp["bids"], bids)):
         b["demo"] = mode == MODE_DEMO or bid.data_label == DEMO_LABEL
         b["input"] = offers[k].to_dict() if offers else None
-    s = ui.procurement_summary(comp, buyer, source, applicable, sizing_rec, client_profile)
+    s = ui.procurement_summary(comp, buyer, source, deducted, sizing_rec, client_profile)
     s["hourly_matching"] = {b.name: _hourly_entry(s["hourly_matching"][b.name], b) for b in bids}
     s["bid_fit"] = _fit_rows(bids, offers, remaining, forecast_year, mode == MODE_DEMO)
     for row, b in zip(s["bid_fit"], comp["bids"]):
@@ -573,6 +576,9 @@ def run_de_comparison(buyer: BuyerProfile, mode: str, forecast_year: int, existi
         "data_mode": ("Illustrative pilot bid data (ILLUSTRATIVE_BIDS); generation = SMARD DE-LU 2025 fleet proxies"
                       if mode == MODE_DEMO else "Offers as entered by the user"),
     })
+    chain = ui.demand_chain({"procurement_summary": s})
+    s.update({"demand_basis": chain["basis"], "demand_basis_text": chain["basis_text"],
+              "remaining_if_unconfirmed_confirmed_mwh": chain["other_remaining"]})
     s["commercial_terms"] = _commercial(bids, offers, s["bid_fit"])
     s["decision_gaps"] = decision_gaps(s, comp, bids)
     s["decision_at_hand"] = decision_text(s)
@@ -598,16 +604,16 @@ def _markdown(s: dict) -> str:
     L = ["## Decision summary", "", s["decision_at_hand"], ""]
     if s["demo"]:
         L += [f"> **{s['demo_label']}**", ""]
-    ex = s["existing_procurement"]
+    chain = ui.demand_chain({"procurement_summary": s})
     L += [f"- **Mode:** {s['mode_label']}",
           f"- **{s['original_demand_label']}:** {s['original_demand_mwh']:,.3f} MWh/yr",
           f"- **{ui.LABEL_USED}:** {s['buyer_demand_exact_mwh']:,.3f} MWh/yr"
           + (" (overridden by the user)" if s["demand_overridden"] else ""),
-          f"- **{ui.LABEL_EXISTING}:** {ex['applicable_mwh']:,.3f} MWh/yr ({ex['label']})",
-          f"- **{ui.LABEL_REMAINING}:** {s['remaining_volume_to_procure_mwh_exact']:,.3f} MWh/yr "
-          f"({s['market']}, forecast year {s['forecast_year']})",
+          *[f"- **{lab}:** {v:,.3f} MWh/yr" for lab, v in ui.procurement_lines(chain)],
+          f"- **{ui.LABEL_BASIS}:** {chain['basis_text']} ({s['market']}, forecast year {s['forecast_year']})",
+          f"- **Existing procurement:** {s['existing_procurement']['label']}",
           f"- **Volumes:** {s['bid_sizing']['note']}", "",
-          "| Offer | Delivers in forecast year | Volume in year, MWh/yr | Coverage | Surplus (+) / shortfall (−) | "
+          f"| Offer | Delivers in forecast year | Volume in year, MWh/yr | Coverage ({chain['basis_short']}) | Surplus (+) / shortfall (−) | "
           "Price | Hourly matching |", "|---|---|---|---|---|---|---|"]
     for f in s["bid_fit"]:
         c = s["commercial_terms"][f["bid"]]

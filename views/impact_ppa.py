@@ -669,10 +669,21 @@ def _demand_chain(c: dict) -> None:
                 f"{c['original']:,.3f}", help=c["original_label"])
     m[1].metric(f"Demand used, {c['year']} (MWh/yr)", f"{c['used']:,.3f}",
                 f"{c['used'] - c['original']:+,.3f} overridden" if c["overridden"] else None, delta_color="off")
-    m[2].metric(f"{ui.LABEL_EXISTING}, {c['year']} (MWh/yr)", f"{c['existing']:,.3f}",
+    m[2].metric(f"{c['existing_label']}, {c['year']} (MWh/yr)", f"{c['existing']:,.3f}",
                 help="Positions whose term covers the forecast year and whose market matches the buyer's.")
-    m[3].metric(f"{ui.LABEL_REMAINING}, {c['year']} (MWh/yr)", f"{c['remaining']:,.3f}",
-                help="Demand used less applicable existing procurement. Offers are sized against it.")
+    m[3].metric(f"{c['remaining_label']}, {c['year']} (MWh/yr)", f"{c['remaining']:,.3f}",
+                help="Offers are sized against this volume.")
+    note = f"**{ui.LABEL_BASIS}:** {c['basis_text']}."
+    if c["other_remaining"] is None:
+        st.caption(note)
+    else:
+        m = st.columns([2, 1, 1])
+        m[0].caption(note)
+        m[1].metric(f"{c['unconfirmed_label']}, {c['year']} (MWh/yr)", f"{c['unconfirmed']:,.3f}")
+        m[2].metric(f"{c['other_label']}, {c['year']} (MWh/yr)", f"{c['other_remaining']:,.3f}")
+        if c["basis"] == ui.BASIS_ALL_APPLICABLE:
+            st.warning(f"This saved result keeps the basis it was run on: it deducted {c['unconfirmed']:,.3f} MWh/yr of "
+                       "unconfirmed procurement. Run the comparison again to use the confirmed basis.")
     if c["overridden"]:
         st.caption(f"**Demand override:** the original forecast stays {c['original']:,.3f} MWh/yr; this comparison "
                    f"uses {c['used']:,.3f} MWh/yr.")
@@ -750,7 +761,7 @@ def _set_bid(i: int, b: up.UsBid) -> None:
 def _fill_synthetic() -> None:
     ctx = _us_buyer_ctx()
     ex = _us_existing(ctx)
-    remaining = max(ctx["mwh"] - ex["applicable_mwh"], 0.0)
+    remaining = max(ctx["mwh"] - ui.deducted_mwh(ex), 0.0)
     for i, b in enumerate(up.synthetic_demo_bids(remaining or ctx["mwh"], ctx["year"]), 1):
         _set_bid(i, b)
     S["ppa_us_synth_basis"] = f"{remaining or ctx['mwh']:,.1f} MWh/yr"
@@ -771,6 +782,13 @@ def _add_position() -> None:
     S.ppa_us_ex_desc = ""
 
 
+def _set_status(kind: str, status: str) -> None:
+    """Mark the chosen existing position confirmed or unconfirmed."""
+    i, key = S.get(f"ppa_{kind}_ex_remove"), f"ppa_{kind}_existing"
+    if i is not None:
+        S[key] = tuple({**p, "status": status} if j == i else p for j, p in enumerate(S[key]))
+
+
 def _remove_position() -> None:
     i = S.get("ppa_us_ex_remove")
     if i is not None:
@@ -787,7 +805,8 @@ def _render_us_results(r: dict, files: tuple) -> None:
     bids = comp["bids"]
 
     st.subheader("1 · Volume to procure")
-    _demand_chain(ui.demand_chain(comp))
+    chain = ui.demand_chain(comp)
+    _demand_chain(chain)
     st.caption(f"**Basis:** {ps['demand_source']} — {ps['forecast_basis']} · **Market:** {ps['market']} "
                f"(eGRID subregion) · **Buyer location:** {ps['buyer_location']} · **Forecast year:** "
                f"{ps['forecast_year']} · **Units:** {ps['units']} · **Time resolution:** {ps['time_resolution']}")
@@ -805,7 +824,7 @@ def _render_us_results(r: dict, files: tuple) -> None:
     st.dataframe(pd.DataFrame([{
         "Bid": f["bid"],
         "Contracted (MWh/yr)": _mwh(f["contracted_mwh_yr"]),
-        "Coverage of remaining": f["coverage_label"],
+        f"Coverage ({chain['basis_short']})": f["coverage_label"],
         "Surplus (+) / shortfall (−)": f"{f['surplus_shortfall_mwh_yr']:+,.1f} ({f['fit']})",
         "Delivery": f["instrument_category"],
         "Generation location": f["generation_location"],
@@ -953,13 +972,17 @@ with tab_usb:
             "Term": f"{p['start_year']}–{p['end_year']}", "Market": p["market"], "Status": p["status"],
             "Applies": ("yes — " if p["applies"] else "no — ") + p["reason"], "Description": p["description"],
         } for p in _ex["positions"]]), width="stretch", hide_index=True)
-        rc1, rc2 = st.columns([3, 1])
-        rc1.selectbox("Remove a position", list(range(len(S.ppa_us_existing))), index=None, key="ppa_us_ex_remove",
-                      format_func=lambda j: f"{j + 1}. {S.ppa_us_existing[j]['kind']} — "
-                                            f"{S.ppa_us_existing[j]['mwh_per_yr']:,.1f} MWh/yr")
-        rc2.button("Remove", key="ppa_btn_us_ex_remove", on_click=_remove_position, width="stretch")
-    (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(
-        f"Applicable to {ctx['year']} in {ctx['market']}: {_ex['label']}.")
+        rc1, rc2, rc3 = st.columns([3, 1.2, 1], vertical_alignment="bottom")
+        _names = [f"{j}. {p['kind']} — {p['mwh_per_yr']:,.3f} MWh/yr, {p['status'].lower()}"
+                  for j, p in enumerate(S.ppa_us_existing, 1)]
+        rc1.selectbox("Change or remove a position", list(range(len(_names))), index=None, key="ppa_us_ex_remove",
+                      format_func=_names.__getitem__)
+        _picked = S.get("ppa_us_ex_remove")
+        _to = up.CONFIRMED if _picked is None or S.ppa_us_existing[_picked]["status"] != up.CONFIRMED else up.UNCONFIRMED
+        rc2.button(f"Mark {_to.lower()}", key="ppa_btn_us_ex_status", on_click=_set_status, args=("us", _to),
+                   disabled=_picked is None, width="stretch")
+        rc3.button("Remove", key="ppa_btn_us_ex_remove", on_click=_remove_position, disabled=_picked is None, width="stretch")
+    (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(f"{_ex['label']}.")
     _us_hourly = S.get("ppa_us_upload_kwh") if S.ppa_us_load_profile == "upload" else None
     _input_chain(ctx["original"], sum(_us_hourly) / 1000 if _us_hourly else ctx["mwh"], _ex, ctx["imported"])
     with st.expander("Add an existing position", key="ppa_us_ex_panel", on_change="rerun"):
@@ -979,7 +1002,7 @@ with tab_usb:
             st.error(S.pop("_ppa_us_ex_error"))
 
     st.markdown("**Bids** — enter two offers; volumes are used exactly as entered")
-    _rem_now = max(ctx["mwh"] - _ex["applicable_mwh"], 0.0)
+    _rem_now = max(ctx["mwh"] - ui.deducted_mwh(_ex), 0.0)
     st.button(f"Fill both bids with synthetic demo values sized around {_rem_now or ctx['mwh']:,.1f} MWh/yr",
               key="ppa_btn_us_synth", on_click=_fill_synthetic,
               help="Writes two SYNTHETIC bids (about 90% and 115% of the remaining volume) into the forms. "
@@ -1185,10 +1208,11 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
 
     if s["demo"]:
         st.markdown(f'<span class="ppa-synth">{s["demo_label"]}</span>', unsafe_allow_html=True)
-    st.info(f"**{s['decision_at_hand']}**")
+    st.info(f"**{dp.decision_text(s)}**")
 
     st.subheader("1 · Volume to procure")
-    _demand_chain(ui.demand_chain(comp))
+    chain = ui.demand_chain(comp)
+    _demand_chain(chain)
     st.caption(f"**Basis:** {s['demand_source']} — {s['forecast_basis']} · **Market:** {s['market']} (bidding "
                f"zone) · **Buyer location:** {s['buyer_location']} · **Forecast year:** {s['forecast_year']} · "
                f"**Units:** {s['units']} · **Time resolution:** {s['time_resolution']}")
@@ -1204,7 +1228,7 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
         f"Delivers in {s['forecast_year']}": f["delivers_in_forecast_year"],
         "Contracted (MWh/yr)": f"{f['contracted_exact']:,.3f}",
         f"Volume in {s['forecast_year']} (MWh/yr)": f"{f['volume_in_forecast_year_mwh']:,.3f}",
-        "Coverage of remaining": f["coverage_label"],
+        f"Coverage ({chain['basis_short']})": f["coverage_label"],
         "Surplus (+) / shortfall (−)": f"{f['surplus_shortfall_mwh_yr']:+,.1f} ({f['fit']})",
     } for f in s["bid_fit"]]), width="stretch", hide_index=True)
     st.caption(s["bid_sizing"]["note"] + ". Coverage is raw (it can exceed 100%). An offer whose delivery "
@@ -1230,7 +1254,7 @@ def _render_de_results(r: dict, case: str, files: tuple) -> None:
                                                 "Additionality", "Co-benefits", "System impact"])
     with t_v:
         for f in s["bid_fit"]:
-            st.markdown(f"**{f['bid']}** — {f['coverage_label']} of the remaining volume; "
+            st.markdown(f"**{f['bid']}** — {f['coverage_label']} of the remaining volume, {chain['basis_short']}; "
                         f"{f['surplus_shortfall_mwh_yr']:+,.1f} MWh/yr ({f['fit']}).")
     with t_h:
         for b in bids:
@@ -1508,13 +1532,17 @@ with tab_de:
             "Term": f"{p['start_year']}–{p['end_year']}", "Market": p["market"], "Status": p["status"],
             "Applies": ("yes — " if p["applies"] else "no — ") + p["reason"], "Description": p["description"],
         } for p in _ex["positions"]]), width="stretch", hide_index=True)
-        rc1, rc2 = st.columns([3, 1])
-        rc1.selectbox("Remove a position", list(range(len(S.ppa_de_existing))), index=None, key="ppa_de_ex_remove",
-                      format_func=lambda j: f"{j + 1}. {S.ppa_de_existing[j]['kind']} — "
-                                            f"{S.ppa_de_existing[j]['mwh_per_yr']:,.1f} MWh/yr")
-        rc2.button("Remove", key="ppa_btn_de_ex_remove", on_click=_remove_de_position, width="stretch")
-    (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(
-        f"Applicable to {_year} in {_market}: {_ex['label']}.")
+        rc1, rc2, rc3 = st.columns([3, 1.2, 1], vertical_alignment="bottom")
+        _names = [f"{j}. {p['kind']} — {p['mwh_per_yr']:,.3f} MWh/yr, {p['status'].lower()}"
+                  for j, p in enumerate(S.ppa_de_existing, 1)]
+        rc1.selectbox("Change or remove a position", list(range(len(_names))), index=None, key="ppa_de_ex_remove",
+                      format_func=_names.__getitem__)
+        _picked = S.get("ppa_de_ex_remove")
+        _to = up.CONFIRMED if _picked is None or S.ppa_de_existing[_picked]["status"] != up.CONFIRMED else up.UNCONFIRMED
+        rc2.button(f"Mark {_to.lower()}", key="ppa_btn_de_ex_status", on_click=_set_status, args=("de", _to),
+                   disabled=_picked is None, width="stretch")
+        rc3.button("Remove", key="ppa_btn_de_ex_remove", on_click=_remove_de_position, disabled=_picked is None, width="stretch")
+    (st.warning if _ex["zero_assumption"] or _ex["unconfirmed_mwh"] else st.caption)(f"{_ex['label']}.")
     if imported:
         _de_hourly = S.get("ppa_de_imp_upload_kwh") if S.ppa_de_imp_profile == ui.IMPORT_UPLOAD else None
         _input_chain(_imp_mwh, sum(_de_hourly) / 1000 if _de_hourly else S.ppa_de_imp_mwh, _ex, True)

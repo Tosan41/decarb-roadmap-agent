@@ -163,7 +163,7 @@ class TestExports:
         assert wb["Summary"]["A3"].value == s["decision_at_hand"]
         cells = _summary_cells(x)
         assert cells["Forecast year"][0] == YEAR
-        assert cells["Remaining volume to procure"][0] == pytest.approx(s["remaining_volume_to_procure_mwh_exact"])
+        assert cells["Remaining volume to procure (confirmed basis)"][0] == pytest.approx(s["remaining_volume_to_procure_mwh_exact"])
         assert cells["Annual volume fit"] == tuple(f["fit"] for f in s["bid_fit"])
         assert cells["Indicative annual value, forecast year (€/yr; before fees)"][1] == "not assessed — price not supplied"
         assert cells["Illustrative / fictional values?"][0].startswith("YES")

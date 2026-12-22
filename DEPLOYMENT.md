@@ -32,8 +32,13 @@ One set of demand words is used on screen, in Excel, PDF, Markdown and the decis
 
 1. Forecast grid imports after on-site generation (original forecast; never overwritten)
 2. Demand used in this comparison (differs only if overridden or an hourly profile is uploaded)
-3. Applicable existing procurement
-4. Remaining volume to procure = 2 less 3, not below 0
+3. Confirmed existing procurement (term covers the forecast year, market matches), deducted
+4. Remaining volume to procure = 2 less 3, not below 0. Bid coverage is measured against it
+5. Unconfirmed applicable procurement, not deducted, and the remaining volume if it were confirmed
+
+Results saved before this rule deducted unconfirmed positions too. They carry no
+`demand_basis`, so `demand_basis()` recognises them: they reopen with their own figures,
+labelled "basis including unconfirmed positions".
 
 ## How the Impact PPA code is brought in: vendored copy (option B)
 

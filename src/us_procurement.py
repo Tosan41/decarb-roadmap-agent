@@ -11,8 +11,10 @@ Volumes:
     forecast grid imports      the market's share of the scenario's annual grid imports
     existing procurement       positions the buyer already holds that cover the forecast
                                year and the market (physical supply and attribute-only /
-                               financial positions are kept apart; unconfirmed ones flagged)
-    remaining volume           forecast grid imports less applicable existing procurement
+                               financial positions are kept apart)
+    remaining volume           forecast grid imports less CONFIRMED existing procurement;
+                               unconfirmed positions are shown separately with the volume
+                               that would remain if they were confirmed
     bid fit                    each bid's contracted MWh/yr against the remaining volume:
                                coverage % (raw, may exceed 100%; undefined at zero remaining)
                                and surplus (+) / shortfall (−)
@@ -146,19 +148,21 @@ def existing_summary(positions: list[ExistingPosition], year: int, market: str) 
     elif zero:
         label = f"0 MWh/yr — none of the entered positions covers {year} in {market}"
     else:
-        label = f"{tot:,.3f} MWh/yr applicable to {year} in {market}" + (
-            f", of which {unconf:,.3f} MWh/yr UNCONFIRMED" if unconf else "")
+        label = f"{tot:,.3f} MWh/yr applicable to {year} in {market}: " + (
+            f"{tot - unconf:,.3f} confirmed (deducted), {unconf:,.3f} UNCONFIRMED (not deducted)" if unconf
+            else "all confirmed (deducted)")
     return {
         "forecast_year": year, "market": market, "positions": rows,
         "applicable_mwh": tot,
         "physical_supply_mwh": round(sum(p.mwh_per_yr for p in applicable if p.category == PHYSICAL), 3),
         "attribute_financial_mwh": round(sum(p.mwh_per_yr for p in applicable
                                              if p.category == ATTRIBUTE_FINANCIAL), 3),
-        "unconfirmed_mwh": unconf, "zero_assumption": zero, "none_entered": not positions,
+        "confirmed_mwh": round(tot - unconf, 3), "unconfirmed_mwh": unconf,
+        "demand_basis": ui.BASIS_CONFIRMED, "zero_assumption": zero, "none_entered": not positions,
         "label": label,
-        "basis": ("Remaining volume = forecast grid imports less every applicable position, physical "
-                  "or attribute-only/financial. Unconfirmed positions are deducted but flagged; confirm "
-                  "them before relying on the remaining volume."),
+        "basis": ("Remaining volume = demand used less every confirmed, applicable position, physical "
+                  "or attribute-only/financial. Unconfirmed positions are not deducted; the volume that would "
+                  "remain if they were confirmed is shown separately."),
     }
 
 
@@ -453,7 +457,7 @@ def run_us_comparison(buyer: BuyerProfile, bids: list[UsBid], weights: dict, exi
     sizing = {"mode": "as_entered",
               "note": "Bid volumes as entered" + (" — SYNTHETIC DEMO VALUES for: " + ", ".join(
                   b.name for b in bids if b.synthetic) if any(b.synthetic for b in bids) else "")}
-    s = ui.procurement_summary(comp, buyer, source, existing["applicable_mwh"], sizing, client_profile)
+    s = ui.procurement_summary(comp, buyer, source, ui.deducted_mwh(existing), sizing, client_profile)
     if source is None:
         s["forecast_grid_imports_after_onsite_generation_mwh"] = None
     s.update({
@@ -470,6 +474,8 @@ def run_us_comparison(buyer: BuyerProfile, bids: list[UsBid], weights: dict, exi
     s.update({
         "original_demand_mwh": chain["original"], "original_demand_label": chain["original_label"],
         "demand_overridden": chain["overridden"], "remaining_volume_to_procure_mwh_exact": chain["remaining"],
+        "demand_basis": chain["basis"], "demand_basis_text": chain["basis_text"],
+        "remaining_if_unconfirmed_confirmed_mwh": chain["other_remaining"],
     })
     remaining = s["remaining_volume_to_procure_mwh"]
     for row, b in zip(s["bid_fit"], out_bids):

@@ -174,26 +174,69 @@ def run_comparison(buyer: BuyerProfile, rule: str = "de_lu_zonal",
 LABEL_POST_RETROFIT = "Post-retrofit electricity demand"
 LABEL_GRID_IMPORTS = GRID_IMPORTS
 LABEL_USED = "Demand used in this comparison"
-LABEL_EXISTING = "Applicable existing procurement"
 LABEL_REMAINING = "Remaining volume to procure"
+LABEL_CONFIRMED = "Confirmed existing procurement (deducted)"
+LABEL_UNCONFIRMED = "Unconfirmed existing procurement (not deducted)"
+LABEL_CONDITIONAL = "Remaining volume if unconfirmed positions are confirmed"
+LABEL_BASIS = "Demand basis for bid coverage"
+# What the remaining volume deducts. ALL_APPLICABLE is only found in results saved up to app
+# version 52fb1f7, which also deducted unconfirmed positions; they keep the basis they were run on.
+BASIS_CONFIRMED, BASIS_ALL_APPLICABLE = "confirmed", "all_applicable"
+BASIS_SHORT = {BASIS_CONFIRMED: "confirmed basis", BASIS_ALL_APPLICABLE: "basis including unconfirmed positions"}
+BASIS_TEXT = {
+    BASIS_CONFIRMED: "Demand used less confirmed positions; unconfirmed positions are not deducted",
+    BASIS_ALL_APPLICABLE: "Demand used less all applicable positions, unconfirmed included (method of an earlier app version)",
+}
 HOURLY_NOT_ASSESSED = "Hourly matching not assessed"
 OVERSIZED_FACTOR = 10            # a bid contracting >10x the remaining volume is flagged
 SIZING_AUTO, SIZING_OFFERED, SIZING_SCALED = "auto", "offered", "scaled"
 
 
+def demand_basis(existing: dict) -> str:
+    """The basis an existing-procurement summary was calculated on. Without unconfirmed
+    positions both give the same volume."""
+    if existing.get("demand_basis") or not existing["unconfirmed_mwh"]:
+        return BASIS_CONFIRMED
+    return BASIS_ALL_APPLICABLE
+
+
+def deducted_mwh(existing: dict) -> float:
+    """Existing procurement taken off the demand: confirmed, applicable positions."""
+    if demand_basis(existing) == BASIS_ALL_APPLICABLE:
+        return existing["applicable_mwh"]
+    return round(existing["applicable_mwh"] - existing["unconfirmed_mwh"], 3)
+
+
 def demand_chain(comp: dict) -> dict:
-    """Original forecast → demand used → applicable existing procurement → remaining volume to
-    procure, MWh/yr in the forecast year. The page, the workbooks, the PDFs and saved results all
-    read this. Works on results saved by earlier versions."""
+    """Original forecast → demand used → existing procurement → remaining volume to procure,
+    MWh/yr in the forecast year. The page, the workbooks, the PDFs and saved results all read
+    this. Works on results saved by earlier versions, on the basis they were calculated on.
+    ``other_remaining`` is the volume on the other basis (None without unconfirmed positions)."""
     s, src = comp["procurement_summary"], comp.get("source_scenario")
     used = s["buyer_demand_exact_mwh"]
     original = src["imported_net_grid_demand_kwh"] / 1000 if src else used
-    existing = s["existing_procurement"]["applicable_mwh"]
+    ex = s["existing_procurement"]
+    basis, deducted, unconfirmed = demand_basis(ex), deducted_mwh(ex), ex["unconfirmed_mwh"]
+    confirmed_only = basis == BASIS_CONFIRMED
+    other = ex["applicable_mwh"] if confirmed_only else ex["applicable_mwh"] - unconfirmed
     year = s["forecast_year"]
-    return {"original": original, "used": used, "existing": existing, "remaining": max(used - existing, 0.0),
+    return {"original": original, "used": used, "existing": deducted, "remaining": max(used - deducted, 0.0),
+            "unconfirmed": unconfirmed, "other_remaining": max(used - other, 0.0) if unconfirmed else None,
+            "basis": basis, "basis_short": BASIS_SHORT[basis], "basis_text": BASIS_TEXT[basis],
+            "existing_label": LABEL_CONFIRMED if confirmed_only else "Applicable existing procurement (deducted)",
+            "unconfirmed_label": LABEL_UNCONFIRMED if confirmed_only else "of which unconfirmed (deducted)",
+            "remaining_label": f"{LABEL_REMAINING} ({BASIS_SHORT[basis]})",
+            "other_label": LABEL_CONDITIONAL if confirmed_only else "Remaining volume on confirmed positions only",
             "year": year, "imported": bool(src), "overridden": bool(src) and abs(used - original) > 0.0005,
             "original_label": (f"{LABEL_GRID_IMPORTS}, {src.get('target_year') or year} (original forecast)" if src
                                else "Buyer demand as entered (manual)")}
+
+
+def procurement_lines(c: dict) -> list[tuple[str, float]]:
+    """(label, MWh/yr) from existing procurement to remaining volume, for tables."""
+    return [(c["existing_label"], c["existing"]), (c["unconfirmed_label"], c["unconfirmed"]),
+            (c["remaining_label"], c["remaining"])] + (
+        [(c["other_label"], c["other_remaining"])] if c["other_remaining"] is not None else [])
 
 
 def _scale_bid(bid: Bid, f: float, note: str) -> Bid:

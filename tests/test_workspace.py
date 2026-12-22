@@ -61,13 +61,14 @@ def _files(at, kind) -> tuple:
     return next(iter(at.session_state["ppa_de_files"].values())) if kind == "de" else at.session_state["ppa_us_files"]
 
 
-def _to_comparison(at, name, existing=10.0):
+def _to_comparison(at, name, existing=10.0, status="Confirmed"):
     """Example → compare → funded variant in procurement → existing position → run."""
     m = MARKETS[name]
     _go(at, f"home_ex_{name}", SAVED)
     _go(at, "saved_open_a", PPA)
     k = m["kind"]
     at.number_input(key=f"ppa_{k}_ex_mwh").set_value(existing).run()
+    at.radio(key=f"ppa_{k}_ex_status").set_value(status).run()
     at.button(key=f"ppa_btn_{k}_ex_add").click().run()
     at.button(key=m["fill"]).click().run()
     at.button(key=f"ppa_btn_{k}").click().run()
@@ -124,8 +125,8 @@ class TestWalkthrough:
 
         # on screen: once from the form, once from the result
         assert _metric(at, "Original forecast, 2035 (MWh/yr)") == [text[forecast]] * 2
-        assert text[left] in _metric(at, "Remaining volume to procure, 2035 (MWh/yr)")
-        assert _metric(at, "Applicable existing procurement, 2035").count("10.000") == 2
+        assert text[left] in _metric(at, "Remaining volume to procure (confirmed basis), 2035 (MWh/yr)")
+        assert _metric(at, "Confirmed existing procurement (deducted), 2035").count("10.000") == 2
 
         # Excel and PDF
         xlsx, pdf = _files(at, k)
@@ -133,8 +134,8 @@ class TestWalkthrough:
         cells = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(1, ws.max_row + 1)}
         assert cells["Forecast grid imports after on-site generation, 2035 (original forecast)"] == pytest.approx(forecast)
         assert cells["Demand used in this comparison"] == pytest.approx(forecast)
-        assert cells["Applicable existing procurement"] == pytest.approx(10)
-        assert cells["Remaining volume to procure"] == pytest.approx(left)
+        assert cells["Confirmed existing procurement (deducted)"] == pytest.approx(10)
+        assert cells["Remaining volume to procure (confirmed basis)"] == pytest.approx(left)
         assert f"for {text[left]} MWh/yr" in ws["A3"].value
         assert pdf[:4] == b"%PDF"
 
@@ -156,7 +157,7 @@ class TestWalkthrough:
         at.switch_page(HOME).run()
         _go(at, f"home_cmp_{funded['record_id']}_{c['comparison_id']}", PPA)
         assert _results(at, k) == dr._plain(results)
-        assert text[left] in _metric(at, "Remaining volume to procure, 2035 (MWh/yr)")
+        assert text[left] in _metric(at, "Remaining volume to procure (confirmed basis), 2035 (MWh/yr)")
         assert _metric(at, "Original forecast, 2035 (MWh/yr)") == [text[forecast]] * 2
         assert not any("Not current" in w.value for w in at.warning)
 
@@ -194,7 +195,7 @@ class TestWalkthrough:
         ws = load_workbook(io.BytesIO(_files(at, k)[0]), data_only=True)["Summary"]
         cells = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(1, ws.max_row + 1)}
         assert cells["Demand override"] == f"Overridden: original {m['forecast']:,.3f} MWh/yr"
-        assert cells["Remaining volume to procure"] == pytest.approx(50)
+        assert cells["Remaining volume to procure (confirmed basis)"] == pytest.approx(50)
 
 
 class TestResume:
@@ -261,7 +262,7 @@ class TestResume:
         at.session_state["saved_scenarios"] = {old["record_id"]: recs[0]}
         at.switch_page(HOME).run()
         _go(at, f"home_cmp_{old['record_id']}_{c['comparison_id']}", PPA)
-        assert "1,912.462" in _metric(at, "Remaining volume to procure, 2035 (MWh/yr)")
+        assert "1,912.462" in _metric(at, "Remaining volume to procure (confirmed basis), 2035 (MWh/yr)")
         assert _metric(at, "Demand used, 2035 (MWh/yr)")[0] == "1,922.462"
 
 
