@@ -322,6 +322,7 @@ def _app():
     at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app_decarb.py"),
                            default_timeout=240)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.radio(key="locale").set_value(Locale.DE.value).run()
     return at
 

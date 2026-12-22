@@ -12,8 +12,8 @@ Volumes:
     existing procurement       positions the buyer already holds that cover the forecast
                                year and the market (physical supply and attribute-only /
                                financial positions are kept apart; unconfirmed ones flagged)
-    remaining demand           forecast grid imports less applicable existing procurement
-    bid fit                    each bid's contracted MWh/yr against the remaining demand:
+    remaining volume           forecast grid imports less applicable existing procurement
+    bid fit                    each bid's contracted MWh/yr against the remaining volume:
                                coverage % (raw, may exceed 100%; undefined at zero remaining)
                                and surplus (+) / shortfall (−)
 
@@ -146,8 +146,8 @@ def existing_summary(positions: list[ExistingPosition], year: int, market: str) 
     elif zero:
         label = f"0 MWh/yr — none of the entered positions covers {year} in {market}"
     else:
-        label = f"{tot:,.1f} MWh/yr applicable to {year} in {market}" + (
-            f", of which {unconf:,.1f} MWh/yr UNCONFIRMED" if unconf else "")
+        label = f"{tot:,.3f} MWh/yr applicable to {year} in {market}" + (
+            f", of which {unconf:,.3f} MWh/yr UNCONFIRMED" if unconf else "")
     return {
         "forecast_year": year, "market": market, "positions": rows,
         "applicable_mwh": tot,
@@ -156,7 +156,7 @@ def existing_summary(positions: list[ExistingPosition], year: int, market: str) 
                                              if p.category == ATTRIBUTE_FINANCIAL), 3),
         "unconfirmed_mwh": unconf, "zero_assumption": zero, "none_entered": not positions,
         "label": label,
-        "basis": ("Remaining demand = forecast grid imports less every applicable position, physical "
+        "basis": ("Remaining volume = forecast grid imports less every applicable position, physical "
                   "or attribute-only/financial. Unconfirmed positions are deducted but flagged; confirm "
                   "them before relying on the remaining volume."),
     }
@@ -383,7 +383,7 @@ def _estimates(buyer: BuyerProfile, bid, checks, r) -> dict:
 def run_us_comparison(buyer: BuyerProfile, bids: list[UsBid], weights: dict, existing: dict,
                       source: Optional[dict] = None, demo: bool = False, ms_overlay: bool = False,
                       client_profile: Optional[str] = None) -> dict:
-    """Score both bids and size them against the remaining demand (see module doc)."""
+    """Score both bids and size them against the remaining volume (see module doc)."""
     if len(bids) != 2:
         raise ValueError("Enter two bids")
     if len({b.name.strip() for b in bids}) != 2:
@@ -466,6 +466,11 @@ def run_us_comparison(buyer: BuyerProfile, bids: list[UsBid], weights: dict, exi
         "data_mode": "Demo fixtures (EJScreen/Census/EIA); AVERT computed" if demo else "Live public APIs",
         "buyer_demand_exact_mwh": buyer.annual_consumption_mwh,
     })
+    chain = ui.demand_chain({"procurement_summary": s, "source_scenario": source})
+    s.update({
+        "original_demand_mwh": chain["original"], "original_demand_label": chain["original_label"],
+        "demand_overridden": chain["overridden"], "remaining_volume_to_procure_mwh_exact": chain["remaining"],
+    })
     remaining = s["remaining_volume_to_procure_mwh"]
     for row, b in zip(s["bid_fit"], out_bids):
         hm = b["scope2_accounting"]["proposed_view"]["hourly_matching"]
@@ -476,7 +481,7 @@ def run_us_comparison(buyer: BuyerProfile, bids: list[UsBid], weights: dict, exi
                                    f"{b['summary']['generation_location']['region']} "
                                    f"({b['summary']['generation_location']['bidding_zone']})",
             "deliverable_same_subregion": hm["deliverable"],
-            "coverage_label": ("undefined (no remaining demand)" if remaining <= 0
+            "coverage_label": ("undefined (nothing left to procure)" if remaining <= 0
                                else f"{row['coverage_of_remaining_pct']:,.1f}%"),
         })
         s["hourly_matching"][b["name"]]["generation_profile"] = hm["generation_basis"]

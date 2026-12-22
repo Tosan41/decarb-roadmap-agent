@@ -109,6 +109,7 @@ def test_app_default_munich_schedules_from_analysis_date():
     app = Path(__file__).resolve().parents[1] / "app_decarb.py"
     at = AppTest.from_file(str(app), default_timeout=240)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.radio(key="locale").set_value(Locale.DE.value).run()
     at.session_state["step"] = 1
     at.run()

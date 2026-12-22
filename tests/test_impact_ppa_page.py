@@ -137,6 +137,7 @@ def app():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=300)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     assert not at.exception
     return at
 
@@ -147,7 +148,7 @@ def _ok(at):
 
 
 class TestNavigation:
-    def test_decarb_is_default_page(self, app):
+    def test_roadmap_page_opens_at_step_one(self, app):
         assert app.session_state["step"] == 0 and app.radio(key="locale") is not None
         assert "ppa_name" not in app.session_state
 
@@ -161,7 +162,7 @@ class TestNavigation:
         keys = {d.proto.id for d in app.get("download_button")}
         assert len(keys) == 1 + 3 * 5 + 1   # zip + xlsx/pdf/md/json/csv per case + sample CSV
         heads = [h.value for h in app.subheader]
-        sections = ["1 · Remaining requirement", "2 · Offers and annual volume fit", "3 · Commercial terms provided",
+        sections = ["1 · Volume to procure", "2 · Offers and annual volume fit", "3 · Commercial terms provided",
                     "4 · Evidence gaps and the decision each affects", "5 · Separate results"]
         assert [h for h in heads if h in sections][:5] == sections
 

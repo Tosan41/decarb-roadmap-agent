@@ -125,8 +125,9 @@ class TestFormFields:
         assert de_ui.cooling_code(S, "eu") == "chiller"
 
     def test_us_workflow_keeps_single_hvac_dropdown(self):
+        import app_roadmap_form
         src = open("views/decarb_roadmap.py", encoding="utf-8").read()
-        assert '"Rooftop units (RTU)":   "RTU"' in src and 'key="bld_hvac_type"' in src
+        assert app_roadmap_form.HVAC_MAP["Rooftop units (RTU)"] == "RTU" and 'key="bld_hvac_type"' in src
 
 
 # ---------------------------------------------------------------------------

@@ -424,6 +424,7 @@ def _run_app(setup):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "app_decarb.py"), default_timeout=300)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.radio(key="locale").set_value(Locale.DE.value).run()
     setup(at)
     at.button(key="btn_next_1_de").click().run()
@@ -483,6 +484,7 @@ class TestApp:
         from streamlit.testing.v1 import AppTest
         at = AppTest.from_file(str(ROOT / "app_decarb.py"), default_timeout=300)
         at.run()
+        at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
         at.radio(key="locale").set_value(Locale.DE.value).run()
         at.selectbox(key="eu_country").set_value("Poland (PL)").run()
         for k, v in {**LYON_FORM, "eu_tariff_source": ""}.items():

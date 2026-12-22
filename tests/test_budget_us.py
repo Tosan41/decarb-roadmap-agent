@@ -32,6 +32,7 @@ def sample_portfolio():
     app = Path(__file__).resolve().parents[1] / "app_decarb.py"
     at = AppTest.from_file(str(app), default_timeout=240)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.session_state["step"] = 1
     at.run()
     at.button(key="btn_analyze").click().run()
@@ -265,6 +266,7 @@ def test_app_us_budget_end_to_end():
     app = Path(__file__).resolve().parents[1] / "app_decarb.py"
     at = AppTest.from_file(str(app), default_timeout=240)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     at.session_state["step"] = 1
     at.run()
     assert not any("$" in o for o in at.selectbox(key="tgt_budget").options)   # scope, not money

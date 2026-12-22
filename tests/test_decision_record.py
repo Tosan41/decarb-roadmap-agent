@@ -220,6 +220,7 @@ def _app():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(ROOT / "app_decarb.py"), default_timeout=300)
     at.run()
+    at.switch_page("views/decarb_roadmap.py").run()      # the app opens on the home page
     assert not at.exception, at.exception
     return at
 
@@ -272,7 +273,7 @@ def test_save_compare_reopen_and_stale_flags():
 
     # procurement on the funded variant
     _click(at, f"sv_ppa_{funded['record_id']}", PPA)
-    assert any("Munich funded" in m.value for m in at.markdown)
+    assert any("Munich funded" in e.proto.body for e in at.get("html"))          # the context bar
     at.button(key="ppa_btn_de_fictional").click().run()
     at.button(key="ppa_btn_de").click().run()
     assert not at.error, at.error
